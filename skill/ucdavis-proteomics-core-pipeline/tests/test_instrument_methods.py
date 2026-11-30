@@ -549,7 +549,10 @@ class Column(unittest.TestCase):
             if isinstance(answer, Exception):
                 raise answer
             return answer
-        with mock.patch.object(qc_bracket, "get_json", get_json):
+        env = {k: v for k, v in os.environ.items() if k != "STAN_URL" or kw.get("off")}
+        kw.pop("off", None)
+        with mock.patch.object(qc_bracket, "get_json", get_json), \
+                mock.patch.dict(os.environ, env, clear=True):
             c = mm.column_record(None, (), mm.COLUMN_LOG_STAN, kw.pop("instrument", "timsTOF HT"),
                                  kw.pop("first", "2026-11-23T10:00:00-08:00"),
                                  kw.pop("last", "2026-11-24T02:00:00-08:00"))
@@ -583,6 +586,14 @@ class Column(unittest.TestCase):
         # runs before that swap still get the column STAN names for them
         c, _ = self.stan(events)
         self.assertEqual(c["text"], "C18 10cm x 150um, 1.5um (Michrom)")
+
+    def test_stan_url_off_asks_nothing(self):
+        """STAN_URL=off: no request is made, the reason is said, the dated default applies."""
+        with mock.patch.dict(os.environ, {"STAN_URL": "off"}):
+            c, asked = self.stan(self.STAN_EVENTS, off=True)
+        self.assertEqual(asked, [])
+        self.assertEqual((c["text"], c["tag"]), (mm.LC_COLUMN_MICHROM, mm.DEF))
+        self.assertTrue(any("lookups are turned off" in w for w in c["warnings"]), c["warnings"])
 
     def test_stan_unreachable_is_said_and_never_fails_the_methods(self):
         import urllib.error

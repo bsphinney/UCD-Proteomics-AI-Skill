@@ -206,6 +206,8 @@ def _wall(ts, like=None):
 
 
 #: `--column-log stan`: STAN's own maintenance log, asked over its public API.
+#: STAN_URL=off (STAN_OFF) turns the lookup off: offline work, and the tests.
+STAN_OFF = "off"
 COLUMN_LOG_STAN = "stan"
 COLUMN_LOG_STAN_TIMEOUT_S = 20
 
@@ -230,6 +232,9 @@ def read_column_log(path, instrument=None):
                         "--column-log-instrument with its name in STAN)")
         try:
             import qc_bracket
+            if (os.environ.get(qc_bracket.STAN_URL_ENV) or "").strip().lower() == STAN_OFF:
+                return [], (f"STAN's column log was not asked ({qc_bracket.STAN_URL_ENV}="
+                            f"{STAN_OFF}: lookups are turned off)")
             base = (os.environ.get(qc_bracket.STAN_URL_ENV) or qc_bracket.STAN_URL).rstrip("/")
             rows, why = qc_bracket.stan_events(base, instrument, COLUMN_LOG_STAN_TIMEOUT_S)
         except Exception as e:                        # never costs the Methods

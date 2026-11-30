@@ -1602,6 +1602,11 @@ def methods_command(f, out):
                       ("--acquisition", f["acquisition"]),
                       ("--submission", f["p"]["session_dir"]
                        if os.path.isfile(f["p"]["submission_record"]) else None),
+                      # a Core submission was acquired at the Core: the column is the one STAN's
+                      # maintenance log has in place at the first run (a STAN that does not
+                      # answer costs nothing: the dated facility default applies, and says so)
+                      ("--column-log", "stan"
+                       if os.path.isfile(f["p"]["submission_record"]) else None),
                       # qc_bracket.py's record: its fixed Instrument performance sentence
                       ("--qc-bracket", qc if os.path.isfile(qc) else None)):
         if val:

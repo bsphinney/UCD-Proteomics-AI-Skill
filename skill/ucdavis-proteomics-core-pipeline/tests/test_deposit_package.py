@@ -27,6 +27,9 @@ import subprocess
 import sys
 import tempfile
 import unittest
+
+# finalize asks STAN for a Core submission's column: the tests never reach the network
+os.environ["STAN_URL"] = "off"
 import zipfile
 from unittest import mock
 
@@ -721,6 +724,19 @@ class MissingInputs(unittest.TestCase):
             self.assertEqual(r.returncode, 0, r.stderr[-800:])
             self.assertFalse(os.path.exists(docx))
             self.assertFalse(os.path.exists(os.path.join(p["deposit_dir"], "protocols.txt")))
+
+    def test_finalize_asks_stan_for_a_core_submissions_column_only(self):
+        """Finalize writing the Methods itself: a Core submission's column comes from STAN's
+        maintenance log; a user's own data never gets the Core's column."""
+        sys.path.insert(0, HERE)
+        from test_submission_report import attach_fixture
+        with tempfile.TemporaryDirectory() as tmp:
+            p = dia_session(tmp)
+            cmd = md.methods_command(md.gather(p["session_dir"]), "x.md")
+            self.assertNotIn("--column-log", cmd)
+            attach_fixture(p["session_dir"])
+            cmd = md.methods_command(md.gather(p["session_dir"]), "x.md")
+            self.assertEqual(cmd[cmd.index("--column-log") + 1], "stan")
 
     def test_outside_a_submission_the_users_own_methods_are_used_as_written(self):
         """A user's own Methods, in their own layout: kept, and the Word copy and the protocols

@@ -7,9 +7,9 @@ part of a full analysis or **standalone** (just `--raw` at the facility data).
 <!-- contents: tests/test_skill_structure.py --toc -->
 **Contents** (section: line)
 - 15: What it extracts vs. defaults
-- 147: Instrument grant acknowledgments (verified 2026-06)
-- 171: Output + workflow
-- 185: 9d. The Methods section (step 9d)
+- 149: Instrument grant acknowledgments (verified 2026-06)
+- 173: Output + workflow
+- 187: 9d. The Methods section (step 9d)
 <!-- /contents -->
 
 ## What it extracts vs. defaults
@@ -57,7 +57,9 @@ part of a full analysis or **standalone** (just `--raw` at the facility data).
      inside the series, a change that names no column, or a log covering several instruments
      without `--column-log-instrument` falls back to the default, with the reason printed.
      The script never connects to PG Farm (which needs credentials): `stan` reads the public
-     dashboard, and a file is an export.
+     dashboard, and a file is an export. Finalize passes `--column-log stan` itself when it
+     has to write the Methods of a Core submission. `STAN_URL=off` turns the lookup off
+     (offline work): rule 4 then applies, and the reason is printed.
   4. Otherwise, **for a timsTOF `.d` only**, the facility's standard column **on the runs'
      acquisition dates** (`FACILITY_COLUMNS` in `make_methods.py`: PepSep MAX C18, 10 cm ×
      150 µm, 1.5 µm, part 1893483, until 2026-09-16; the Michrom C18, 10 cm × 150 µm, 1.5 µm,
