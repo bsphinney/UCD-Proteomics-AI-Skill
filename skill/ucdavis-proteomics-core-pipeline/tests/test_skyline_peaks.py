@@ -650,6 +650,40 @@ class TestCommandBuilders(unittest.TestCase):
         low = sp.job_script(p, "join", ("low", "publicgrp", "publicgrp-low-qos"))
         self.assertIn("#SBATCH --requeue", low)
 
+    def test_plan_defaults_to_low_requeued_and_an_explicit_queue_wins(self):
+        """Core policy (staff report 2026-11-25): the peak-check jobs went to genome-center-grp/
+        high. Low (publicgrp) now, with --requeue, when it has idle CPUs; --partition/--account/
+        --qos from the caller still win."""
+        lab, pub = ("genome-center-grp", "high", "genome-center-grp-high-qos"), \
+                   ("publicgrp", "low", "publicgrp-low-qos")
+        import run_search
+        with mock.patch("run_search._associations", return_value=[lab, pub]), \
+                mock.patch("run_search._partition_idle_cpus", return_value=4000), \
+                mock.patch("sys.stderr", new=io.StringIO()):
+            queue = run_search.helper_job_queue(peak_cpus=sp.JOB_CPUS)
+            self.assertEqual(queue, ("low", "publicgrp", "publicgrp-low-qos"))
+            for step in ("build", "join"):
+                t = sp.job_script(plan_for(), step, queue)
+                for want in ("#SBATCH --account=publicgrp", "#SBATCH --partition=low",
+                             "#SBATCH --qos=publicgrp-low-qos", "#SBATCH --requeue",
+                             "#SBATCH --time=", "#SBATCH --mem="):
+                    self.assertIn(want, t)
+                self.assertNotIn("--exclusive", t)
+            named = run_search.helper_job_queue("high", "genome-center-grp", None,
+                                                peak_cpus=sp.JOB_CPUS)
+            self.assertEqual(named[:2], ("high", "genome-center-grp"))
+        with mock.patch("run_search._associations", return_value=[lab, pub]), \
+                mock.patch("run_search._partition_idle_cpus", return_value=0), \
+                mock.patch("run_search._lab_cpus_available", return_value=64), \
+                mock.patch("sys.stderr", new=io.StringIO()) as err:
+            self.assertEqual(run_search.helper_job_queue(peak_cpus=sp.JOB_CPUS)[:2],
+                             ("high", "genome-center-grp"))     # low is full: the usual queue
+            self.assertIn("not using low", err.getvalue())
+        with mock.patch("run_search._associations", return_value=[lab]), \
+                mock.patch("run_search._partition_idle_cpus", return_value=4000):
+            self.assertEqual(run_search.helper_job_queue(peak_cpus=sp.JOB_CPUS)[:2],
+                             ("high", "genome-center-grp"))     # no low association
+
     def test_every_job_runs_a_subcommand_that_exists(self):
         p = plan_for()
         queue = ("high", "acct", "acct-high-qos")

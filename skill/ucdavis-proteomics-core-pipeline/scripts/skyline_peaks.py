@@ -2597,8 +2597,8 @@ def cmd_plan(a):
         clear_previous(out)
         plan = make_plan(a, inp)
         import run_search
-        queue = run_search.slurm_queue(a.partition, a.account, a.qos, peak_cpus=JOB_CPUS,
-                                       preemptible_ok=True)
+        # Core policy: low by default, requeued; an explicit --partition/--account/--qos wins
+        queue = run_search.helper_job_queue(a.partition, a.account, a.qos, peak_cpus=JOB_CPUS)
         write_jobs(plan, queue)
     except Skip as e:
         write_json(record_path(out), skipped_record(str(e), "plan"))
@@ -3367,8 +3367,7 @@ def cmd_prm(a):
     write_json(os.path.join(plan["work"], "prm", "prm.json"), spec)
     write_text(os.path.join(plan["work"], "prm", "prm_batch.txt"), spec["batch"])
     import run_search
-    queue = run_search.slurm_queue(a.partition, a.account, a.qos, peak_cpus=JOB_CPUS,
-                                   preemptible_ok=True)
+    queue = run_search.helper_job_queue(a.partition, a.account, a.qos, peak_cpus=JOB_CPUS)
     job = job_script(plan, "prm", queue)
     path = os.path.join(plan["work"], "sky_prm.sbatch")
     write_text(path, job)

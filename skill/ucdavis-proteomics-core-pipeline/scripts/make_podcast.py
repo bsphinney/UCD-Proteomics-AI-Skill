@@ -3861,7 +3861,8 @@ def cmd_render(a):
             os.environ.pop(k, None)
         on_compute.ensure_compute_node("render --tts local speaks the whole episode with Kokoro",
                                        minutes=60, mem=pl.JOB_MEM, cpus=pl.JOB_CPUS,
-                                       script=os.path.abspath(__file__))
+                                       script=os.path.abspath(__file__),
+                                       no_preempt=True)   # writes the episode: not stopped half way
     out = os.path.abspath(a.out or os.path.dirname(s.path))
     cache = os.path.join(out, ".cache")
     os.makedirs(cache, exist_ok=True)
@@ -6052,8 +6053,9 @@ def cmd_job(a):
         log(f"[job] cannot choose a SLURM queue: {e}. The skill's scripts are incomplete here; "
             "put them again (hive_exec.sh --put-skill).")
         return 2
-    part, acct, qos = run_search.slurm_queue(peak_cpus=pl.JOB_CPUS if local else JOB_CPUS,
-                                             preemptible_ok=True)
+    # Core policy: low by default (a requeued job resumes from podcast/.cache), high when low is full
+    part, acct, qos = run_search.helper_job_queue(
+        peak_cpus=pl.JOB_CPUS if local else JOB_CPUS)
     requeue = diann_parallel.needs_requeue(part, qos)
     session = _session_of(out)
     jobs = os.path.join(pipeline_home(), "jobs")

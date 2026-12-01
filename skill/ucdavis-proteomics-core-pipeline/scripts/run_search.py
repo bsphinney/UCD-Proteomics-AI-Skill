@@ -5782,6 +5782,31 @@ def slurm_queue(partition=None, account=None, qos=None,
     return p, a, _public_low_qos(p, a, qos)
 
 
+def helper_job_queue(partition=None, account=None, qos=None, peak_cpus=None):
+    """(partition, account, qos) for a small helper job that can simply be run again (the
+    podcast job, the Skyline peak check): the Core's policy is `low` (publicgrp, preemptible)
+    by default and `high` only when asked for or needed. With no --partition/--account/--qos,
+    publicgrp/low is used when the user has that association AND low has at least `peak_cpus`
+    CPUs idle (`sinfo`), as slurm_queue reads it; otherwise slurm_queue chooses as for any
+    preemption-safe step (high for the facility, low for everyone else). A named queue goes to
+    slurm_queue unchanged, so an explicit choice always wins. The caller adds `--requeue` on
+    low (diann_parallel.needs_requeue). Searches do not use this: they keep slurm_queue."""
+    if not (partition or account or qos):
+        need = peak_cpus or 1
+        low = [x for x in _associations() if x[:2] == ("publicgrp", "low")]
+        if low:
+            idle = _partition_idle_cpus("low")
+            if idle >= need:
+                a, p, q = low[0]
+                print(f"[slurm_queue] helper job: low by default; publicgrp/low has {idle} idle "
+                      f"CPUs -> using low (preemptible: a job script gets --requeue; "
+                      f"--partition/--account/--qos name another queue)", file=sys.stderr)
+                return p, a, _public_low_qos(p, a, q if q and "," not in q else None)
+            print(f"[slurm_queue] helper job: not using low, it has {idle} idle CPUs and this "
+                  f"needs {need}; using the usual queue", file=sys.stderr)
+    return slurm_queue(partition, account, qos, peak_cpus=peak_cpus, preemptible_ok=True)
+
+
 def _public_low_qos(partition, account, qos):
     """The QOS for publicgrp on `low` when none was given.
 

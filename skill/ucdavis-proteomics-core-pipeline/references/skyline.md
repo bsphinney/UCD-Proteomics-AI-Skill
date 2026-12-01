@@ -118,8 +118,9 @@ commands on a login node. Everything heavy runs in the three jobs.
 - `--acquisition-json`: `detect_acquisition.py`'s output for the runs (default: the session's
   `input/acquisition.json`). It says whether Skyline must demultiplex them, which sets the import
   jobs' time limit (see "Staggered windows" under The jobs).
-- `--partition / --account / --qos`: the queue (default: the skill's queue rule,
-  `run_search.slurm_queue`).
+- `--partition / --account / --qos`: the queue (default: Core policy for a helper job,
+  `run_search.helper_job_queue`: `publicgrp/low` with `--requeue` when you have it and it has idle
+  CPUs, else the skill's usual queue rule, `run_search.slurm_queue`; a named queue always wins).
 - `--replan`: plan again although the last plan has not written its result. Its jobs still
   running are cancelled first: only the ids `skyline_work/jobs.txt` names, and only those SLURM
   (`sacct`) says are yours, named as this step's jobs (`sky_*`) and not finished. When that cannot

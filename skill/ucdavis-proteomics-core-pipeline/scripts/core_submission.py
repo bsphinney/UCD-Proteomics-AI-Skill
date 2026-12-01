@@ -6182,7 +6182,9 @@ def main(argv=None) -> int:
             on_compute = None
         if on_compute:
             on_compute.ensure_compute_node(f"core_submission.py {a.cmd} {why}", minutes=minutes,
-                                           mem=mem, preemptible_ok=restartable, script=__file__)
+                                           mem=mem, preemptible_ok=restartable, script=__file__,
+                                           # deliver/stage write into a share: never stopped half way
+                                           no_preempt=not restartable)
     try:
         if on_hive():
             # every subcommand that runs on HIVE: fetch, locate, stage and conditions keep their

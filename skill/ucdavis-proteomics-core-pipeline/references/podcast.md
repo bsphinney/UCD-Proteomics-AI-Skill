@@ -635,7 +635,8 @@ bash scripts/hive_exec.sh "tail -n 30 <that log>; cat $(printf %q "$S")/output/p
   Kokoro's CPUs just in case; the time is room for Gemini's own waits (every budget at its
   limit is about 3 hours) and to wait for those in the queue. It runs on
   the queue
-  `run_search.slurm_queue` picks for this account (as every job the skill writes; `--requeue`
+  `run_search.helper_job_queue` picks for this account (Core policy: `publicgrp/low` when you
+  have it and it has idle CPUs, else the usual `slurm_queue` rule; `--requeue`
   on a preemptible one, with `--open-mode=append` so a requeued job adds to its log). Its
   `--output` path is in double quotes, so a space in it is fine (single quotes leave no log in a
   real run). It is a login shell (`#!/bin/bash -l`) that sources `/etc/profile.d/modules.sh`

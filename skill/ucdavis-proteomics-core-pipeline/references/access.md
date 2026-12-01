@@ -493,14 +493,23 @@ your own copy in your HIVE home. Run all of this **on HIVE** (via `hive_exec.sh`
   `fetch`/`bioshare`/`email-draft`, `node_fault.py retry`, `cpu_hours.py`). **Everything else
   goes to a compute node** — whatever reads `report.parquet` or raw files, runs R, walks a
   share, installs, renders or zips: `bash scripts/hive_exec.sh --job [--time MIN] [--mem SIZE]
-  [--cpus N] [--preemptible] [--session DIR] '<cmd>'` (one blocking `srun` on a queue that does not preempt,
-  spelled out; defaults 30 min, 4G, 1 CPU; its output and exit status are the command's; when
-  your own searches fill your 64-CPU cap on `high` it says it waits behind them, and
-  `--preemptible` — only for a command that just reads and can be run again, as step 2 — runs it
-  on `low` always, not only at the cap; `--session DIR` starts it in that session folder and adds
+  [--cpus N] [--preemptible | --no-preempt] [--session DIR] '<cmd>'` (one blocking `srun` with the
+  queue spelled out; defaults 30 min, 4G, 1 CPU; its output and exit status are the command's.
+  **Core policy: `low` by default** — `publicgrp/low` (QOS `publicgrp-low-qos`, preemptible) when
+  you have it and it has at least `--cpus` CPUs idle, with one line saying so; a stopped `srun` is
+  cancelled, not requeued, so run it again. With no low association or no idle CPUs it falls back
+  to `genome-center-grp/high` and says why. `--no-preempt` — for a command that must not be
+  stopped half way, such as an install, a copy into a share or an `--apply` — never uses low;
+  `--preemptible` — for a command that just reads and can be run again, as step 2 — uses low
+  whenever you have it, idle count or not. A named `--partition/--account/--qos` is used as given;
+  `--session DIR` starts it in that session folder and adds
   `--comment=session:<name>`, so the job can be traced to its session) for minutes of work, or an sbatch job for
   longer work and anything that must survive a closed laptop (step 8: `on_compute.py --header`).
-  These move themselves when started on the login node: `setup.sh`, `ensure_dotnet8.sh`,
+  Podcast and Skyline peak-check sbatch jobs follow the same rule (low with `--requeue` when low
+  has idle CPUs, else the usual queue; an explicit `--partition/--account/--qos` wins).
+  These move themselves when started on the login node (installs, `deliver`, `fetch`, `stage`,
+  `session.py finalize` and the local voice ask for `--no-preempt`; the read-only ones may use low):
+  `setup.sh`, `ensure_dotnet8.sh`,
   `fetch_fasta.py fetch`/`check-db`, `core_submission.py locate`/`stage`/`deliver`,
   `provenance.py`, `session.py finalize`, `checkpoint.py find`, and `acquire_tools.sh` when it
   downloads. **Each of these blocks until its job ends (queue wait + the work): run the call
