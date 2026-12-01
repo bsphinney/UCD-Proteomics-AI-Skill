@@ -11,12 +11,12 @@ here (`diann_parallel.py`), ported faithfully from DE-LIMP's `generate_parallel_
 - 177: Usage
 - 200: CPUs per array task — sized to the queue's per-user cap
 - 274: Parallelizing semi-tryptic / non-specific / InfinDIA searches (`--seed-lib`)
-- 340: Notes
-- 348: Scan window MUST be pinned (not just mass accuracy)
-- 645: Orbitrap mass accuracy with no documented tier: measured with DIA-NN
-- 953: DIA-NN exits 0 on fatal errors — never trust the job state alone
-- 1068: Golden rule 6: never a hand-written engine command
-- 1081: 7. The chain as step 7 runs it: routing, the probe and its fallback
+- 351: Notes
+- 359: Scan window MUST be pinned (not just mass accuracy)
+- 656: Orbitrap mass accuracy with no documented tier: measured with DIA-NN
+- 964: DIA-NN exits 0 on fatal errors — never trust the job state alone
+- 1079: Golden rule 6: never a hand-written engine command
+- 1092: 7. The chain as step 7 runs it: routing, the probe and its fallback
 <!-- /contents -->
 
 ## When it is used — automatic above 5 files
@@ -272,6 +272,17 @@ variable modifications — pass a larger `--mem-per-file`. Thermo `.raw` was not
 pinned scan window was on record for an Orbitrap method).
 
 ## Parallelizing semi-tryptic / non-specific / InfinDIA searches (`--seed-lib`)
+
+> **⚠ `--semi` below is NOT verified to search semi-specific peptides (2026-11-30). Do not
+> use this section for a semi-specific search until it is.** In DIA-NN 2.7.0, `--semi` is
+> documented as a library-reannotation option ("a peptide will be matched to a protein also
+> if it could be obtained with one specific and one non-specific cut"), the binary's help
+> says the same, and the GUI has no semi-specific digest (only `--cut` rules, or
+> non-specific `--cut ** --missed-cleavages 100`). So `--pre-search --semi` most likely
+> searches the fully specific digest. The nail-cohort run below has not been checked for
+> semi-tryptic peptides. For a semi-specific search use FragPipe (DDA: `--semi-specific`;
+> DIA: with diaTracer). The two-phase `--seed-lib` mechanics below still hold for a
+> **non-specific** InfinDIA search.
 
 A **semi-tryptic** or **non-specific** DIA-NN search can't use the normal Step-1
 predicted library — the predicted semi/non-specific library is enormous (a human

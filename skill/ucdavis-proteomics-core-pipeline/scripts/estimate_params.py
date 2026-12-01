@@ -1660,6 +1660,18 @@ SILAC_SHARED_FLAGS = ("--lib-fixed-mod", "--original-mods")
 # the same refusals in both (review REVIEW_part3 F1).
 ENZYME_FLAG = "--enzyme"
 SEMI_FLAG = "--semi-specific"
+#: --semi-specific with --engine diann. Checked 2026-11-30 against DIA-NN 2.7.0 (the academic
+#: build the skill runs): its `--semi` is a library-REANNOTATION option ("a peptide will be
+#: matched to a protein also if it could be obtained with one specific and one non-specific
+#: cut"), not a digest setting, and its GUI offers no semi-specific digest. (DIA-NN 2.8.0's
+#: README lists a "Semi" digest setting; not available here, not tested.) So the refusal
+#: stands, names the route that does it, and warns off `--pre-search --semi`.
+SEMI_DIANN_REFUSAL = (
+    f"{SEMI_FLAG} sets a Sage or FragPipe search's digest. The DIA-NN the skill runs has no "
+    "semi-specific digest: its own --semi only re-annotates a library's peptides to "
+    "proteins, so adding it to a DIA-NN search (InfinDIA --pre-search included) does not "
+    "search semi-specific peptides. For a semi-specific search of DIA data use FragPipe with "
+    "diaTracer, which the skill runs (references/fragpipe-diatracer.md). No cfg was written.")
 ENZYME_DIANN = (f"{ENZYME_FLAG} sets a Sage or FragPipe search's digest; DIA-NN's digest is "
                 f"--cut {DIANN_DIGEST['cut']} (estimate_params.DIANN_DIGEST, which fetch_fasta.py "
                 f"judges contaminants on): change it with --overrides")
@@ -1730,8 +1742,9 @@ def add_dda_args(ap):
                          "other degraded or processed samples). Sage: database.enzyme."
                          "semi_enzymatic true. FragPipe DDA: msfragger.num_enzyme_termini 1. "
                          "Much larger search space (the job's memory is sized for it). Refused "
-                         f"with --engine diann, and with `{ENZYME_FLAG} none` (already "
-                         "non-specific). The Methods name it")
+                         "with --engine diann (DIA-NN 2.7.0 has no semi-specific digest; the "
+                         f"refusal names the route for DIA data, FragPipe with diaTracer), and with "
+                         f"`{ENZYME_FLAG} none` (already non-specific). The Methods name it")
     ap.add_argument("--overrides", default="",
                     help="JSON of fields to force, as the user chose them (Sage: its cfg keys, "
                          "nested; FragPipe: workflow keys, e.g. {\"msfragger.allowed_missed_"
@@ -1787,8 +1800,7 @@ def dda_args(a, engine, who="estimate_params"):
             raise DdaArgsError(f"--overrides is not valid JSON: {e}", refuse=False)
     if getattr(a, "semi_specific", False):
         if engine == "diann":
-            raise DdaArgsError(f"{SEMI_FLAG} sets a Sage or FragPipe search's digest; DIA-NN has "
-                               f"no semi-specific digest. No cfg was written.", code=2)
+            raise DdaArgsError(SEMI_DIANN_REFUSAL, code=2)
         try:
             base = enzyme or cleavage_rules.enzyme_rule("trypsin")
             if not enzyme:

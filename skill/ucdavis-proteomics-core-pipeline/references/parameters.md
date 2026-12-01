@@ -14,17 +14,17 @@ stale and hide which values were actually chosen vs. guessed).
 - 140: Sage tolerances are derived
 - 148: Sage for identifications only (`--ids-only`)
 - 157: FragPipe DDA: digest, ion-trap MS2 and unit resolution (2.15)
-- 199: Defaults that are NOT data-dependent (universal)
-- 203: Variable modifications (`--var-mods`)
-- 246: SILAC labels (`--labels silac2|silac3 --label-preset ... [--channel-norm spec|run]`)
-- 254: Cysteine: which alkylating agent, or none (`--cys-alkylation`)
-- 292: CPU-hours a search reserves (`cpu_hours_reserved`)
-- 306: Golden rule 2: never fabricate parameters
-- 313: Provenance (DE-LIMP rule #2)
-- 340: Overriding a setting (the user's choice)
-- 367: Golden rule 1: confirm before committing compute
-- 383: 4. Resolving the defaults, and the one confirmation (step 4)
-- 462: 6b. Estimating the search parameters (step 6b)
+- 203: Defaults that are NOT data-dependent (universal)
+- 207: Variable modifications (`--var-mods`)
+- 250: SILAC labels (`--labels silac2|silac3 --label-preset ... [--channel-norm spec|run]`)
+- 258: Cysteine: which alkylating agent, or none (`--cys-alkylation`)
+- 296: CPU-hours a search reserves (`cpu_hours_reserved`)
+- 310: Golden rule 2: never fabricate parameters
+- 317: Provenance (DE-LIMP rule #2)
+- 344: Overriding a setting (the user's choice)
+- 371: Golden rule 1: confirm before committing compute
+- 387: 4. Resolving the defaults, and the one confirmation (step 4)
+- 466: 6b. Estimating the search parameters (step 6b)
 <!-- /contents -->
 
 ## Where the defaults come from (the skill version pins the search)
@@ -173,7 +173,11 @@ FragPipe: `{"msfragger.search_enzyme_cut_1": "E"}`).
 searches the digest semi-specifically: one end of each peptide must follow the `--enzyme` rule
 (the skill's trypsin, not before P, when `--enzyme` is not given), the other may be anywhere. Sage:
 `database.enzyme.semi_enzymatic` true. FragPipe DDA: `msfragger.num_enzyme_termini` 1. The search
-space is far larger (memory is sized for it, `run_search.py`). Refused with DIA-NN, with
+space is far larger (memory is sized for it, `run_search.py`). Refused with `--engine diann`:
+DIA-NN 2.7.0 has no semi-specific digest (its own `--semi` only re-annotates a library's
+peptides to proteins; checked 2026-11-30). For DIA data use FragPipe with diaTracer
+(fragpipe-diatracer.md). Do not add `--semi` to a DIA-NN or InfinDIA search to get one
+(diann_parallel.md carries the warning). Also refused with
 `--enzyme none` (already non-specific), and beside `--overrides` that set `semi_enzymatic` or
 `num_enzyme_termini` (give one or the other). The Methods read the digest back from the cfg or
 workflow and say "semi-specific <enzyme> cleavage". Use it instead of `--overrides
