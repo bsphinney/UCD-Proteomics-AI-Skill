@@ -19,6 +19,9 @@ import sys
 import tempfile
 import unittest
 
+# finalize asks STAN for a Core submission's column: the tests never reach the network
+os.environ["STAN_URL"] = "off"
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPTS = os.path.join(os.path.dirname(HERE), "scripts")
 sys.path.insert(0, SCRIPTS)
