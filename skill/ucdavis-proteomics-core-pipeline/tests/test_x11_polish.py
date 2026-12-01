@@ -139,12 +139,11 @@ class SemiSpecific(unittest.TestCase):
                     "--instrument", "timsTOF HT", "--precursor-mz-range", "300", "1200",
                     "--semi-specific", "--out", out)
             self.assertEqual(p.returncode, 2)
-            # 2026-11-30: "DIA-NN has no semi-specific digest" sent an agent away from DIA-NN.
-            # The refusal is about this path, and names both routes that can do it.
-            self.assertNotIn("has no semi-specific digest", p.stderr)
+            # 2026-11-30: the refusal names the route that does it (an agent was left to guess)
             self.assertIn("FragPipe with diaTracer", p.stderr)
-            self.assertIn("InfinDIA (--pre-search --semi)", p.stderr)
-            self.assertIn("references/diann_parallel.md", p.stderr)
+            self.assertIn("references/fragpipe-diatracer.md", p.stderr)
+            # DIA-NN 2.7.0's --semi is a reannotation option: never offered as a search route
+            self.assertIn("does not search semi-specific peptides", p.stderr)
             self.assertFalse(os.path.exists(out))
 
     def test_fragpipe_semi_specific_sets_one_enzymatic_terminus(self):

@@ -174,10 +174,10 @@ searches the digest semi-specifically: one end of each peptide must follow the `
 (the skill's trypsin, not before P, when `--enzyme` is not given), the other may be anywhere. Sage:
 `database.enzyme.semi_enzymatic` true. FragPipe DDA: `msfragger.num_enzyme_termini` 1. The search
 space is far larger (memory is sized for it, `run_search.py`). Refused with `--engine diann`:
-the standard DIA-NN search does not take it, but DIA-NN itself can search semi-specifically.
-For DIA data use FragPipe with diaTracer (the route the skill runs; fragpipe-diatracer.md), or
-DIA-NN's InfinDIA by hand (`--pre-search --semi`, two phases; diann_parallel.md "Parallelizing
-semi-tryptic / non-specific / InfinDIA searches"; beta). Also refused with
+DIA-NN 2.7.0 has no semi-specific digest (its own `--semi` only re-annotates a library's
+peptides to proteins; checked 2026-11-30). For DIA data use FragPipe with diaTracer
+(fragpipe-diatracer.md). Do not add `--semi` to a DIA-NN or InfinDIA search to get one
+(diann_parallel.md carries the warning). Also refused with
 `--enzyme none` (already non-specific), and beside `--overrides` that set `semi_enzymatic` or
 `num_enzyme_termini` (give one or the other). The Methods read the digest back from the cfg or
 workflow and say "semi-specific <enzyme> cleavage". Use it instead of `--overrides

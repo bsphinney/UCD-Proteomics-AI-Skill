@@ -720,9 +720,9 @@ data and emits **pseudo-MS/MS spectra as mzML**, which MSFragger then searches a
 were DDA. That builds a spectral library from the data itself; DIA-NN then quantifies
 against the **original `.d`**. Because identification is an ordinary database search, this
 route reaches what the standard library-free DIA-NN search does poorly: semi-tryptic
-(N-terminomics), nonspecific (HLA), and open / mass-offset PTM searches. (DIA-NN's InfinDIA
-can also search semi- and non-specifically; it is a manual, beta route here:
-diann_parallel.md "Parallelizing semi-tryptic / non-specific / InfinDIA searches".)
+(N-terminomics), nonspecific (HLA), and open / mass-offset PTM searches. (DIA-NN 2.7.0 has no semi-specific
+digest at all: `--semi` is a reannotation option. Its InfinDIA can search a non-specific
+digest; that is a manual, beta route here, diann_parallel.md.)
 
 Full chain: `.d` → **diaTracer** → MSFragger (DDA mode) → MSBooster → Percolator →
 Philosopher → EasyPQP (library) → **DIA-NN** (quant vs the original `.d`) → IonQuant.
