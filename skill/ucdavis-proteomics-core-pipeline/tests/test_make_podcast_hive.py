@@ -651,6 +651,22 @@ class Job(CoreKeyFile, T.Workspace):
         self.queue.start()
         self.assertIn("#SBATCH --requeue", T.read(self.job_path))
 
+    def test_a_clients_file_is_never_left_half_written_by_a_stop(self):
+        """The job is requeued on low: a stop inside the rewrite of Analysis_Report.html must
+        leave the old file whole (temp file in the folder, then os.replace)."""
+        p = os.path.join(self.d, "Analysis_Report.html")
+        with open(p, "w") as fh:
+            fh.write("<html>old</html>")
+        os.chmod(p, 0o640)
+        mp.write_text_atomic(p, "<html>new</html>")
+        self.assertEqual(T.read(p), "<html>new</html>")
+        self.assertEqual(os.stat(p).st_mode & 0o777, 0o640)
+        with mock.patch.object(mp.os, "replace", side_effect=KeyboardInterrupt):
+            with self.assertRaises(KeyboardInterrupt):
+                mp.write_text_atomic(p, "<html>half")
+        self.assertEqual(T.read(p), "<html>new</html>")
+        self.assertEqual([f for f in os.listdir(self.d) if f.startswith(".tmp_")], [])
+
     def test_the_job_defaults_to_low_and_requeues_when_low_has_idle_cpus(self):
         """Core policy (staff report 2026-11-25): low by default, never a hard-coded queue."""
         self.queue.stop()

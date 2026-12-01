@@ -5435,14 +5435,16 @@ def _find(root, names):
 
 
 
-def _partition_idle_cpus(part):
-    """Idle CPUs in a partition. `sinfo -h -o %C` gives Alloc/Idle/Other/Total."""
+def _partition_idle_cpus(part, unknown=0):
+    """Idle CPUs in a partition. `sinfo -h -o %C` gives Alloc/Idle/Other/Total. `unknown`: what
+    to return when sinfo cannot be run or its answer cannot be read (0 for the search rule; the
+    helper-job rule passes None, to say the count could not be read rather than that it is 0)."""
     try:
         out = subprocess.run(["sinfo", "-p", part, "-h", "-o", "%C"],
                              capture_output=True, text=True, timeout=20).stdout.strip()
-        return int(out.split("/")[1]) if "/" in out else 0
+        return int(out.split("/")[1]) if "/" in out else unknown
     except Exception:
-        return 0
+        return unknown
 
 
 def _lab_cpus_available():
@@ -5795,15 +5797,17 @@ def helper_job_queue(partition=None, account=None, qos=None, peak_cpus=None):
         need = peak_cpus or 1
         low = [x for x in _associations() if x[:2] == ("publicgrp", "low")]
         if low:
-            idle = _partition_idle_cpus("low")
-            if idle >= need:
+            idle = _partition_idle_cpus("low", unknown=None)
+            if idle is not None and idle >= need:
                 a, p, q = low[0]
                 print(f"[slurm_queue] helper job: low by default; publicgrp/low has {idle} idle "
                       f"CPUs -> using low (preemptible: a job script gets --requeue; "
                       f"--partition/--account/--qos name another queue)", file=sys.stderr)
                 return p, a, _public_low_qos(p, a, q if q and "," not in q else None)
-            print(f"[slurm_queue] helper job: not using low, it has {idle} idle CPUs and this "
-                  f"needs {need}; using the usual queue", file=sys.stderr)
+            why = ("its idle CPU count could not be read (sinfo)" if idle is None
+                   else f"it has {idle} idle CPUs and this needs {need}")
+            print(f"[slurm_queue] helper job: not using low, {why}; using the usual queue",
+                  file=sys.stderr)
     return slurm_queue(partition, account, qos, peak_cpus=peak_cpus, preemptible_ok=True)
 
 

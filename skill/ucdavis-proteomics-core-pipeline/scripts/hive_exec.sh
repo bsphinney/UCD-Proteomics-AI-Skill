@@ -316,7 +316,7 @@ case "${1:-}" in
   # (--account/--partition/--qos from run_search.slurm_queue) and waits; its output and exit
   # status are the command's. --time in minutes (default 30), --mem with a unit (default 4G),
   # --cpus (default 1). Checked here, before any connection is spent.
-  --job) shift; jopts=""
+  --job) shift; jopts=""; j_pre=0; j_nopre=0
          while [ $# -gt 0 ]; do
            case "$1" in
              --time|--cpus)
@@ -329,9 +329,9 @@ case "${1:-}" in
                jopts="$jopts $1 $2"; shift 2 ;;
              # a restartable, read-only command: at the user's own CPU cap on high it may run
              # on low (preemptible) instead of waiting behind their searches (on_compute.py)
-             --preemptible) jopts="$jopts $1"; shift ;;
+             --preemptible) j_pre=1; jopts="$jopts $1"; shift ;;
              # must not be stopped half way (an install, a copy, an --apply): never on low
-             --no-preempt) jopts="$jopts $1"; shift ;;
+             --no-preempt) j_nopre=1; jopts="$jopts $1"; shift ;;
              # the session this serves: the job starts in it (--chdir) and carries
              # --comment=session:<name>, so it can be traced (it runs in the user's home otherwise)
              --session)
@@ -341,6 +341,8 @@ case "${1:-}" in
            esac
          done
          [ $# -ge 1 ] || usage
+         [ "$j_pre$j_nopre" = "11" ] \
+           && { echo "hive_exec.sh --job: --preemptible and --no-preempt contradict each other: give one" >&2; exit 2; }
          remote="python3 ~/proteomics-pipeline/scripts/on_compute.py$jopts -- bash -lc $(printf '%q' "$*")"
          MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' "${SSH[@]}" "bash -l -c $(printf '%q' "$remote")" ;;
   "")    usage ;;

@@ -1098,7 +1098,8 @@ def sbatch_header(name, log_dir, minutes, queue, cpus=JOB_CPUS, mem=JOB_MEM, arr
     h += [f"#SBATCH --array={array}"] if array else []
     h += [f"#SBATCH --time={minutes}", "#SBATCH --ntasks=1", f"#SBATCH --cpus-per-task={cpus}",
           f"#SBATCH --mem={mem}", f'#SBATCH --output="{log}"', f'#SBATCH --error="{log}"']
-    h += ["#SBATCH --requeue"] if part == "low" else []
+    # a requeued job appends to its log instead of overwriting it
+    h += ["#SBATCH --requeue", "#SBATCH --open-mode=append"] if part == "low" else []
     # the early warning: the job ends SkylineCmd and writes its record before its time runs out
     h += [f"#SBATCH --signal=B:{WARN_SIGNAL}@{WARN_SECONDS}"]
     return h
@@ -3367,7 +3368,10 @@ def cmd_prm(a):
     write_json(os.path.join(plan["work"], "prm", "prm.json"), spec)
     write_text(os.path.join(plan["work"], "prm", "prm_batch.txt"), spec["batch"])
     import run_search
-    queue = run_search.helper_job_queue(a.partition, a.account, a.qos, peak_cpus=JOB_CPUS)
+    # prm-run deletes the last request's documents and lists before Skyline runs: a preempt would
+    # lose a good earlier result, so this job never takes low by default and is not requeued
+    queue = run_search.slurm_queue(a.partition, a.account, a.qos, peak_cpus=JOB_CPUS,
+                                   preemptible_ok=False)
     job = job_script(plan, "prm", queue)
     path = os.path.join(plan["work"], "sky_prm.sbatch")
     write_text(path, job)

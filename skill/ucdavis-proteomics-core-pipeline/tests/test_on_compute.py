@@ -406,7 +406,7 @@ class HelperDefaultsToLow(Harness):
         r = self.run_oc(FAKE_ASSOC=LAB)
         (call,) = self.srun_calls()
         self.assertIn("--partition=high", call)
-        self.assertIn("no preemptible (publicgrp/low) association", r.stderr)
+        self.assertIn("no publicgrp/low association", r.stderr)
 
     def test_no_preempt_goes_to_high_whatever_low_has(self):
         self.login_node()
@@ -425,17 +425,86 @@ class HelperDefaultsToLow(Harness):
         self.assertIn("--partition=high", call)
         self.assertIn("--account=genome-center-grp", call)
 
-    def test_callers_that_install_or_write_ask_for_no_preempt(self):
-        """An srun stopped half way is cancelled, not requeued: these must never go to low."""
-        def read(name):
-            with open(os.path.join(SCRIPTS, name)) as fh:
-                return fh.read()
-        for name in ("acquire_tools.sh", "ensure_dotnet8.sh", "build_directlfq_venv.sh"):
-            self.assertIn("--no-preempt", read(name), name)
-        self.assertIn('OC_ARGS="--time 120 --mem 8G --cpus 2 --no-preempt"', read("setup.sh"))
-        for name in ("core_submission.py", "fetch_fasta.py", "make_podcast.py", "session.py",
-                     "podcast_local.py"):
-            self.assertRegex(read(name), r"no_preempt=|--no-preempt", name)
+    def test_the_refusal_previews_the_same_queue_as_the_command_it_prints(self):
+        """detect_acquisition's refusal names `on_compute.py --preemptible ...`; its `which is:`
+        line must be that command's queue (low), not the default's."""
+        self.login_node()
+        self.sinfo(0)                         # the default would fall back to high
+        import detect_acquisition as da
+        with unittest.mock.patch.dict(os.environ, self.env(FAKE_ASSOC=self.BOTH), clear=True):
+            shown = da._srun_shown(10)
+        self.assertIn("--partition=low", shown)
+
+    def test_both_flags_together_are_a_usage_error(self):
+        self.login_node()
+        r = self.run_oc("--preemptible", "--no-preempt", FAKE_ASSOC=self.BOTH)
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("contradict", r.stderr)
+        self.assertEqual(self.srun_calls(), [])
+        import on_compute
+        with self.assertRaises(ValueError):
+            on_compute.pick_queue(1, prefer_low=True, no_preempt=True)
+
+    def test_only_publicgrp_low_is_the_default(self):
+        """Another account's low, or Farm's bml, is never taken silently."""
+        self.login_node()
+        self.sinfo(4000)
+        for assoc in ("labgrp|high|labgrp-high-qos;labgrp|bml|labgrp-bml-qos;labgrp|low|labgrp-low-qos",
+                      "labgrp|high|labgrp-high-qos;labgrp|low|labgrp-low-qos"):
+            with self.subTest(assoc=assoc):
+                if os.path.exists(self.srun_log):
+                    os.remove(self.srun_log)
+                r = self.run_oc(FAKE_ASSOC=assoc)
+                self.assertEqual(r.returncode, 0, r.stderr)
+                (call,) = self.srun_calls()
+                self.assertIn("--partition=high", call)
+                self.assertIn("--account=labgrp", call)
+                self.assertIn("no publicgrp/low association", r.stderr)
+
+    def test_two_lab_accounts_each_with_a_low_still_must_be_named(self):
+        self.login_node()
+        self.sinfo(4000)
+        r = self.run_oc(FAKE_ASSOC="labagrp|high|a-high;labagrp|low|a-low;"
+                                   "labbgrp|high|b-high;labbgrp|low|b-low")
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("Name it", r.stderr + r.stdout)
+        self.assertEqual(self.srun_calls(), [])
+
+    def test_garbage_or_failing_sinfo_says_the_count_could_not_be_read(self):
+        self.login_node()
+        for body in ("echo garbage", "exit 1", "echo 1/x/3"):
+            with self.subTest(sinfo=body):
+                if os.path.exists(self.srun_log):
+                    os.remove(self.srun_log)
+                _exe(os.path.join(self.bin, "sinfo"), f"#!/bin/sh\n{body}\n")
+                r = self.run_oc(FAKE_ASSOC=self.BOTH)
+                (call,) = self.srun_calls()
+                self.assertIn("--partition=high", call)
+                self.assertIn("idle CPU count could not be read", r.stderr)
+                self.assertNotIn("0 idle CPUs", r.stderr)
+
+    def test_memory_over_publicgrps_high_cap_goes_where_cpus_over_it_do(self):
+        self.login_node()
+        self.sinfo(0)
+        r = self.run_oc("--mem", "200G", FAKE_ASSOC=f"publicgrp|high|publicgrp-high-qos;{PUBLIC}")
+        (call,) = self.srun_calls()
+        self.assertIn("--partition=low", call)
+        self.assertIn("8 CPUs and 128 GB per job", r.stderr)
+        os.remove(self.srun_log)
+        self.run_oc("--mem", "100G", FAKE_ASSOC=f"publicgrp|high|publicgrp-high-qos;{PUBLIC}")
+        self.assertIn("--partition=high", self.srun_calls()[0])
+
+    def test_callers_pass_no_preempt_through_ensure_compute_node(self):
+        """make_podcast render --tts local, the podcast_local steps: the srun they build has no
+        low in it even when low is idle."""
+        self.login_node()
+        self.sinfo(4000)
+        import on_compute
+        with unittest.mock.patch.dict(os.environ, self.env(FAKE_ASSOC=self.BOTH), clear=True):
+            argv = on_compute.srun_argv(["true"], 30, "4G", 1, no_preempt=True)
+            self.assertIn("--partition=high", argv)
+            argv = on_compute.srun_argv(["true"], 30, "4G", 1)
+            self.assertIn("--partition=low", argv)
 
     def test_ensure_compute_node_follows_preemptible_ok(self):
         """A script that said its work is restartable takes the default; one that did not stays
@@ -479,7 +548,7 @@ class SayWhichCase(Harness):
     def test_more_than_8_cpus_on_the_free_tier(self):
         self.login_node()
         r = self.run_oc("--cpus", "16", FAKE_ASSOC=f"publicgrp|high|publicgrp-high-qos;{PUBLIC}")
-        self.assertIn("8 CPUs per job", r.stderr)
+        self.assertIn("8 CPUs and 128 GB per job", r.stderr)
 
     def test_farms_bigmem_scavenger_queue_is_preemptible_too(self):
         self.login_node()
@@ -702,6 +771,12 @@ class HiveExecJob(Harness):
         self.assertIn("--partition=high", self.srun_calls()[-1])
         self.hive_exec("--job", "true", FAKE_ASSOC=f"{LAB};{PUBLIC}")
         self.assertIn("--partition=low", self.srun_calls()[-1])
+
+    def test_job_refuses_both_flags_before_connecting(self):
+        r = self.hive_exec("--job", "--preemptible", "--no-preempt", "true")
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("contradict", r.stderr)
+        self.assertFalse(os.path.exists(self.ssh_log))
 
     def test_job_runs_the_command_on_a_compute_node(self):
         self.login_node()

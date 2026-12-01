@@ -5176,8 +5176,7 @@ def cmd_link(a):
             done.append(("INFO", path, f"no place for {what}; skipped"))
             return
         if new != text:
-            with open(path, "w", encoding="utf-8") as fh:
-                fh.write(new)
+            write_text_atomic(path, new)
         done.append(("OK", path, f"{what} {how}"))
 
     edit(os.path.join(out, "Analysis_Report.html"),
@@ -5272,8 +5271,7 @@ def refresh_feedback(out):
             text = fh.read()
         new, n = core_submission.refresh_feedback(text, fmt, podcast=has_podcast(out))
         if n:
-            with open(path, "w", encoding="utf-8") as fh:
-                fh.write(new)
+            write_text_atomic(path, new)
             done.append(("OK", path, "the feedback survey line now asks about the podcast too"))
     return done
 
@@ -5922,6 +5920,30 @@ def job_python(given=None, genai=True):
                         f"needs ({'; '.join(tried) or 'none found'}). `bash "
                         f"{os.path.join(HERE, 'setup.sh')}` installs it into the pipeline env; "
                         "or name a python with --python")
+
+
+def write_text_atomic(path, text):
+    """Rewrite a client's file in place without ever leaving it half written: the text goes to
+    a temp file in the same folder, then os.replace. The podcast job runs on the preemptible
+    queue and is requeued; a stop in the middle of a plain open(path, "w") would leave a
+    truncated report that the requeued `link` step finds no slot in."""
+    import tempfile
+    folder = os.path.dirname(os.path.abspath(path))
+    fd, tmp = tempfile.mkstemp(prefix=".tmp_" + os.path.basename(path) + ".", dir=folder)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(text)
+        try:
+            os.chmod(tmp, os.stat(path).st_mode & 0o7777)
+        except OSError:
+            pass
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
 
 
 def write_job(path, py, script, out, consent_args, models, queue, log_path, name, tts="gemini",

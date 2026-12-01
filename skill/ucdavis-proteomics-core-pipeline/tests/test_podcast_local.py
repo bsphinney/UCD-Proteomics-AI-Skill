@@ -690,6 +690,17 @@ class Voices(unittest.TestCase):
 
 
 class TtsLocal(Local):
+    def test_render_moves_itself_to_a_node_that_never_preempts(self):
+        import on_compute
+        seen = []
+        mods = {"google": None, "google.genai": None, "google.genai.types": None}
+        with mock.patch.dict(sys.modules, mods), \
+                mock.patch.object(on_compute, "ensure_compute_node",
+                                  lambda *a, **k: seen.append(k)):
+            rc, out, err = run("render", self.script, "--tts", "local")
+        self.assertTrue(seen, err)
+        self.assertIs(seen[0].get("no_preempt"), True)
+
     def test_renders_with_no_consent_and_sends_nothing(self):
         mods = {"google": None, "google.genai": None, "google.genai.types": None}
         with mock.patch.dict(sys.modules, mods):          # importing google.genai would fail
@@ -1286,6 +1297,7 @@ class WhereItRuns(unittest.TestCase):
             self.assertEqual(r.run("echo hi", "speak")[0], 0)
         argv, minutes, mem, cpus = srun.call_args[0][:4]
         self.assertEqual((argv[:2], minutes, mem, cpus), (["bash", "-c"], 30, "24G", 16))
+        self.assertIs(srun.call_args[1].get("no_preempt"), True)   # writes the episode's files
         with mock.patch("on_compute.srun_argv", return_value=["true"]) as srun:
             r.run("echo hi", "hear")
         self.assertEqual(srun.call_args[0][1:4], (45, "12G", 16))

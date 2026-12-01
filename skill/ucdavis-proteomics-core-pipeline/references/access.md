@@ -434,7 +434,8 @@ your own copy in your HIVE home. Run all of this **on HIVE** (via `hive_exec.sh`
   and any heavy DE/figure/conversion step go through `sbatch`. The login node is only
   for submitting jobs, `squeue`/`sacct` polling, small file moves and the bookkeeping
   scripts SKILL.md step 0a lists; anything else runs on a compute node through
-  `hive_exec.sh --job` (one blocking `srun`) or a job. Holds on HIVE and any other
+  `hive_exec.sh --job` (one blocking `srun`; add `--no-preempt` for installs, zips and anything that
+  writes results) or a job. Holds on HIVE and any other
   cluster/scheduler; on HIVE, Farm and Franklin HPC@UCD's `ucd-hpc` skill is the rule.
 - "Core member" = read access to `/quobyte/proteomics-grp`, reported by `check_access.sh`
   as `core_member` (readable locally — `local_proteomics_grp_access` — or over SSH —
@@ -472,7 +473,7 @@ your own copy in your HIVE home. Run all of this **on HIVE** (via `hive_exec.sh`
    The **only** things allowed on the login node are tiny orchestration commands —
    submitting jobs, `squeue`/`sacct` polling (`watch_run.sh`), small file moves and the
    bookkeeping scripts step 0a lists. Everything else runs on a compute node:
-   `hive_exec.sh --job '<cmd>'` (one blocking `srun`) or an sbatch job (step 0a, "On HIVE").
+   `hive_exec.sh --job [--no-preempt] '<cmd>'` (one blocking `srun`; `--no-preempt` for installs, zips and anything that writes results) or an sbatch job (step 0a, "On HIVE").
    If you're unsure whether a step is heavy, submit it as a job. (No SLURM but a big
    dataset locally? Warn the user it may be slow rather than hammering a shared host.)
    **On a UC Davis cluster (HIVE, Farm, Franklin), HPC@UCD's own `ucd-hpc` skill is
@@ -507,8 +508,9 @@ your own copy in your HIVE home. Run all of this **on HIVE** (via `hive_exec.sh`
   longer work and anything that must survive a closed laptop (step 8: `on_compute.py --header`).
   Podcast and Skyline peak-check sbatch jobs follow the same rule (low with `--requeue` when low
   has idle CPUs, else the usual queue; an explicit `--partition/--account/--qos` wins).
-  These move themselves when started on the login node (installs, `deliver`, `fetch`, `stage`,
-  `session.py finalize` and the local voice ask for `--no-preempt`; the read-only ones may use low):
+  These move themselves when started on the login node (installs, `locate`, `stage`, `deliver`, `fetch_fasta.py fetch`, `provenance.py`,
+  `session.py finalize` and the local voice write files and ask for `--no-preempt`; only the
+  read-only `checkpoint.py find`, `fetch_fasta.py check-db` and `setup.sh --check` may use low):
   `setup.sh`, `ensure_dotnet8.sh`,
   `fetch_fasta.py fetch`/`check-db`, `core_submission.py locate`/`stage`/`deliver`,
   `provenance.py`, `session.py finalize`, `checkpoint.py find`, and `acquire_tools.sh` when it

@@ -143,7 +143,7 @@ def _low_queue(lows):
 
 
 def pick_queue(cpus=1, preemptible_ok=False, partition=None, account=None, qos=None,
-               prefer_low=False, no_preempt=False):
+               prefer_low=False, no_preempt=False, mem=None):
     """(partition, account, qos) for an srun. Core policy: `low` (publicgrp, preemptible) by
     default, `high` only when asked for or needed. With no named queue and no_preempt False, the
     user's low queue is used when it exists and has at least `cpus` CPUs idle (sinfo, the way
@@ -155,7 +155,7 @@ def pick_queue(cpus=1, preemptible_ok=False, partition=None, account=None, qos=N
         preempts -- genome-center-grp/high, else the one account's `high` (the free tier within its
         8 CPUs per job), Farm's `bmh` after `high`. When the user's own jobs fill their per-user
         cap on genome-center-grp/high, it says it waits behind them.
-      * preemptible_ok (a restartable, read-only step: checkpoint find, locate, provenance,
+      * preemptible_ok (a restartable, read-only step: checkpoint find,
         fetch_fasta check-db, step 2): the same, except that at that cap it runs on publicgrp/low
         now instead of waiting behind the user's own searches, and says so.
     Two accounts that could both run it, neither genome-center-grp: QueueChoice (who is billed is
@@ -165,6 +165,9 @@ def pick_queue(cpus=1, preemptible_ok=False, partition=None, account=None, qos=N
     the command can be run again): the preemptible queue whenever the user has one, whether or
     not their own jobs fill high -- it was staying on high below the cap (a test job, 2026-11)."""
     import run_search
+    if prefer_low and no_preempt:
+        raise ValueError("--preemptible (low) and --no-preempt (never low) contradict each other: "
+                         "give one")
     account = account or os.environ.get(ACCOUNT_ENV) or None
     if partition or account or qos:
         return run_search.slurm_queue(partition, account, qos, peak_cpus=cpus,
@@ -190,25 +193,31 @@ def pick_queue(cpus=1, preemptible_ok=False, partition=None, account=None, qos=N
                  f"stopped srun is cancelled, not requeued: run it again if it is).")
         return lp, la, lq
     if not prefer_low and not no_preempt:
-        if _low_queue(lows):
-            idle = run_search._partition_idle_cpus("low")
-            if idle >= cpus:
-                lp, la, lq = _low_queue(lows)
+        # the default is publicgrp/low only (as run_search.helper_job_queue): another account's
+        # low, or Farm's bml, is never taken silently, and two lab accounts stay a QueueChoice
+        pub = [x for x in lows if x[:2] == ("publicgrp", "low")]
+        if pub:
+            idle = run_search._partition_idle_cpus("low", unknown=None)
+            if idle is not None and idle >= cpus:
+                lp, la, lq = _low_queue(pub)
                 _say(f"Core policy: low by default. {la}/{lp} has {idle} idle CPUs, so this runs "
                      f"there (preemptible: a stopped srun is cancelled, not requeued -- run it "
                      f"again if it is; --no-preempt asks for high).")
                 return lp, la, lq
-            _say(f"not using low: it has {idle} idle CPUs and this asks for {cpus}; falling back "
-                 f"to a queue that never preempts.")
+            why = ("its idle CPU count could not be read (sinfo)" if idle is None
+                   else f"it has {idle} idle CPUs and this asks for {cpus}")
+            _say(f"not using low: {why}; falling back to a queue that never preempts.")
         else:
-            _say(f"not using low: {user} has no preemptible (publicgrp/low) association; using a "
-                 f"queue that never preempts.")
+            _say(f"not using low: {user} has no publicgrp/low association; using a queue that "
+                 f"never preempts.")
     nonpre = [x for x in assoc if x[1] and x[1] not in PREEMPTIBLE_PARTITIONS and "gpu" not in x[1]]
-    over_free_cap = [x for x in nonpre if x[0] == "publicgrp" and x[1] == "high" and cpus > 8]
+    mem_gb = _gb(mem)
+    too_big = cpus > 8 or (mem_gb is not None and mem_gb > 128)   # publicgrp/high: 8 CPUs, 128 GB per job
+    over_free_cap = [x for x in nonpre if x[0] == "publicgrp" and x[1] == "high" and too_big]
     nonpre = [x for x in nonpre if x not in over_free_cap]
     if not nonpre:
-        why = (f"publicgrp's `high` allows 8 CPUs per job and this asks for {cpus}"
-               if over_free_cap else f"{user} can use only a preemptible queue")
+        why = (f"publicgrp's `high` allows 8 CPUs and 128 GB per job and this asks for {cpus} CPUs, "
+               f"{mem or '?'}" if over_free_cap else f"{user} can use only a preemptible queue")
         p, a, q = run_search.slurm_queue(peak_cpus=cpus, preemptible_ok=True)
         _say(f"{why}: using {a}/{p}. A preempted srun is cancelled, not requeued -- run it again "
              f"if it is.")
@@ -238,6 +247,13 @@ def pick_queue(cpus=1, preemptible_ok=False, partition=None, account=None, qos=N
     return p, a, q
 
 
+def _gb(mem):
+    """A size like 4G, 512M or 1T in GB, or None."""
+    m = re.match(r"^([0-9]+)([KMGT])$", str(mem or ""))
+    return (int(m.group(1)) * {"K": 1 / 1024 ** 2, "M": 1 / 1024, "G": 1, "T": 1024}[m.group(2)]
+            if m else None)
+
+
 def check_size(mem):
     if not SIZE.match(str(mem)):
         raise ValueError(f"--mem {mem!r} needs a unit (K, M, G or T), e.g. 4G: SLURM reads a bare "
@@ -258,7 +274,8 @@ def srun_argv(command, minutes=DEFAULT_MINUTES, mem=DEFAULT_MEM, cpus=1, name=No
     minutes, cpus = int(minutes), int(cpus)
     if minutes < 1 or cpus < 1:
         raise ValueError("--time and --cpus must be at least 1")
-    part, acct, q = pick_queue(cpus, preemptible_ok, partition, account, qos, prefer_low, no_preempt)
+    part, acct, q = pick_queue(cpus, preemptible_ok, partition, account, qos, prefer_low, no_preempt,
+                               mem=mem)
     name = name or "pp_" + re.sub(r"[^A-Za-z0-9_.-]", "_", os.path.basename(str(command[0])))[:40]
     argv = [_srun_path()]
     argv += [f"--account={acct}"] if acct else []
@@ -389,6 +406,8 @@ def main(args):
             return _usage(f"unknown or incomplete option {f!r}")
     if flags["is-login-node"]:
         return 0 if on_login_node() else 1
+    if flags["preemptible"] and flags["no-preempt"]:
+        return _usage("--preemptible and --no-preempt contradict each other: give one")
     if o["header"] is not None:
         try:
             print("\n".join(sbatch_header(o["name"] or "pp_job", o["header"], o["time"], o["mem"],

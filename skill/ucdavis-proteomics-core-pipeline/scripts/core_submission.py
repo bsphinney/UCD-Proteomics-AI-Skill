@@ -6024,7 +6024,7 @@ def cmd_email_draft(a) -> int:
 # run on a compute node, never a login node. Only locate may take a preemptible queue (on_compute
 # pick_queue): stage and deliver --apply write into the service tree and must not stop half way.
 COMPUTE_NODE_CMDS = {
-    "locate": (30, "4G", "lists every instrument's raw folders", True),
+    "locate": (30, "4G", "lists every instrument's raw folders", False),   # writes its records
     "stage": (60, "4G", "lists the service tree and links the raw files", False),
     "deliver": (60, "4G", "searches the service tree and copies the deliverables", False),
 }

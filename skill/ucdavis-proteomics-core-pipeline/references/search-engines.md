@@ -1107,7 +1107,7 @@ DOTNET_ROOT for step 2**. If none has both, it prints one `ERROR: … cannot sta
 and reads nothing (every `.raw` comes back `unknown` with that reason): run `bash
 scripts/ensure_dotnet8.sh` (installs both into `~/.proteomics-pipeline/dotnet8`; needs
 internet; on a cluster login node its download runs itself on a compute node), and re-run
-step 2; or on HIVE load the module inside step 2's own job: `bash scripts/hive_exec.sh --job …
+step 2; or on HIVE load the module inside step 2's own job: `bash scripts/hive_exec.sh --job --preemptible …
 'module load dotnet-core-sdk/8.0.4 && python3 ~/proteomics-pipeline/scripts/detect_acquisition.py
 …'` (`hive_local`: `python3 scripts/on_compute.py … -- bash -lc 'module load
 dotnet-core-sdk/8.0.4 && python3 scripts/detect_acquisition.py …'`). From a laptop the job is a

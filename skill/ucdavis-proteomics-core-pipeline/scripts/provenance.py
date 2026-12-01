@@ -777,9 +777,10 @@ def main():
     # On a cluster login node this runs itself again there (on_compute.py; HPC@UCD's ucd-hpc rules).
     try:
         import on_compute
-        # restartable: a run stopped half way is simply run again (preemptible_ok, pick_queue)
+        # it writes the record files, MANIFEST.txt last: a stop half way leaves a partial set, so
+        # never on the preemptible queue (an srun that is preempted is cancelled, not requeued)
         on_compute.ensure_compute_node("provenance.py hashes every input file", minutes=60, mem="4G",
-                                       preemptible_ok=True, script=__file__)
+                                       script=__file__, no_preempt=True)
     except ImportError:
         pass                              # a partial scripts/ without on_compute.py: as before
     from_session = None
