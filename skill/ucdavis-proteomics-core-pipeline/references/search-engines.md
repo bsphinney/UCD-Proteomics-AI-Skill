@@ -11,17 +11,17 @@ DE-input contract.
 - 214: Licensing — pick a commercial-OK engine for non-academic users
 - 227: Public program sources (anyone, any OS — cite these for non-Core / external users)
 - 250: Per-engine invocation & output adapter (`run_search.py`)
-- 1027: Finishing a FAIMS-split session
-- 1047: The adapters are the test surface
-- 1054: Less-used flags
-- 1073: 2. Detect acquisition + instrument (step 2)
-- 1173: 4a. DIA: the three routes (step 4a)
-- 1211: 4c. DDA: the routes (step 4c)
-- 1293: 7. Running the search: the command, `--` paths, keratin (step 7)
-- 1329: 7. Radiant + Fulcrum in the pipeline (step 7)
-- 1371: 7. Licensing, AlphaDIA, chromatograms and DIA-NN settings (step 7)
-- 1404: 7. On a cluster: submitting, Sage conversion and the LFQ gate (step 7)
-- 1462: 7. After submitting: the DE contract and the conversation (step 7)
+- 1029: Finishing a FAIMS-split session
+- 1049: The adapters are the test surface
+- 1056: Less-used flags
+- 1075: 2. Detect acquisition + instrument (step 2)
+- 1175: 4a. DIA: the three routes (step 4a)
+- 1213: 4c. DDA: the routes (step 4c)
+- 1295: 7. Running the search: the command, `--` paths, keratin (step 7)
+- 1331: 7. Radiant + Fulcrum in the pipeline (step 7)
+- 1373: 7. Licensing, AlphaDIA, chromatograms and DIA-NN settings (step 7)
+- 1406: 7. On a cluster: submitting, Sage conversion and the LFQ gate (step 7)
+- 1464: 7. After submitting: the DE contract and the conversation (step 7)
 <!-- /contents -->
 
 ## Acquisition detection (`detect_acquisition.py`)
@@ -719,8 +719,10 @@ below is load-bearing the file that proves it is named.
 data and emits **pseudo-MS/MS spectra as mzML**, which MSFragger then searches as if they
 were DDA. That builds a spectral library from the data itself; DIA-NN then quantifies
 against the **original `.d`**. Because identification is an ordinary database search, this
-route reaches what library-free DIA-NN does poorly: semi-tryptic (N-terminomics),
-nonspecific (HLA), and open / mass-offset PTM searches.
+route reaches what the standard library-free DIA-NN search does poorly: semi-tryptic
+(N-terminomics), nonspecific (HLA), and open / mass-offset PTM searches. (DIA-NN's InfinDIA
+can also search semi- and non-specifically; it is a manual, beta route here:
+diann_parallel.md "Parallelizing semi-tryptic / non-specific / InfinDIA searches".)
 
 Full chain: `.d` → **diaTracer** → MSFragger (DDA mode) → MSBooster → Percolator →
 Philosopher → EasyPQP (library) → **DIA-NN** (quant vs the original `.d`) → IonQuant.

@@ -1660,6 +1660,16 @@ SILAC_SHARED_FLAGS = ("--lib-fixed-mod", "--original-mods")
 # the same refusals in both (review REVIEW_part3 F1).
 ENZYME_FLAG = "--enzyme"
 SEMI_FLAG = "--semi-specific"
+#: --semi-specific with --engine diann. It must not say DIA-NN cannot do it (2026-11-30: that
+#: wording sent an agent away from DIA-NN altogether): it names the two routes that can.
+SEMI_DIANN_REFUSAL = (
+    f"{SEMI_FLAG} sets a Sage or FragPipe search's digest, and the skill's standard DIA-NN "
+    "search does not take it (its library is predicted from the FASTA, and a semi-specific "
+    "predicted library is too large to search). A semi-specific search of DIA data has two "
+    "routes: FragPipe with diaTracer, which the skill runs (references/fragpipe-diatracer.md); "
+    "or DIA-NN's own InfinDIA (--pre-search --semi), which is a manual, two-phase route "
+    "(references/diann_parallel.md, \"Parallelizing semi-tryptic / non-specific / InfinDIA "
+    "searches\"; InfinDIA is beta there). No cfg was written.")
 ENZYME_DIANN = (f"{ENZYME_FLAG} sets a Sage or FragPipe search's digest; DIA-NN's digest is "
                 f"--cut {DIANN_DIGEST['cut']} (estimate_params.DIANN_DIGEST, which fetch_fasta.py "
                 f"judges contaminants on): change it with --overrides")
@@ -1730,8 +1740,9 @@ def add_dda_args(ap):
                          "other degraded or processed samples). Sage: database.enzyme."
                          "semi_enzymatic true. FragPipe DDA: msfragger.num_enzyme_termini 1. "
                          "Much larger search space (the job's memory is sized for it). Refused "
-                         f"with --engine diann, and with `{ENZYME_FLAG} none` (already "
-                         "non-specific). The Methods name it")
+                         "with --engine diann (the refusal names the two routes for DIA "
+                         f"data: FragPipe with diaTracer, or DIA-NN's InfinDIA), and with "
+                         f"`{ENZYME_FLAG} none` (already non-specific). The Methods name it")
     ap.add_argument("--overrides", default="",
                     help="JSON of fields to force, as the user chose them (Sage: its cfg keys, "
                          "nested; FragPipe: workflow keys, e.g. {\"msfragger.allowed_missed_"
@@ -1787,8 +1798,10 @@ def dda_args(a, engine, who="estimate_params"):
             raise DdaArgsError(f"--overrides is not valid JSON: {e}", refuse=False)
     if getattr(a, "semi_specific", False):
         if engine == "diann":
-            raise DdaArgsError(f"{SEMI_FLAG} sets a Sage or FragPipe search's digest; DIA-NN has "
-                               f"no semi-specific digest. No cfg was written.", code=2)
+            # DIA-NN CAN search semi-specifically (InfinDIA); what is missing is this path:
+            # the standard DIA-NN search predicts its library from the FASTA, and a
+            # semi-specific predicted library is too large to search. Say both routes.
+            raise DdaArgsError(SEMI_DIANN_REFUSAL, code=2)
         try:
             base = enzyme or cleavage_rules.enzyme_rule("trypsin")
             if not enzyme:
