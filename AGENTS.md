@@ -23,6 +23,12 @@ Install it as a Claude Code plugin (one line, in a terminal):
 claude plugin marketplace add https://github.com/bsphinney/UCD-Proteomics-AI-Skill.git && claude plugin install ucdavis-proteomics-core-pipeline@ucdavis-proteomics-core
 ```
 
+If the person asked you, from inside Claude Code, to install it for them: run that line yourself
+as a shell command (it is not a slash command, and cloning the repository into a skills folder is
+not an install). Then tell them the two things only they can do: type `/reload-plugins` and press
+Enter, then ask in their own words, for example "analyze my proteomics data in /path/to/raw_files".
+If the line fails, show them the error instead of trying another way to install.
+
 Using another agent (Codex, Gemini CLI, Cursor, Copilot, OpenCode, Goose)? Read
 [`docs/OTHER_AGENTS.md`](docs/OTHER_AGENTS.md) first: it lists what in the skill is specific to
 Claude Code, what happens without it, and where each agent looks for skills.

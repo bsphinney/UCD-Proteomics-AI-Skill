@@ -377,9 +377,30 @@ footer p { max-width: var(--col); }
   <div class="wrap">
     <h2>Install the skill</h2>
     <p class="lede">
-      One line in a terminal, two commands in Claude Code, or a few clicks. You do this once;
-      it stays installed.
+      Ask Claude to do it, or do it yourself: one line in a terminal, two commands in Claude
+      Code, or a few clicks. You do this once; it stays installed.
     </p>
+
+    <h3>The easy way: ask Claude to install it</h3>
+    <p>
+      Open Claude Code (type <code>claude</code> in a terminal), paste this message and press
+      Enter. You do not need to know what the command in it means.
+    </p>
+    <div class="cmd" data-copy="Install the UC Davis Proteomics Core skill for me. Run this in the terminal: claude plugin marketplace add https://github.com/bsphinney/UCD-Proteomics-AI-Skill.git &amp;&amp; claude plugin install ucdavis-proteomics-core-pipeline@ucdavis-proteomics-core">
+      <button class="copy" type="button">Copy</button>
+      <div class="cmd-label">A message to Claude, not a command to type yourself</div>
+      <pre><code>Install the UC Davis Proteomics Core skill for me. Run this in the terminal: claude plugin marketplace add https://github.com/bsphinney/UCD-Proteomics-AI-Skill.git &amp;&amp; claude plugin install ucdavis-proteomics-core-pipeline@ucdavis-proteomics-core</code></pre>
+    </div>
+    <ol>
+      <li>Claude asks for permission to run the command. Say yes.</li>
+      <li>When it has finished, type <code>/reload-plugins</code> and press Enter.</li>
+      <li>Ask for what you want, for example: <em>analyze my proteomics data in /path/to/raw_files</em>.</li>
+    </ol>
+    <p>
+      This works in Claude Code. In the Claude Desktop app, use the clicks in the card below.
+    </p>
+
+    <h3>Or do it yourself</h3>
 
     <div class="two">
       <div class="card">
