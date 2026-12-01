@@ -913,6 +913,30 @@ class Documented(unittest.TestCase):
         self.assertIn("press Enter, then the second", docs[front])
         self.assertIn("Enable auto-update", " ".join(docs[front].split()))
 
+    def test_asking_claude_to_install_is_offered_first(self):
+        """For someone who does not know Claude Code: one message to paste, which carries the
+        whole command (so Claude need not find it), ahead of the do-it-yourself ways."""
+        docs = self.install_docs()
+        front = self.front_readme(docs)
+        if front is None or "docs/skill-install.html" not in docs:
+            self.skipTest("no repo docs beside this skill")
+        for rel in (front, "docs/skill-install.html"):
+            with self.subTest(rel=rel):
+                asks = [b.strip() for b in self.copy_blocks(rel, docs[rel])
+                        if b.strip().startswith("Install the UC Davis Proteomics Core skill")]
+                self.assertTrue(asks, rel)
+                for b in asks:
+                    self.assertTrue(b.endswith(self.ONE_LINE), b)
+                    self.assertEqual(len(b.splitlines()), 1, "one paste, one message")
+                text = docs[rel]
+                self.assertLess(text.index("ask Claude to install it"), text.index("Or do it yourself"))
+                self.assertIn("/reload-plugins", text)
+        repo = os.path.dirname(os.path.dirname(SKILL))
+        with open(os.path.join(repo, "AGENTS.md"), encoding="utf-8") as fh:
+            agents = fh.read()
+        self.assertIn(self.ONE_LINE, agents)
+        self.assertIn("/reload-plugins", agents)
+
     def test_no_copy_block_adds_the_marketplace_by_the_shorthand(self):
         """Every command a reader copies adds the marketplace by its HTTPS URL, and the pages
         that tell how to update give the HTTPS refresh of the catalogue."""

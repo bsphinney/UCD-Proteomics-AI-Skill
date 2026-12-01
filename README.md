@@ -77,16 +77,29 @@ from your own data. *(Video to follow.)*
 
 ## Install
 
-You need [Claude Code](https://claude.com/claude-code). In a terminal, paste this one line:
+**The easy way: ask Claude to install it.** Open [Claude Code](https://claude.com/claude-code)
+(type `claude` in a terminal), paste this message and press Enter:
+
+```
+Install the UC Davis Proteomics Core skill for me. Run this in the terminal: claude plugin marketplace add https://github.com/bsphinney/UCD-Proteomics-AI-Skill.git && claude plugin install ucdavis-proteomics-core-pipeline@ucdavis-proteomics-core
+```
+
+1. Claude asks for permission to run the command. Say yes.
+2. When it has finished, type `/reload-plugins` and press Enter.
+3. Ask for what you want: *"analyze my proteomics data in /path/to/raw_files"*.
+
+No Claude Code yet? The
+[install guide](https://bsphinney.github.io/UCD-Proteomics-AI-Skill/skill-install.html#before)
+shows how to get it, and how to install the skill in the Claude Desktop app with a few clicks.
+
+**Or do it yourself.** In a terminal, paste this one line, then start Claude Code (or run
+`/reload-plugins` if it is already open):
 
 ```
 claude plugin marketplace add https://github.com/bsphinney/UCD-Proteomics-AI-Skill.git && claude plugin install ucdavis-proteomics-core-pipeline@ucdavis-proteomics-core
 ```
 
-Start Claude Code (or run `/reload-plugins` if it is already open) and ask: *"analyze my
-proteomics data in /path/to/raw_files"*.
-
-Or inside Claude Code: paste the first command, press Enter, then the second.
+Or with Claude Code's own commands: paste the first command, press Enter, then the second.
 
 ```
 /plugin marketplace add https://github.com/bsphinney/UCD-Proteomics-AI-Skill.git
@@ -114,7 +127,7 @@ starts, and tells you. If it could not (offline, or Claude Desktop), move it you
 
 ## Quick start
 
-1. [Install](#install) the plugin (one line) and start Claude Code.
+1. [Install](#install) the plugin (ask Claude to, or paste one line) and start Claude Code.
 2. Ask in your own words. For example:
 
    > *Analyze my proteomics data in /path/to/raw_files.*
