@@ -1612,7 +1612,8 @@ function block1HTML() {
     return '<div class="g"><b style="color:' + GTXT(g) + '">' + esc(g) + '</b>: found in ' + o.k + ' of ' + o.n + '<div class="dots">' + o.idx.map(i =>
       '<i class="' + (inferred(i) ? 'r' : 'f') + '"' + (inferred(i) ? '' : ' style="background:' + GCOL(g) + '"') + ' title="' + esc(SHORT[i]) + ': ' + (inferred(i) ? 'none of its precursors found; value inferred by limpa' : NOBS[i] + ' of ' + PREC.length + ' precursors found') + '"></i>').join('') + '</div></div>';
   }).join('') + '</div><p class="note" style="margin-top:-4px">Filled = at least one of its precursors found in that sample · ring = none found, so limpa inferred the value.</p>');
-  if (TESTED) out.push('<p class="qt-size"><b>' + sgn(P.logFC) + ' log2</b> (' + foldTxt() + '), adjusted p ' + fmtP(P.adjP) + ': ' + (SIG ? 'called changed' : 'not called changed') + ' (cutoff ' + ADJP + ').</p>');
+  if (TESTED) out.push('<p class="qt-size"><b>' + sgn(P.logFC) + ' log2</b> (' + foldTxt() + '), adjusted p ' + fmtP(P.adjP) + ': ' + (SIG ? 'called changed' : 'not called changed') + ' (cutoff ' + ADJP + ').' +
+    ' <span class="note" id="qt-log2">On a log2 scale +1 is double and −1 is half.</span></p>');
   if (KIND) out.push('<p class="note"><b>What kind of protein this is</b>, from its own data: ' + KIND.txt + '.' +
     (KIND.key === 'sparse' || KIND.key === 'detection_only' ? ' This page calls a protein sparse when it was found in ' + KIND.third + '.' : '') + '</p>');
   if (SHARED_USED.length && SHARED_USED.length === USED_PEPS.length)

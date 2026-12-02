@@ -581,6 +581,8 @@ class ThreeBlocks(unittest.TestCase):
         self.assertIn("GENEA is higher in B than in A.", b)
         self.assertIn("A : found in 2 of 2", b)
         self.assertIn("+0.50 log2 (1.41× higher in B than in A), adjusted p 0.030: called changed (cutoff 0.05).", b)
+        self.assertIn("(cutoff 0.05). On a log2 scale +1 is double and −1 is half.", b)
+        self.assertEqual(visible_text(self.dom).count("+1 is double"), 1)              # said once
         self.assertIn("from its own data: found in every sample of the comparison (2 of A, 2 of B).", b)
         self.assertNotIn("benchmark", b.lower())                       # no benchmark line without a record
         self.assertEqual(len(re.findall(r'<i class="f"', rendered(self.dom))), 4)
