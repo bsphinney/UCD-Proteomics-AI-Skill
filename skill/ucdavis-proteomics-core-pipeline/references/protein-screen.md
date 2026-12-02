@@ -7,15 +7,15 @@ fact comes from: `protein-card-sources.md`.
 <!-- contents: tests/test_skill_structure.py --toc -->
 **Contents** (section: line)
 - 21: 8g. Screen data for "show me the data" (limpa analyses)
-- 69: XICs (the peaks, step 4 of the page)
-- 105: Which analyses part 1 covers
-- 157: Show me the data for <protein>
-- 202: What the folder holds
-- 215: The protein record
-- 232: What the page shows
-- 266: How the page is built
-- 286: What is not in part 1, and why
-- 296: The CPU-family rule
+- 69: XICs (the peaks behind the values)
+- 114: Which analyses part 1 covers
+- 166: Show me the data for <protein>
+- 211: What the folder holds
+- 224: The protein record
+- 241: What the page shows
+- 275: How the page is built
+- 295: What is not in part 1, and why
+- 305: The CPU-family rule
 <!-- /contents -->
 
 ## 8g. Screen data for "show me the data" (limpa analyses)
@@ -66,7 +66,7 @@ It is never a finish item.
 with its reason; do not work round it. It also refuses a contrast that is not one group against one other
 (`(B+C)/2-A`, an interaction), because the page names a numerator and a denominator group. What each route gets is in "Which analyses part 1 covers".
 
-## XICs (the peaks, step 4 of the page)
+## XICs (the peaks behind the values)
 
 `make_screen_data.R` reads the peak traces of every protein's precursors (those limpa used and every
 report row's) in every run with `scripts/screen_xic.py`, the one XIC reader, and writes them to
@@ -84,10 +84,19 @@ times to 4 decimals of a minute); the screen never smooths them or fills a point
 values before storing them is not documented in DIA-NN's README (it says only that its viewer shows "the exact
 measured signals") nor in Spectronaut's files; the retention times were checked to be minutes against each
 report's own apex times (2026-12-02). A run with no file is listed
-(`manifest.json` `xic.runs_without_file`) and its panels say "No XIC file was read for this run"; a
-precursor with no trace in a run says so; a trace where the report has no row is marked "trace, no
-row in the report". When no file is found, the block is skipped with the reason
-(`manifest.json` `skipped`) and the page says it. Skyline's traces are not read yet.
+(`manifest.json` `xic.runs_without_file`); its cells say "no trace", and the full trace says "No XIC file
+was read for this run". A trace where the report has no row is drawn in amber and marked so. When no
+file is found, the block is skipped with the reason (`manifest.json` `skipped`) and the line at the top
+of the page says it. Skyline's traces are not read yet.
+
+On the page the block "The peaks behind the values" sits directly under block 2 and is laid out like its
+grid: one small picture per precursor (the same rows, the same "at most 10, show all" rule) and sample of
+the comparison, every stored fragment point, one time axis and by default one intensity scale per row
+(a toggle scales each picture to its own peak). Nothing is downsampled. The report's apex is marked,
+and the peak's start and stop where the report records them; where it does not, the page says only the
+apex is marked. A click opens the full trace (fragments and MS1) with that cell's numbers from the report;
+`#p=<precursor>&s=<sample index>&xc=1` opens it from the address. The page uses no verdict words about
+a peak.
 
 Every precursor has a cell for every run, so a page can lay the traces out as precursors x samples
 without reading anything else. A cell carries `found` (1 when the report has a row there), the report's
@@ -259,9 +268,9 @@ limma's weights, the report rows, the checks, the glossary and the sources).
 
 Not on the page: each precursor's own offset in limpa's fit. limpa (1.4, `peptides2Proteins`) keeps only
 the protein values, error bars and counts found, so the delivered analysis does not hold them, and the
-screen shows only numbers from the delivered fit; the worked-through fold says so. The XIC block, when
-built, goes in one place directly under block 2 (`xicBlockHTML()` in the template, `XIC SLOT` in
-`make_protein_screen.py`).
+screen shows only numbers from the delivered fit; the worked-through fold says so. The XIC block sits in
+one place directly under block 2 (`xicBlockHTML()` and `xicDetailHTML()` in the template, `XIC SLOT` in
+`make_protein_screen.py`; "XICs", above).
 
 ## How the page is built
 

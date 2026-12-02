@@ -312,6 +312,9 @@ for a sample with no trace says so. The mockup's shared-scale default is what ma
 Built (2026-12-02): `scripts/screen_xic.py`, one reader with a source per engine (DIA-NN `--xic` parquet, Spectronaut
 `.xic.db`), chosen by the report's own record; called by `make_screen_data.R`, written to `screen_data/xic/`.
 Intensities are kept to 4 significant digits for the page. Skyline's traces are a later source.
+On the three-block page (proposal, not yet approved): thumbnails under block 2, laid out like its grid (rows
+`gridRows()`, columns the comparison's samples), one time axis and intensity scale per row, not-found cells drawn
+when the file holds a trace and stated when not; a click opens the full trace with the cell's report numbers.
 
 ## 6. Flags, and where they go
 
