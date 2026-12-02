@@ -206,6 +206,12 @@ class MiniPage(PageChecks, unittest.TestCase):
         for role in ("num", "den", "other"):
             self.assertRegex(r, r'<circle [^>]*r="6" fill="var\(--%s\)"' % role, role)
 
+    def test_amounts_are_full_numbers(self):
+        """An amount is written out in full (the fixture's quantities are 1,000,000), never as "1.00 M" or "4 k"."""
+        text = visible_text(self.dom)
+        self.assertIn("1,000,000", text)
+        self.assertNotRegex(text, r"\d (?:k|M)\b")
+
     def test_weights_said_even_when_they_are(self):
         # fixture: every weight 100, so 50% each, 2 per group
         self.assertIn("limma gave the values of A and B about the same weight (median 100 and 100); within each "
