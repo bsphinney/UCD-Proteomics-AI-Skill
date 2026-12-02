@@ -4,7 +4,7 @@
 
 Every file the skill `ucdavis-proteomics-core-pipeline` ships (version 2.15.1, under `skill/ucdavis-proteomics-core-pipeline/`), grouped by the job it does. **What it does** is the first sentence of the file's own header, so the file is the one place it is said. **Named in** lists where SKILL.md (with its steps) and the references mention it. **How it runs** says whether the instructions run it as a command, or only other scripts use it: a script that names it in its code (a call, an import or a file it reads; comments do not count). Both are found by searching the skill's text, not written by hand, so a script that names a file only in a message is listed as using it.
 
-189 files, plus the tests (below).
+187 files, plus the tests (below).
 
 Jump to: [The skill and the plugin](#the-skill-and-the-plugin) · [Staff only](#staff-only) · [Setup and tools](#setup-and-tools) · [Cluster and transport](#cluster-and-transport) · [Search](#search) · [Differential expression](#differential-expression) · [Report and Methods](#report-and-methods) · [The protein screen](#the-protein-screen) · [Reproducibility and finalize](#reproducibility-and-finalize) · [Delivery and CoreOmics](#delivery-and-coreomics) · [Tests](#tests)
 
@@ -222,8 +222,6 @@ The report of record, its figures and wording, the Methods, the podcast and the 
 | `scripts/make_screen_data.R` | R | The data behind the protein screen ("show me the data for &lt;protein>"). | protein-screen.md | run directly (a command in the docs); also used by make_protein_screen.py |
 | `scripts/protein_facts.py` | Python | Protein and gene facts looked up from established sources: the one place a protein fact is fetched. | protein-card-sources.md; protein-screen.md | only used by other scripts: make_protein_screen.py |
 | `scripts/protein_screen.tmpl.html` | file | The page for one protein ("show me the data for &lt;protein>"): make_protein_screen.py fills in the data it assembled, and this page draws it. | – | read by make_protein_screen.py |
-| `scripts/protein_screen.tmpl.html` | file | The page for one protein ("show me the data for &lt;protein>"): make_protein_screen.py fills in the data it assembled, and this page draws it. | – | read by make_protein_screen.py |
-| `scripts/protein_screen.tmpl.html` | file | The page for one protein ("show me the data for &lt;protein>"): make_protein_screen.py fills in the data it assembled, and this page draws it. | – | read by make_protein_screen.py |
 | `scripts/protein_screen_list.tmpl.html` | file | The list page of the most significant changed proteins (make_protein_screen.py --top), linking each one's protein page. | – | read by make_protein_screen.py |
 | `scripts/screen_shares.R` | R | The protein screen's shares: how much each sample's protein value rests on each found precursor value, as the derivative of limpa's fit of that protein. | – | only used by other scripts: make_screen_data.R |
 
@@ -269,4 +267,4 @@ Core service runs: the CoreOmics submission, high-throughput plates, delivery to
 
 ## Tests
 
-`tests/`: 387 files: 304 test files holding 6488 test methods, 14 shared helpers and 69 fixture files. Standard library only; run them with `python3 -m unittest discover -s skill/ucdavis-proteomics-core-pipeline/tests`.
+`tests/`: 387 files: 304 test files holding 6489 test methods, 14 shared helpers and 69 fixture files. Standard library only; run them with `python3 -m unittest discover -s skill/ucdavis-proteomics-core-pipeline/tests`.

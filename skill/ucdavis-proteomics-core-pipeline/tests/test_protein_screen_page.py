@@ -207,7 +207,9 @@ class MiniPage(PageChecks, unittest.TestCase):
             self.assertRegex(r, r'<circle [^>]*r="6" fill="var\(--%s\)"' % role, role)
 
     def test_weights_said_even_when_they_are(self):
-        self.assertIn("about evenly", story(self.dom))           # fixture: 50% each, 2 per group
+        # fixture: every weight 100, so 50% each, 2 per group
+        self.assertIn("limma gave the values of A and B about the same weight (median 100 and 100); within each "
+                      "group they hardly differ.", story(self.dom))
 
 
 @unittest.skipUnless(BROWSER, "no Chrome, Chromium or Edge found")
@@ -326,30 +328,42 @@ class MiniPageVariants(unittest.TestCase):
                       "a plain average of the 4 values gives +0.200, limma +0.220.", text)
 
     def test_uneven_weights_are_not_called_even(self):
-        D = mini_D()
-        D["routes"]["P10001"]["wshare"] = [0.8, 0.2, 0.5, 0.5, 0.5, 0.5]      # no sample inferred
+        D = weights_D([0.8, 0.2, 0.5, 0.5, 0.5, 0.5])      # no sample inferred
         text = story(page_from_D(D))
-        self.assertNotIn("about evenly", text)
-        self.assertIn("A 1 carries 80% of the A mean, where an equal share would be 50%", text)
+        self.assertNotIn("hardly differ", text)
+        self.assertIn("within A, A 1 carries 80% of the A mean, where an equal share would be 50%", text)
 
     def test_inferred_values_with_more_weight_are_not_said_to_get_less(self):
-        D = mini_D()
-        D["proteins"]["P10001"]["nobs"] = [0, 2, 2, 2, 2, 2]                 # A 1 inferred ...
-        D["routes"]["P10001"]["wshare"] = [0.6, 0.4, 0.5, 0.5, 0.5, 0.5]      # ... yet weighted more than A 2
+        D = weights_D([0.6, 0.4, 0.5, 0.5, 0.5, 0.5], nobs=[0, 2, 2, 2, 2, 2])   # A 1 inferred, yet weighted more
         dom = page_from_D(D)
         self.assertNotIn("less weight", story(dom))
-        self.assertNotIn("about evenly", story(dom))
-        self.assertIn("A 1: 60% of the A mean", story(dom))
+        self.assertIn("in A the inferred value got more weight than the found one (150% of its weight)", story(dom))
         self.assertNotIn("here the inferred value", visible_text(dom))      # step 1 makes no such claim either
 
     def test_inferred_values_with_less_weight_are_said_to_get_less(self):
-        D = mini_D()
-        D["proteins"]["P10001"]["nobs"] = [0, 2, 2, 2, 2, 2]
-        D["routes"]["P10001"]["wshare"] = [0.1, 0.9, 0.5, 0.5, 0.5, 0.5]
+        D = weights_D([0.1, 0.9, 0.5, 0.5, 0.5, 0.5], nobs=[0, 2, 2, 2, 2, 2])
         dom = page_from_D(D)
-        self.assertIn("limma gave the inferred values less weight (A 1: 10% of the A mean, against 90% for its found sample)",
-                      story(dom))
-        self.assertIn("here the inferred value in A 1", visible_text(dom))
+        self.assertIn("in A the inferred value got less weight than the found one (11% of its weight)", story(dom))
+        self.assertIn("here the inferred value in A 1 got less weight than the found values in A", visible_text(dom))
+
+    def test_inferred_values_with_about_the_same_weight_are_not_said_to_get_less(self):
+        # the bug: an inferred value weighted like its found neighbour was said to get "less weight", step 1
+        # said a larger error bar "counts for less" and the glossary that a wide error bar "means less weight"
+        D = weights_D([0.71, 0.73, 1.3, 1.34, 1.0, 1.0], nobs=[0, 2, 2, 2, 2, 2], se=[1.21, 0.77, 0.6, 0.62, 0.5, 0.5])
+        dom = page_from_D(D)
+        text = visible_text(dom)
+        self.assertIn("limma gave B’s values 1.8 times the weight of A’s (median 1.32 against 0.72); in A the "
+                      "inferred value got about the same weight as the found one (97% of its weight).", story(dom))
+        self.assertNotIn("got less weight", text)
+        self.assertNotIn("means less weight", text)
+        self.assertNotIn("counts for less", text)
+        self.assertIn("Here limma gave B’s values 1.8 times the weight of A’s", text)            # step 1
+        self.assertRegex(text, r"Weights limma doesn’t treat the values equally.*?Whether an inferred value gets "
+                               r"less weight than a found one is a question of the data, not a rule: for GENEA, "
+                               r"limma gave B’s values 1\.8 times the weight of A’s")              # the glossary
+        self.assertNotIn("SD)⁴", text)
+        # limpa 1.4.0 defines voomaLmFitWithImputation (limpa's namespace, not limma's): cited as limpa's
+        self.assertIn("limpa source code (dpcQuant, peptides2ProteinBFGS, dpcDE, voomaLmFitWithImputation)", text)
 
     def test_a_broken_page_says_so(self):
         dom = page_from_D(None)
