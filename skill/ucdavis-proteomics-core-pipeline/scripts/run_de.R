@@ -939,10 +939,11 @@ if (method == "dpc") {
   E         <- y_protein$E
   run_names <- colnames(E)
   genes     <- y_protein$genes
-  # The engine that wrote a declared report, and its own name for the quantity column limpa read
+  # The engine that wrote a declared report, and its own name for the quantity column limpa read. Only the
+  # engine's name is written: the column it was stored under (a DIA-NN name) is in the declaration's map.
   .eng <- if (is.null(dpc_declared)) NULL else (dpc_declared$label %||% "the search engine")
   .src <- if (is.null(dpc_declared)) NULL else declared_column(dpc_declared, dpc_intensity)
-  .qty <- if (is.null(.src)) dpc_intensity else sprintf("%s (written as %s)", .src, dpc_intensity)
+  .qty <- .src %||% dpc_intensity
   # what DIA-NN's own normalisation did with contaminant peptides, as the run recorded it; for a
   # declared report nothing records what its engine's normalisation did with them
   .dk <- if (is.null(dpc_declared)) diann_kept_quant(diann_cont_quant_exclude(input), requantified = TRUE)
@@ -962,9 +963,8 @@ if (method == "dpc") {
     # the rule is applied here, to that engine's report
     contaminant_rule_origin = contaminant_rule_origin(.eng),
     report_engine = .eng,
-    rollup_method = sprintf("DPC-Quant (Detection Probability Curve quantification, dpcCN) of %s%s",
-                            dpc_intensity,
-                            if (is.null(.eng)) "" else sprintf(" (%s's %s)", .eng, .src %||% "precursor quantity")),
+    rollup_method = sprintf("DPC-Quant (Detection Probability Curve quantification, dpcCN) of %s",
+                            if (is.null(.eng)) dpc_intensity else sprintf("%s's %s", .eng, .src %||% "precursor quantity")),
     # a declared report's own identification FDR, what its q-columns hold, and its caveat
     identification_fdr = dpc_declared$identification, q_columns_role = dpc_declared$q_columns,
     caveat = dpc_declared$caveat,

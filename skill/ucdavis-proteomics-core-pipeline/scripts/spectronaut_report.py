@@ -76,6 +76,13 @@ RAW_OF = (("FG.MS2Quantity", "FG.MS2RawQuantity"), ("FG.MS1Quantity", "FG.MS1Raw
 # The quantity limpa's own readSpectronaut() reads by default (limpa 1.4.0). Compared with FG.Quantity row by
 # row, and the result declared, so the record says whether the two routes read the same numbers.
 EG_TOTAL = "EG.TotalQuantity (Settings)"
+# What Spectronaut's documentation says of PEP.IsProteotypic (kept as Proteotypic), for the protein screen's
+# wording. Spectronaut 20 manual, read 2026-12-02: the report column is not defined there; the library filter
+# "Proteotypicity" is, and a separate column, PEP.IsProteinGroupSpecific, says whether a peptide belongs to
+# only one protein group.
+PROTEOTYPIC = ("Spectronaut's manual does not define the report column PEP.IsProteotypic; its library filters call "
+               "a peptide proteotypic when it has \"a unique protein mapping (matched to a single FASTA entry from "
+               "the sequence database)\" (Spectronaut 20 manual)")
 # Settings read from the ExperimentSetupOverview (its "<name>:<tab><value>" lines).
 SETUP_KEYS = ("Quantity MS Level", "Cross-Run Normalization", "Normalization Strategy", "Imputation Strategy",
               "Precursor Qvalue Cutoff", "Precursor Qvalue Cutoff (Experiment)",
@@ -312,14 +319,17 @@ def convert(report, out, setup_path=None, fastas=(), block_size=64 << 20):
         "level": "precursor", "label": "Spectronaut", "engine": "spectronaut",
         "version": version or NOT_RECORDED,
         "value": describe_quantity(setup, version, report),
-        "identification": ("Spectronaut's own q-values, as it exported them (%s)"
-                           % (cut if cut else "its cutoffs are " + NOT_RECORDED)),
+        "identification": ("Spectronaut's own identification cutoffs, from its analysis settings (%s): in Spectronaut, "
+                           "only the precursors and protein groups that pass them count as identified and go on to "
+                           "its later steps (Spectronaut manual, identification settings)" % cut if cut
+                           else "Spectronaut's own identification cutoffs are " + NOT_RECORDED),
         "q_columns": ("Spectronaut's q-values under the DE's column names (see columns)"
                       + ("; %s %s 0.0 placeholder%s, so the DE's filter on %s keeps every row"
                          % (" and ".join(placeholders), "is a" if len(placeholders) == 1 else "are",
                             "" if len(placeholders) == 1 else "s", "it" if len(placeholders) == 1 else "them")
                          if placeholders else "")),
         "columns": json.dumps(columns, sort_keys=True),
+        "proteotypic": PROTEOTYPIC if "Proteotypic" in rows else None,
         "rows_removed": json.dumps(removed, sort_keys=True),
         "row_level": "fragment (first row of each run and precursor kept)" if fragment_level else "precursor",
         "protein_quantity": ("PG.Quantity is Spectronaut's own protein quantity (E.LFQMethod: %s), kept as reported"
