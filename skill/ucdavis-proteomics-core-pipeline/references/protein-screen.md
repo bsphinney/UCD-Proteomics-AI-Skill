@@ -247,7 +247,7 @@ Nothing on the page about a protein comes from the AI's memory (Brett, 2026-10-2
 
 ## What is not in part 1, and why
 
-Design section 12 builds the screen in parts, each working alone.
+Design section 12 builds the screen in parts, each working alone. The page lists what it does not show yet in one line at its top, with the screen data's own reasons; where each part would sit, a short line points there.
 
 - XICs (peak traces) and library uniqueness: part 2. They need the raw-data excerpts, which `make_screen_data.R` does not read yet.
 - Delivery with the results (`core_submission.py` shipping `screen_data/`): part 2. Until then the folder stays in the session.

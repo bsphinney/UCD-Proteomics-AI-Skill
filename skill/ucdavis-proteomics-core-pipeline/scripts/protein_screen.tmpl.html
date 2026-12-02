@@ -307,10 +307,30 @@ const FALLBACK = {
   weights: 'this protein’s weights are not in the screen data', library_uniqueness: 'this screen data holds no library-uniqueness result',
   coverage: 'not placed on UniProt’s sequence for this protein group'
 };
-const LATER = 'Not in this version of the screen data';
+/* the parts not built yet say so once, in one line at the top of the page (laterHTML), with the screen data's own
+   reasons; where each would sit, a short line points there */
+const LATER = 'Not on this page yet (listed at the top of the page)';
 function missLine(block, what, lead, tag) {
   const why = String(MISS[block] || FALLBACK[block] || 'not recorded').replace(/\.\s*$/, '');
-  return '<' + (tag || 'p') + ' class="qt-miss" data-missing="' + esc(block) + '">' + (what ? '<b>' + what + '.</b> ' : '') + esc(lead || LATER) + ': ' + esc(why) + '.</' + (tag || 'p') + '>';
+  return '<' + (tag || 'p') + ' class="qt-miss" data-missing="' + esc(block) + '">' + (what ? '<b>' + what + '.</b> ' : '') +
+    (lead ? esc(lead) + ': ' + esc(why) + '.' : LATER + '.') + '</' + (tag || 'p') + '>';
+}
+function laterHTML() {
+  const parts = [['xic', 'the peaks (XICs) for each sample', () => HAS_XIC],
+    ['library_uniqueness', 'whether the search library holds a peptide unique to one protein', () => false],
+    ['check_routes', 'other routes to a fold change and the checks against them', () => HAS_ROUTES],
+    ['fran', 'facts from FRAN (the Core’s database of past searches)', () => false],
+    ['report_text', 'each number in the analysis report traced to its file, rule and step', () => false]];
+  const by = {}, order = [];
+  parts.forEach(p => {
+    if (p[2]() || (p[0] === 'library_uniqueness' && !MISS.library_uniqueness)) return;
+    const why = String(MISS[p[0]] || FALLBACK[p[0]]).replace(/\.\s*$/, '');
+    if (!by[why]) { by[why] = []; order.push(why); }
+    by[why].push(p[1]);
+  });
+  if (!order.length) return '';
+  return '<p class="qt-later" id="qt-later"><b>Not on this page yet.</b> ' +
+    order.map(w => esc(w.charAt(0).toUpperCase() + w.slice(1)) + ': ' + by[w].join('; ') + '.').join(' ') + '</p>';
 }
 
 /* ---------- this protein ---------- */
@@ -1768,7 +1788,7 @@ function step(n, title, tool, body, foot, id, na) {
 }
 
 function render() {
-  let h = block1HTML() + block2HTML() + xicBlockHTML() + block3HTML() +
+  let h = laterHTML() + block1HTML() + block2HTML() + xicBlockHTML() + block3HTML() +
     '<h3 style="margin:22px 0 4px;font-size:15px">More detail, if you want it</h3>' +
     fold('worked', 'One sample worked through: from ' + ENGINE + '’s quantity to limpa’s value', workedHTML) +
     fold('routes', 'A second opinion: other routes to a fold change', routesHTML) +

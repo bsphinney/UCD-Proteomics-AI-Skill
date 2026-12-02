@@ -146,8 +146,20 @@ class PageChecks:
 
     def test_missing_blocks_say_so(self):
         for block in MISSING_BLOCKS:
-            self.assertRegex(rendered(self.dom), r'data-missing="%s">[^<]*<b>[^<]+</b> Not in this version of the screen data: '
-                             % block, block)
+            self.assertRegex(rendered(self.dom), r'data-missing="%s">[^<]*<b>[^<]+</b> Not on this page yet \(listed at '
+                             r'the top of the page\)\.<' % block, block)
+
+    def test_what_is_not_built_yet_is_listed_once_at_the_top(self):
+        r = rendered(self.dom)
+        self.assertLess(r.index('id="qt-later"'), r.index('id="qt-b1"'))
+        later = visible_text(re.search(r'<p class="qt-later".*?</p>', r, re.S).group(0)).strip()
+        # the mini fixture records the same reason for every part it skipped: one sentence, every part named
+        self.assertEqual(later, "Not on this page yet. Added in a later part (design section 12): the peaks (XICs) for "
+                                "each sample; whether the search library holds a peptide unique to one protein; other "
+                                "routes to a fold change and the checks against them; facts from FRAN (the Core’s "
+                                "database of past searches); each number in the analysis report traced to its file, "
+                                "rule and step.")
+        self.assertEqual(visible_text(self.dom).count("design section 12"), 1)
 
     def test_three_groups_render(self):
         text = visible_text(self.dom)
