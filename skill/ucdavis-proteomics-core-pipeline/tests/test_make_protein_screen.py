@@ -639,6 +639,66 @@ def read(d, name):
         return fh.read()
 
 
+def synthetic_benchmark(**change):
+    """A benchmark record in the --benchmark format with made-up numbers (never a real benchmark's)."""
+    rec = {"schema": "screen_benchmark/1", "what": "a synthetic benchmark for tests", "dataset": "SYNTHETIC-1",
+           "design": "two groups, 3 vs 3", "date": "2026-01-01", "limits": ["made-up numbers", "tests only"],
+           "cleared_for_client_pages": False,
+           "classes": {"complete": {"definition": "found in every sample", "wrong_calls": {"low": 0.01, "high": 0.02}},
+                       "sparse": {"definition": "one or no values of three in one group",
+                                  "wrong_calls": {"low": 0.2, "high": 0.3},
+                                  "size": {"median_estimate": 0.5, "truth": 1.0}},
+                       "detection_only": {"definition": "found in one group and in no sample of the other",
+                                          "direction": {"right": 7, "of": 8},
+                                          "small_change": {"below_log2": 2.0, "unchanged_abs_log2": 0.6, "n": 5}}}}
+    rec.update(change)
+    path = os.path.join(tempfile.mkdtemp(), "bench.json")
+    with open(path, "w") as fh:
+        json.dump(rec, fh)
+    return path
+
+
+class TestBenchmark(unittest.TestCase):
+    """--benchmark: lines drawn from a recorded benchmark result are off unless a record is given, and a record
+    must say what it is, the dataset, design, date and limits. Synthetic records only."""
+
+    def test_off_by_default(self):
+        self.assertIsNone(page_data(MAN, REC["P10001"], None, None)["benchmark"])
+
+    def test_a_record_rides_along_with_its_file_and_checksum(self):
+        path = synthetic_benchmark()
+        b = mps.load_benchmark(path)
+        self.assertEqual((b["dataset"], b["file"]), ("SYNTHETIC-1", "bench.json"))
+        self.assertEqual(b["sha256"], hashlib.sha256(open(path, "rb").read()).hexdigest())
+        dump = os.path.join(tempfile.mkdtemp(), "D.json")
+        p = run_cli("--protein", "GENEA", "--offline", "--dump-data", dump, "--benchmark", path)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertEqual(json.load(open(dump))["benchmark"]["classes"]["sparse"]["wrong_calls"], {"low": 0.2, "high": 0.3})
+        self.assertIn("not cleared for client pages", p.stderr)
+
+    def test_a_record_must_describe_itself(self):
+        for change in ({"schema": "something/1"}, {"dataset": ""}, {"date": None}, {"limits": []},
+                       {"limits": ["ok", ""]}, {"classes": {"rare": {}}}, {"cleared_for_client_pages": "yes"},
+                       {"classes": {"sparse": {"wrong_calls": {"low": 0.3, "high": 0.2}}}},
+                       {"classes": {"sparse": {"wrong_calls": {"low": -0.1, "high": 0.2}}}},
+                       {"classes": {"detection_only": {"direction": {"right": 9, "of": 8}}}},
+                       {"classes": {"sparse": {"size": {"median_estimate": "0.5", "truth": 1.0}}}},
+                       {"classes": {"detection_only": {"small_change": {"below_log2": 0, "unchanged_abs_log2": 0.6}}}}):
+            with self.assertRaises(mps.Refused, msg=change):
+                mps.load_benchmark(synthetic_benchmark(**change))
+        p = run_cli("--protein", "GENEA", "--offline", "--benchmark", synthetic_benchmark(limits=[]))
+        self.assertEqual(p.returncode, 2)
+        self.assertIn("limits", p.stderr)
+
+    def test_an_unreadable_record_is_refused(self):
+        path = os.path.join(tempfile.mkdtemp(), "bench.json")
+        open(path, "w").write("{not json")
+        with self.assertRaises(mps.Refused):
+            mps.load_benchmark(path)
+        with self.assertRaises(mps.Refused):
+            mps.load_benchmark(path + ".missing")
+
+
 def list_data(html):
     """The D the list page was built with (the JSON at the data token), parsed back."""
     m = re.search(r"const D = (\{.*?\});\nconst CT", html, re.S)

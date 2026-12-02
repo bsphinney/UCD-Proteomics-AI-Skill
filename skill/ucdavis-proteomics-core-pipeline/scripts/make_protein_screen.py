@@ -341,7 +341,7 @@ def chosen_contrast(manifest, name):
 
 
 def page_data(manifest, record, contrast, uniprot, index_rows=None, verified=None, not_checked=None,
-              uniprot_reason=None, facts=None):
+              uniprot_reason=None, facts=None, benchmark=None):
     """The template's `D` for one protein record, in one contrast. `uniprot` None = no UniProt block.
 
     `facts` (protein_facts.Fact list) go to info[pg].facts; with no UniProt block they go to
@@ -425,6 +425,7 @@ def page_data(manifest, record, contrast, uniprot, index_rows=None, verified=Non
         "proteins": proteins, "rows": rows, "contrib": contrib, "detprob": detprob, "routes": routes,
         "weights_context": wctx if isinstance(wctx, dict) else None,
         "stats": manifest.get("run_stats") or {}, "info": info, "facts_no_uniprot": facts_no_uniprot, "xic": {}, "byrow": {},
+        "benchmark": benchmark,
         "files": files, "analysis": manifest.get("analysis"), "missing": missing,
         "shared": {pg: _shared(pg, record, index_rows)}, "share_method": _share_method(manifest),
         "lookup": {"accession": lookup_accession(pg), "accessions": pg.split(";")},
@@ -619,10 +620,94 @@ def _page_text(D, template_path=TEMPLATE):
         return render(fh.read(), D)
 
 
+BENCHMARK_SCHEMA = "screen_benchmark/1"
+BENCHMARK_CLASSES = ("complete", "sparse", "detection_only", "partial")
+
+
+def load_benchmark(path):
+    """The benchmark record --benchmark names, checked, with its file name and sha256 added; Refused if it is not one.
+
+    The page draws benchmark lines (how often calls on this kind of protein were wrong, the size as a floor, the
+    small-change warning) only from such a record, never from numbers in its own code. A record says what it is,
+    the dataset, design and date, and its limits, which the page prints beside every line drawn from it:
+
+      {"schema": "screen_benchmark/1", "what": "...", "dataset": "...", "design": "...", "date": "YYYY-MM-DD",
+       "limits": ["...", ...], "cleared_for_client_pages": false,
+       "classes": {"complete" | "sparse" | "detection_only" | "partial": {
+           "definition": "...",
+           "wrong_calls": {"low": 0-1, "high": 0-1},            # share of called proteins that were wrong
+           "direction": {"right": n, "of": n},                  # direction right for n of n
+           "size": {"median_estimate": log2, "truth": log2},    # estimate against the true change
+           "small_change": {"below_log2": >0, "unchanged_abs_log2": >=0, "n": n}}}}
+
+    The class names are the page's own (its "kind of protein", counted from the protein's data). Every class
+    field is optional; a field that is present must be complete. No record with real numbers ships in the skill.
+    """
+    try:
+        with open(path, "rb") as fh:
+            raw = fh.read()
+        rec = json.loads(raw.decode("utf-8"))
+    except OSError as e:
+        raise Refused("--benchmark: cannot read %s (%s)" % (path, e.strerror or e))
+    except ValueError as e:
+        raise Refused("--benchmark: %s is not valid JSON (%s)" % (path, e))
+    bad = []
+    num = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool)
+    if not isinstance(rec, dict):
+        raise Refused("--benchmark: %s is not a JSON object" % path)
+    if rec.get("schema") != BENCHMARK_SCHEMA:
+        bad.append("schema must be %r" % BENCHMARK_SCHEMA)
+    for k in ("what", "dataset", "design", "date"):
+        if not isinstance(rec.get(k), str) or not rec[k].strip():
+            bad.append("%s must say what it is (a non-empty string)" % k)
+    lim = rec.get("limits")
+    if not isinstance(lim, list) or not lim or not all(isinstance(x, str) and x.strip() for x in lim):
+        bad.append("limits must be a non-empty list of non-empty strings: the page prints them beside every line")
+    if "cleared_for_client_pages" in rec and not isinstance(rec["cleared_for_client_pages"], bool):
+        bad.append("cleared_for_client_pages must be true or false")
+    classes = rec.get("classes")
+    if not isinstance(classes, dict) or not classes:
+        bad.append("classes must name at least one of: " + ", ".join(BENCHMARK_CLASSES))
+        classes = {}
+    for name, c in classes.items():
+        where = "classes.%s" % name
+        if name not in BENCHMARK_CLASSES:
+            bad.append("%s: not one of %s" % (where, ", ".join(BENCHMARK_CLASSES)))
+            continue
+        if not isinstance(c, dict):
+            bad.append(where + " must be an object")
+            continue
+        w = c.get("wrong_calls")
+        if w is not None and not (isinstance(w, dict) and num(w.get("low")) and num(w.get("high"))
+                                  and 0 <= w["low"] <= w["high"] <= 1):
+            bad.append(where + ".wrong_calls must be {low, high} with 0 <= low <= high <= 1")
+        d = c.get("direction")
+        if d is not None and not (isinstance(d, dict) and isinstance(d.get("right"), int) and isinstance(d.get("of"), int)
+                                  and 0 <= d["right"] <= d["of"] and d["of"] > 0):
+            bad.append(where + ".direction must be {right, of}, whole numbers with right <= of")
+        z = c.get("size")
+        if z is not None and not (isinstance(z, dict) and num(z.get("median_estimate")) and num(z.get("truth"))):
+            bad.append(where + ".size must be {median_estimate, truth}, numbers (log2)")
+        m = c.get("small_change")
+        if m is not None and not (isinstance(m, dict) and num(m.get("below_log2")) and m["below_log2"] > 0
+                                  and num(m.get("unchanged_abs_log2")) and m["unchanged_abs_log2"] >= 0
+                                  and (m.get("n") is None or isinstance(m.get("n"), int))):
+            bad.append(where + ".small_change must be {below_log2 > 0, unchanged_abs_log2 >= 0, n}")
+        if "definition" in c and not (isinstance(c["definition"], str) and c["definition"].strip()):
+            bad.append(where + ".definition must be a non-empty string")
+    if bad:
+        raise Refused("--benchmark: %s is not a benchmark record the page can use:\n  %s" % (path, "\n  ".join(bad)))
+    out = dict(rec)
+    out["file"] = os.path.basename(path)
+    out["sha256"] = sha256_file(path)
+    return out
+
+
 def _protein_D(args, manifest, index_rows, verified, not_checked, row, record, cache):
     uniprot, facts, reason = facts_of_accession(lookup_accession(row["Protein.Group"]), args.offline, cache)
     return page_data(manifest, record, args.contrast, uniprot, index_rows=index_rows, verified=verified,
-                     not_checked=not_checked, uniprot_reason=reason, facts=facts)
+                     not_checked=not_checked, uniprot_reason=reason, facts=facts,
+                     benchmark=getattr(args, "benchmark_record", None))
 
 
 def _partial(manifest, screen_dir, index_rows):
@@ -717,8 +802,15 @@ def main(argv=None):
     ap.add_argument("--output-dir", help="the analysis's output/ folder, where manifest sources are checked "
                                          "(default: the folder holding --screen-data)")
     ap.add_argument("--dump-data", help="also write the page data D as JSON to this file")
+    ap.add_argument("--benchmark", metavar="RECORD.json",
+                    help="draw benchmark lines (wrong-call rates by kind of protein, size as a floor, the small-change "
+                         "warning) from this recorded benchmark result (schema %s); off without it" % BENCHMARK_SCHEMA)
     args = ap.parse_args(argv)
     try:
+        args.benchmark_record = load_benchmark(args.benchmark) if args.benchmark else None
+        if args.benchmark_record and args.benchmark_record.get("cleared_for_client_pages") is not True:
+            print("make_protein_screen: benchmark lines from %s are not cleared for client pages; the page marks them "
+                  "internal" % args.benchmark_record["file"], file=sys.stderr)
         if args.top is not None:
             return _run_top(args)
         if not args.out:

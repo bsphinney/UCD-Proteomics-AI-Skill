@@ -89,6 +89,12 @@ precursor's own offset in limpa's fit is not shown: limpa 1.4's `peptides2Protei
 values, error bars and counts found, so the delivered analysis does not hold them (rule: numbers from the
 delivered fit only); the fold says so.
 
+Benchmark lines (the size "as a floor", how often calls on this kind of protein were wrong, the warning for a
+small change on a protein found in one group only) are **off by default**: drawn only when
+`make_protein_screen.py --benchmark <record.json>` is given a recorded benchmark result, never from numbers in
+the page's code, with the record's dataset, design, date and limits printed beside them. They are not cleared
+for client pages (section 10a, question 1).
+
 What was visible by default before the three-block layout, and what was folded behind a "Show details" button
 (the mockup implements all of it); all of it is now under "everything else":
 

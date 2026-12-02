@@ -13,8 +13,8 @@ fact comes from: `protein-card-sources.md`.
 - 177: The protein record
 - 194: What the page shows
 - 228: How the page is built
-- 240: What is not in part 1, and why
-- 250: The CPU-family rule
+- 248: What is not in part 1, and why
+- 258: The CPU-family rule
 <!-- /contents -->
 
 ## 8g. Screen data for "show me the data" (limpa analyses)
@@ -234,6 +234,14 @@ built, goes in one place directly under block 2 (`xicBlockHTML()` in the templat
 3. `--top N [--direction up|down|both]`: the proteins the comparison calls changed (`adj.P.Val` under the analysis's cutoff, no fold-change cut), ranked by `P.Value`, at most 100. Fewer called than asked: the page says how many.
 4. Fetches protein and gene facts through `scripts/protein_facts.py` from UniProt, NCBI, HGNC, Ensembl and the Human Protein Atlas; each fact shown verbatim with source, release, fetch date and link. Sources, endpoints, licences and limits: `protein-card-sources.md`. `--offline` asks nothing. NCBI email and key come only from `NCBI_EMAIL` and `NCBI_API_KEY`. A group of several accessions is looked up by its first, and the card says so. An isoform accession (`P80723-2`) has no UniProt entry of its own: the canonical entry is shown, with a note saying so, and sequence coverage and peptide positions are left out, with the reason (they would be counted on the canonical sequence). Isoform sequences are not fetched.
 5. Writes one HTML file that makes no network request. `--dump-data` also writes the page data as JSON.
+6. `--benchmark RECORD.json` (off by default): block 1 adds lines drawn from a recorded benchmark result: how
+   often calls on proteins of this kind were wrong, whether the size is a floor, and a warning for a small change
+   on such a protein. Every number comes from the record, never from the page's code, and the page prints the
+   record's description, dataset, design, date, limits, file name and sha256 beside them. The record
+   (`screen_benchmark/1`; the format is in `load_benchmark` in the script) must carry `what`, `dataset`,
+   `design`, `date` and a non-empty `limits` list, and its numbers per kind of protein (`complete`, `sparse`,
+   `detection_only`, `partial`); anything else is refused. Unless it says `"cleared_for_client_pages": true`,
+   the box is marked internal and the builder warns. No record with real numbers ships with the skill.
 
 Nothing on the page about a protein comes from the AI's memory (Brett, 2026-10-28).
 

@@ -224,6 +224,8 @@
   details.qt-fold[open] { padding-bottom:12px; }
   details.qt-fold.all { background:transparent; }
   .qt-later { font-size:12.5px; color:var(--text-secondary); margin:0 0 12px; overflow-wrap:anywhere; }
+  .qt-bench { border-left:3px solid var(--warning); background:color-mix(in srgb, var(--warning) 9%, var(--bg-primary)); padding:8px 12px; margin:10px 0 4px; border-radius:6px; font-size:13.5px; }
+  .qt-bench .lim { font-size:12px; color:var(--text-secondary); margin-top:6px; }
 </style>
 </head>
 <body>
@@ -1596,8 +1598,40 @@ function block1HTML() {
   if (SHARED_USED.length && SHARED_USED.length === USED_PEPS.length)
     out.push('<div class="qt-callout">' + (UQ.by === 'ids' ? '⚠ It rests only on shared peptides: ' + sharedTxt(SHARED_USED) + '. Part of the signal may be theirs.'
       : '⚠ It rests only on peptides ' + ENGINE + ' flags as not proteotypic (' + UQ_COL + '): ' + notProteoTxt(SHARED_USED) + '. Part of the signal may belong to other proteins.') + '</div>');
+  out.push(benchHTML());
   return blk(1, 'The answer', out.join(''),
     'Read from <b>' + esc(FILES.de_table) + '</b> → logFC, adj.P.Val · found / not found per sample: y_protein (n.observations) in <b>' + esc(FILES.session_rds) + '</b> · the kind of protein: computed on this page from those counts', 'qt-b1');
+}
+
+/* ---------- block 1, lines from a recorded benchmark: only when the page builder was given one ----------
+   D.benchmark is the record make_protein_screen.py --benchmark read (schema screen_benchmark/1). Every number below
+   comes from it; the record's own description and limits are printed in the same box. Off by default. */
+function benchHTML() {
+  const B = D.benchmark;
+  if (!B || typeof B !== 'object' || !KIND) return '';
+  const C = B.classes || {}, out = [];
+  const pc = v => isNum(v) ? (Math.round(v * 1000) / 10).toString().replace(/\.0$/, '') + '%' : '—';
+  const rate = r => r && isNum(r.low) && isNum(r.high) ? (r.low === r.high ? pc(r.low) : pc(r.low).replace('%', '') + ' to ' + pc(r.high)) : r && isNum(r.high) ? pc(r.high) + ' or less' : null;
+  KIND.keys.forEach(k => {
+    const c = C[k]; if (!c) return;
+    const own = rate(c.wrong_calls), ref = k !== 'complete' && C.complete ? rate(C.complete.wrong_calls) : null;
+    if (own) out.push('On the benchmark, ' + own + ' of limpa’s calls on proteins of this kind were wrong' + (ref ? ', against ' + ref + ' for proteins found in every sample' : '') + '.');
+    const d = c.direction;
+    if (d && isNum(d.right) && isNum(d.of)) out.push('limpa had the direction right for ' + loc(d.right) + ' of ' + loc(d.of) + ' such proteins.');
+    const z = c.size;
+    if (TESTED && z && isNum(z.median_estimate) && isNum(z.truth) && z.median_estimate !== z.truth)
+      out.push((z.median_estimate < z.truth ? 'Treat the size as a floor: on' : 'On') + ' the benchmark, limpa’s estimates for proteins of this kind came out ' + (z.median_estimate < z.truth ? 'lower' : 'higher') +
+        ' than the true change (median ' + sgn(z.median_estimate) + ' for a true ' + sgn(z.truth) + ').');
+    const s = c.small_change;
+    if (TESTED && s && isNum(s.below_log2) && isNum(s.unchanged_abs_log2) && Math.abs(P.logFC) < s.below_log2)
+      out.push('⚠ This change is under ' + f2(s.below_log2) + ' log2. On the benchmark, unchanged proteins of this kind came out at about ±' + f2(s.unchanged_abs_log2) + ' log2' + (isNum(s.n) ? ' (' + loc(s.n) + ' cases)' : '') + ', so a change this small on such a protein says little.');
+  });
+  if (!out.length) return '';
+  const lim = Array.isArray(B.limits) ? B.limits.map(esc).join('; ') : '';
+  const defs = KIND.keys.filter(k => C[k] && C[k].definition).map(k => esc(C[k].definition));
+  return '<div class="qt-bench" id="qt-bench"><b>From a recorded benchmark' + (B.cleared_for_client_pages === true ? '' : ' (internal: not cleared for pages that go to a client)') + '.</b><ul style="margin:4px 0 0 18px;padding:0">' + out.map(x => '<li>' + x + '</li>').join('') + '</ul>' +
+    '<div class="lim">The benchmark: ' + esc(B.what) + '. Dataset: ' + esc(B.dataset) + '. Design: ' + esc(B.design) + '. Date: ' + esc(B.date) + '.' + (defs.length ? ' “Of this kind”, as the benchmark defined it: ' + defs.join('; ') + '.' : '') + ' <b>Limits</b>: ' + lim + '.' +
+    (B.file ? ' Record: ' + esc(B.file) + (B.sha256 ? ' (sha256 ' + esc(String(B.sha256).slice(0, 12)) + '…)' : '') + ', given to make_protein_screen.py with --benchmark.' : '') + '</div></div>';
 }
 
 /* ---------- block 2: the values behind it ---------- */

@@ -665,6 +665,53 @@ class ThreeBlocks(unittest.TestCase):
             self.assertEqual(fh.read().count("XIC SLOT"), 1)
 
 
+@unittest.skipUnless(BROWSER, "no Chrome, Chromium or Edge found")
+class BenchmarkLines(unittest.TestCase):
+    """Lines drawn from a recorded benchmark (make_protein_screen.py --benchmark) appear only when the page data
+    carries a record, read every number from it, and print the record's dataset, design, date and limits beside
+    them. A synthetic record (test_make_protein_screen.synthetic_benchmark) and synthetic pages."""
+
+    @classmethod
+    def setUpClass(cls):
+        import test_make_protein_screen as tmp
+        cls.bench = mps.load_benchmark(tmp.synthetic_benchmark())
+
+    def page(self, D):
+        D["benchmark"] = self.bench
+        dom = page_from_D(D)
+        self.assertIn('data-render="ok"', dom, render_state(dom))
+        return block_text(dom, 1)
+
+    def test_a_protein_found_in_one_group_only(self):
+        b = self.page(ThreeBlocks.detection_D(logfc=1.5))
+        self.assertIn("From a recorded benchmark (internal: not cleared for pages that go to a client).", b)
+        self.assertIn("On the benchmark, 20 to 30% of limpa’s calls on proteins of this kind were wrong, against 1 to 2% "
+                      "for proteins found in every sample.", b)
+        self.assertIn("limpa had the direction right for 7 of 8 such proteins.", b)
+        self.assertIn("Treat the size as a floor: on the benchmark, limpa’s estimates for proteins of this kind came out "
+                      "lower than the true change (median +0.50 for a true +1.00).", b)
+        self.assertIn("⚠ This change is under 2.00 log2. On the benchmark, unchanged proteins of this kind came out at "
+                      "about ±0.60 log2 (5 cases), so a change this small on such a protein says little.", b)
+        self.assertIn("The benchmark: a synthetic benchmark for tests. Dataset: SYNTHETIC-1. Design: two groups, 3 vs 3. "
+                      "Date: 2026-01-01.", b)
+        self.assertIn("Limits : made-up numbers; tests only.", b)
+        self.assertIn("Record: bench.json", b)
+
+    def test_no_small_change_warning_for_a_large_change(self):
+        b = self.page(ThreeBlocks.detection_D(logfc=2.5))
+        self.assertNotIn("says little", b)
+
+    def test_a_protein_found_in_every_sample(self):
+        b = self.page(mini_D())
+        self.assertIn("On the benchmark, 1 to 2% of limpa’s calls on proteins of this kind were wrong.", b)
+        self.assertNotIn("floor", b)
+
+    def test_off_without_a_record(self):
+        b = block_text(page_from_D(ThreeBlocks.detection_D()), 1)
+        self.assertNotIn("benchmark", b.lower())
+        self.assertNotIn("floor", b)
+
+
 def share_D(other_b1=0.05, total_b1=0.95):
     """GENEA's page data with shares that add up: 40% + 50% own, 5% other samples, 5% limpa's prior and the gaps
     (c2, with one gap: 40% + 5% + 55%); in B 1 (sample 2) other `other_b1` and total `total_b1`."""
