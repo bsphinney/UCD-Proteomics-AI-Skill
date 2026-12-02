@@ -8,12 +8,12 @@ fact comes from: `protein-card-sources.md`.
 **Contents** (section: line)
 - 19: 8g. Screen data for "show me the data" (limpa analyses)
 - 67: Which analyses part 1 covers
-- 98: Show me the data for <protein>
-- 143: What the folder holds
-- 155: The protein record
-- 168: How the page is built
-- 180: What is not in part 1, and why
-- 190: The CPU-family rule
+- 119: Show me the data for <protein>
+- 164: What the folder holds
+- 176: The protein record
+- 189: How the page is built
+- 201: What is not in part 1, and why
+- 211: The CPU-family rule
 <!-- /contents -->
 
 ## 8g. Screen data for "show me the data" (limpa analyses)
