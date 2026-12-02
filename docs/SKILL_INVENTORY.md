@@ -207,7 +207,7 @@ The report of record, its figures and wording, the Methods, the podcast and the 
 | `scripts/podcast_local.py` | Python | The podcast's local voice and its check, on HIVE: Kokoro-82M (Apache-2.0) speaks the episode and Whisper (MIT) hears it back, each in the Core's pinned container, so nothing leaves campus and no consent is needed. | podcast.md | only used by other scripts: make_podcast.py |
 | `scripts/report_files.py` | Python | The names of report files that more than one script needs, defined once. | – | only used by other scripts: analysis_prompt.py, core_submission.py, custom_work.py, make_analysis_html.py +7 more |
 | `scripts/report_style.py` | Python | The ONE look for every HTML page the skill writes. | analysis.md | only used by other scripts: make_analysis_html.py, make_deposit.py, make_podcast.py, submission_report.py |
-| `scripts/skyline_peaks.py` | Python | The peak check after DE (SKILL.md step 8f; references/skyline.md): Skyline draws DIA-NN's peaks for the top proteins. | SKILL.md (8f. / 8g. Peak check (Skyline), then the …); board.md; outputs.md; skyline.md | run directly (a command in the docs); also used by analysis_prompt.py, core_submission.py, make_analysis_html.py, make_methods.py +5 more |
+| `scripts/skyline_peaks.py` | Python | The peak check after DE (SKILL.md step 8f; references/skyline.md): Skyline draws DIA-NN's peaks for the top proteins. | SKILL.md (8f. / 8g. Peak check (Skyline), then the …); board.md; outputs.md; protein-screen.md; skyline.md | run directly (a command in the docs); also used by analysis_prompt.py, core_submission.py, make_analysis_html.py, make_methods.py +5 more |
 | `scripts/to_docx.py` | Python | Convert a Markdown report to a Word (.docx) document. | core-submissions.md; methods.md | run directly (a command in the docs); also used by make_deposit.py, make_methods.py |
 
 ## The protein screen
@@ -228,7 +228,7 @@ The report of record, its figures and wording, the Methods, the podcast and the 
 | `scripts/protein_screen.tmpl.html` | file | The page for one protein ("show me the data for &lt;protein>"): make_protein_screen.py fills in the data it assembled, and this page draws it. | – | read by make_protein_screen.py |
 | `scripts/protein_screen_list.tmpl.html` | file | The list page of the most significant changed proteins (make_protein_screen.py --top), linking each one's protein page. | – | read by make_protein_screen.py |
 | `scripts/screen_shares.R` | R | The protein screen's shares: how much each sample's protein value rests on each found precursor value, as the derivative of limpa's fit of that protein. | – | only used by other scripts: make_screen_data.R |
-| `scripts/screen_xic.py` | Python | Read the peak traces (XICs) of an analysis's precursors from the search engine's own XIC files and write them into the protein screen's data. | – | only used by other scripts: make_screen_data.R |
+| `scripts/screen_xic.py` | Python | Read the peak traces (XICs) of an analysis's precursors from the search engine's own XIC files and write them into the protein screen's data. | protein-screen.md | only used by other scripts: make_screen_data.R |
 
 ## Reproducibility and finalize
 
