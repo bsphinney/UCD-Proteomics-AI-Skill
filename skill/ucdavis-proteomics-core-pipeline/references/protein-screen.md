@@ -6,15 +6,16 @@ fact comes from: `protein-card-sources.md`.
 
 <!-- contents: tests/test_skill_structure.py --toc -->
 **Contents** (section: line)
-- 20: 8g. Screen data for "show me the data" (limpa analyses)
-- 68: Which analyses part 1 covers
-- 120: Show me the data for <protein>
-- 165: What the folder holds
-- 177: The protein record
-- 194: What the page shows
-- 228: How the page is built
-- 248: What is not in part 1, and why
-- 258: The CPU-family rule
+- 21: 8g. Screen data for "show me the data" (limpa analyses)
+- 69: XICs (the peaks, step 4 of the page)
+- 105: Which analyses part 1 covers
+- 157: Show me the data for <protein>
+- 202: What the folder holds
+- 215: The protein record
+- 232: What the page shows
+- 266: How the page is built
+- 286: What is not in part 1, and why
+- 296: The CPU-family rule
 <!-- /contents -->
 
 ## 8g. Screen data for "show me the data" (limpa analyses)
@@ -49,7 +50,7 @@ Only when no family is recorded, run it as one blocking job; `manifest.json` `co
 bash scripts/hive_exec.sh --job --time 120 --mem 16G --cpus 8 'source ~/.proteomics-pipeline/activate.sh && Rscript ~/proteomics-pipeline/scripts/make_screen_data.R --session <S> --cpus 8'
 ```
 Log each command to `commands.log` like every other. It writes `output/screen_data/` (`manifest.json`,
-`index.tsv`, gzipped `parts/`). On PXD063416 it took 2-3 minutes for 8,500-10,300 proteins and the
+`index.tsv`, gzipped `parts/`, and `xic/` when the search's XIC files are found: "XICs", below). On PXD063416 it took 2-3 minutes for 8,500-10,300 proteins and the
 folder was 36-52 MB. A protein whose refit missed is withheld with the reason shown on its page; relay
 the count (`manifest.json` `shares.withheld`). Not part of the report, and not yet delivered with it;
 step 12 names the folder (outputs.md, step 12).
@@ -64,6 +65,42 @@ It is never a finish item.
 `unsupported_reason`, and `analysis`: the route as the analysis describes itself). Say so in one line,
 with its reason; do not work round it. It also refuses a contrast that is not one group against one other
 (`(B+C)/2-A`, an interaction), because the page names a numerator and a denominator group. What each route gets is in "Which analyses part 1 covers".
+
+## XICs (the peaks, step 4 of the page)
+
+`make_screen_data.R` reads the peak traces of every protein's precursors (those limpa used and every
+report row's) in every run with `scripts/screen_xic.py`, the one XIC reader, and writes them to
+`screen_data/xic/part-NNNN.json.gz` beside each part. Which reader runs is the report's own record
+(`manifest.json` `report_origin`), never a guess from the files:
+
+| report written by | XIC files read | where they are looked for |
+|---|---|---|
+| DIA-NN (also FragPipe's DIA route) | `--xic` output, one `<run>.xic.parquet` per run (`pr`, `feature`, `info`, `rt` in minutes, `value`); the `index` rows are not traces and are left out | `<report stem>_xic/` beside the report (single-shot), `xic/t<N>_xic/` (the parallel chain), or `--xic <dir>` |
+| Spectronaut (converted with `spectronaut_report.py`) | the XIC databases written during the search (`--setXICExportDirectory`), one SQLite `<run>.xic.db` per run, joined on the report's `FG.XICDBID` | a `*_XIC-DBs` folder beside the report, or `--xic <dir>`: give `--xic <results>/<name>_XIC-DBs`, since the converted report sits in `output/search/` |
+
+Spectronaut writes the databases during a search run with the XIC export; whether it can write them
+later from a saved `.sne` is not known. Intensities are written as the engine stored them, to 4 significant digits (retention
+times to 4 decimals of a minute); the screen never smooths them or fills a point in. What the engines themselves did to the
+values before storing them is not documented in DIA-NN's README (it says only that its viewer shows "the exact
+measured signals") nor in Spectronaut's files; the retention times were checked to be minutes against each
+report's own apex times (2026-12-02). A run with no file is listed
+(`manifest.json` `xic.runs_without_file`) and its panels say "No XIC file was read for this run"; a
+precursor with no trace in a run says so; a trace where the report has no row is marked "trace, no
+row in the report". When no file is found, the block is skipped with the reason
+(`manifest.json` `skipped`) and the page says it. Skyline's traces are not read yet.
+
+Every precursor has a cell for every run, so a page can lay the traces out as precursors x samples
+without reading anything else. A cell carries `found` (1 when the report has a row there), the report's
+own apex (`apex`) and peak start and stop (`win`, from DIA-NN's `RT.Start`/`RT.Stop`; absent when the
+report does not record them, never made up) and, for a trace, `apex_in` (whether the apex falls inside
+the trace's time range). A cell without a trace says why in `none`: `no file`, `unreadable`, `two files`,
+`not in file` or `no key`. `manifest.json` `xic.cells` counts the cells by `found` and by what the files
+hold. Whether a trace exists where the report has no row depends on the engine's files, not on the
+screen: the screen draws what the file holds and nothing else.
+
+The reader needs `pyarrow` for DIA-NN's files (the skill's environment on HIVE has it, and reads
+DIA-NN 2.7.0's files; a laptop's older `pyarrow` may not, and the run then lists them as
+unreadable). The files can be gigabytes (the source of record, never delivered): build on HIVE.
 
 ## Which analyses part 1 covers
 
@@ -98,7 +135,7 @@ DIA-NN's precursor rows.
 | `dpc` | DIA-NN report (native, or FragPipe's DIA route), limpa DPC-Quant + limma, plain group design | the whole page: DE, protein values, precursors and report rows, shares, detection chances, weights, run statistics |
 | `dpc` over a report that declares its own quantity and whose rows are not precursors | a Sage / FragPipe DDA / AlphaDIA / Radiant adapter's report, then limpa | refused: there are no precursor rows to show |
 | `dpc` over a report that declares nothing and has no DIA-NN log or search record beside it | unknown (for example a report converted outside the skill) | refused: it would be described as DIA-NN's. Put DIA-NN's `report.log.txt` back beside the report, or convert a Spectronaut report with `scripts/spectronaut_report.py` and run the DE again |
-| `dpc` over a Spectronaut report converted with `scripts/spectronaut_report.py` | Spectronaut precursor quantities (`FG.Quantity`), declared as Spectronaut's, then limpa | the whole page, worded for Spectronaut: the row table shows `FG.Quantity` and Spectronaut's own columns (`EG.PEP`, `FG.MS2RawQuantity` ...), the checks carry Spectronaut's q-value names, and DIA-NN's notes (QuantUMS, quality score, normalisation factor) are left out. No run statistics (Spectronaut writes no `report.stats.tsv`) |
+| `dpc` over a Spectronaut report converted with `scripts/spectronaut_report.py` | Spectronaut precursor quantities (`FG.Quantity`), declared as Spectronaut's, then limpa | the whole page, worded for Spectronaut: the row table shows `FG.Quantity` and Spectronaut's own columns (`EG.PEP`, `FG.MS2RawQuantity` ...), the checks carry Spectronaut's q-value names, and DIA-NN's notes (QuantUMS, quality score, normalisation factor) are left out. No run statistics (Spectronaut writes no `report.stats.tsv`). XICs from Spectronaut's `.xic.db` files with `--xic` |
 | `dpc` with `--block` or a numeric covariate | DIA-NN, limpa, blocked or covariate design | refused (the reduced screen, part 5) |
 | `dpc`, every protein one precursor | limpa's `dpcQuantByRow` | refused (no protein model to show) |
 | `maxlfq` | DIA-NN `PG.MaxLFQ` + limma | refused (part 5) |
@@ -159,16 +196,17 @@ add "this protein is known for ...", a function, a pathway, a disease link or a 
 user wants a summary, quote only what is on the page, attributed to its source on the page. A fact
 the page lacks is a fact you do not have: say the source had nothing and offer to look it up with
 `scripts/protein_facts.py`. Wording on the page: a peptide or precursor is *found* or *not found* in a
-sample; only a protein value is *inferred*. XICs, check routes, FRAN facts, tracing the report's text
-and delivery with the results are not built yet: say so if asked.
+sample; only a protein value is *inferred*. Check routes, FRAN facts, library uniqueness, tracing the
+report's text, Skyline's traces and delivery with the results are not built yet: say so if asked.
 
 ## What the folder holds
 
-`output/screen_data/`, written by `scripts/make_screen_data.R --session <dir> [--out <dir>] [--cpus N] [--proteins PG1,PG2]`:
+`output/screen_data/`, written by `scripts/make_screen_data.R --session <dir> [--out <dir>] [--cpus N] [--proteins PG1,PG2] [--xic <dir>]`:
 
-- `manifest.json`: `schema: "screen_data/1"`, `written_by`, `written_at`, `supported`, `unsupported_reason`, `partial` (true with `--proteins`), `analysis` (`pipeline_id`, `display_label`, `normalisation`, `quantities`, `q_columns`, `q_cutoffs`, `filters_applied`, `rollup_method`, `de_engine`, `significance_rule`, copied from `de_provenance.json`; a refusal carries it too), `files` (`session_rds`, `report`, `stats`: where the page's files are, relative to `output/`), `samples`, `groups` (one per sample), `contrasts` (`{name, numerator, denominator, table, n_tested, n_sig, adjp}`), `dpc`, `prior`, `n_precursors`, `run_stats`, `sources` (`{path under output/: sha256}` of every file read), `parts` (`{path: sha256}`), `index`, `skipped` (`{block, reason}`), `shares` (`method: "derivative"`, `nudge_check`, `limpa_version`, `withheld`), `detection`, `weights_context` (the delivered weights over the whole analysis: `n_values`, `n_inferred`, `inferred_over_found`, the ratio of the median weights of inferred and found values, and `within_group` `{n_proteins, n_groups, median, p05, p95}`, the same ratio within each protein's group holding both kinds; null when there are no weights), `elapsed_s`, `compute` (`de`: the DE's CPU family, `here`: this node's).
+- `manifest.json`: `schema: "screen_data/1"`, `written_by`, `written_at`, `supported`, `unsupported_reason`, `partial` (true with `--proteins`), `analysis` (`pipeline_id`, `display_label`, `normalisation`, `quantities`, `q_columns`, `q_cutoffs`, `filters_applied`, `rollup_method`, `de_engine`, `significance_rule`, copied from `de_provenance.json`; a refusal carries it too), `files` (`session_rds`, `report`, `stats`: where the page's files are, relative to `output/`), `samples`, `groups` (one per sample), `contrasts` (`{name, numerator, denominator, table, n_tested, n_sig, adjp}`), `dpc`, `prior`, `n_precursors`, `run_stats`, `sources` (`{path under output/: sha256}` of every file read), `parts` (`{path: sha256}`), `index`, `skipped` (`{block, reason}`), `xic` (`screen_xic.py`'s summary: `engine`, `source`, `files` with each run's file, size and sha256, `runs_without_file`, `unreadable`, `left_out`, `cells`, `per_run` sizes, `bytes`, `values`, `elapsed_s`; null when not built), `shares` (`method: "derivative"`, `nudge_check`, `limpa_version`, `withheld`), `detection`, `weights_context` (the delivered weights over the whole analysis: `n_values`, `n_inferred`, `inferred_over_found`, the ratio of the median weights of inferred and found values, and `within_group` `{n_proteins, n_groups, median, p05, p95}`, the same ratio within each protein's group holding both kinds; null when there are no weights), `elapsed_s`, `compute` (`de`: the DE's CPU family, `here`: this node's).
 - `index.tsv`: `Protein.Group`, `Genes`, `Protein.Names`, `part`, `n_precursors`, then `P.Value__<contrast>`, `adj.P.Val__<contrast>`, `logFC__<contrast>` per contrast (empty = not tested).
 - `parts/part-NNNN.json.gz`: `{Protein.Group: record}`, at most 250 proteins per part.
+- `xic/part-NNNN.json.gz`: the same proteins' traces, `{Protein.Group: {precursor id: {run: cell}}}`, a cell per run (`{rt, tr, found, apex, win, apex_in}` or `{none, found, apex, win}`, above): `rt` the time groups (minutes), `tr` the traces `[label, MS level, time group, [intensity, ...]]` with the engine's own labels (DIA-NN `y6^1`, `ms1`; Spectronaut `y6+`, `mono-isotopic`, `M+1`). Listed in `manifest.json` `parts` with their sha256.
 
 `--proteins` writes a partial folder into its own `--out`; it refuses `<session>/output/screen_data`, which holds the full screen data. A refusal for wrong arguments leaves the folder's `manifest.json` as it was. The builder's `--top` refuses a partial folder, and a protein it cannot find there is reported as possibly in the full folder. Screen data written before the manifest had `files` is read from `search/` (the builder's defaults).
 
@@ -249,7 +287,7 @@ Nothing on the page about a protein comes from the AI's memory (Brett, 2026-10-2
 
 Design section 12 builds the screen in parts, each working alone. The page lists what it does not show yet in one line at its top, with the screen data's own reasons; where each part would sit, a short line points there.
 
-- XICs (peak traces) and library uniqueness: part 2. They need the raw-data excerpts, which `make_screen_data.R` does not read yet.
+- Library uniqueness: part 2. Skyline's traces as a third XIC source: later (a chromatogram export from the peak check, `skyline_peaks.py`).
 - Delivery with the results (`core_submission.py` shipping `screen_data/`): part 2. Until then the folder stays in the session.
 - The check routes (MaxLFQ and Moschem) and the flags: part 3. The referee route's normalisation must be fixed first (design 10b).
 - FRAN facts, the short answer, the picture, and tracing numbers in the report text: part 4.
