@@ -73,6 +73,9 @@ READ_TEXT = ("PG.ProteinAccessions", "PG.Genes", "PG.ProteinNames", "PEP.IsProte
              "EG.IsImputed")
 # FG.Quantity is the MS2 or the MS1 quantity; the same level's raw column is its non-normalised twin.
 RAW_OF = (("FG.MS2Quantity", "FG.MS2RawQuantity"), ("FG.MS1Quantity", "FG.MS1RawQuantity"))
+# The quantity limpa's own readSpectronaut() reads by default (limpa 1.4.0). Compared with FG.Quantity row by
+# row, and the result declared, so the record says whether the two routes read the same numbers.
+EG_TOTAL = "EG.TotalQuantity (Settings)"
 # Settings read from the ExperimentSetupOverview (its "<name>:<tab><value>" lines).
 SETUP_KEYS = ("Quantity MS Level", "Cross-Run Normalization", "Normalization Strategy", "Imputation Strategy",
               "Precursor Qvalue Cutoff", "Precursor Qvalue Cutoff (Experiment)",
@@ -195,7 +198,7 @@ def convert(report, out, setup_path=None, fastas=(), block_size=64 << 20):
                                 else "empty: the report has no PG.ProteinNames")
 
     wanted = [c for c in dict.fromkeys(list(REQUIRED) + [old for _, old in RENAME] + list(OWN_NUMERIC)
-                                       + list(OWN_TEXT) + list(READ_TEXT)) if c in have]
+                                       + list(OWN_TEXT) + list(READ_TEXT) + [EG_TOTAL]) if c in have]
     reader = pacsv.open_csv(
         report, read_options=pacsv.ReadOptions(block_size=block_size),
         parse_options=pacsv.ParseOptions(delimiter="\t", quote_char=False),
@@ -211,6 +214,7 @@ def convert(report, out, setup_path=None, fastas=(), block_size=64 << 20):
          "repeated_rows_of_a_kept_precursor": 0}
     q_missing = {q: 0 for q in Q_COLUMNS if columns.get(q) in have}
     raw_same = {norm: (0, True) for norm, raw in RAW_OF if norm in have and raw in have}
+    eg_differs = 0 if EG_TOTAL in have else None
     gene_cache = {}
 
     def genes_of(accs):
@@ -274,6 +278,9 @@ def convert(report, out, setup_path=None, fastas=(), block_size=64 << 20):
             for c in OWN_TEXT:
                 if c in d:
                     rows[c].append(d[c][i])
+            if eg_differs is not None:
+                v = _num(d[EG_TOTAL][i])
+                eg_differs += not (v is not None and math.isclose(v, qty, rel_tol=1e-9))
             for norm in raw_same:
                 v = _num(d[norm][i])
                 cnt, same = raw_same[norm]
@@ -317,6 +324,13 @@ def convert(report, out, setup_path=None, fastas=(), block_size=64 << 20):
         "row_level": "fragment (first row of each run and precursor kept)" if fragment_level else "precursor",
         "protein_quantity": ("PG.Quantity is Spectronaut's own protein quantity (E.LFQMethod: %s), kept as reported"
                              % ", ".join(lfq) if "PG.Quantity" in rows and lfq else None),
+        "limpa_default_quantity": (
+            "the report has no %s, the column limpa's readSpectronaut() reads by default" % EG_TOTAL
+            if eg_differs is None else
+            "FG.Quantity equals %s, the column limpa's readSpectronaut() reads by default, on every row kept"
+            % EG_TOTAL if eg_differs == 0 else
+            "FG.Quantity differs from %s, the column limpa's readSpectronaut() reads by default, on %d of %d rows kept"
+            % (EG_TOTAL, eg_differs, len(rows["Run"]))),
         "setup": json.dumps({k: v for k, v in setup.items()}, sort_keys=True) if setup else None,
         "setup_file": os.path.basename(setup_path) if setup_path else NOT_RECORDED,
         "source": os.path.basename(report),

@@ -169,6 +169,22 @@ class SpectronautReport(unittest.TestCase):
         self.assertTrue(cols["Lib.Q.Value"].startswith("placeholder"))
         self.assertIn("Lib.Q.Value and Lib.PG.Q.Value are 0.0 placeholders", meta["q_columns"])
 
+    def test_says_whether_the_quantity_is_the_one_limpas_own_reader_takes(self):
+        """limpa's readSpectronaut() reads EG.TotalQuantity (Settings) by default; the record says if it differs."""
+        eg = "EG.TotalQuantity (Settings)"
+        write_tsv(self.rep, ROWS)
+        self.assertEqual(self.run_cli().returncode, 0)
+        self.assertIn("has no " + eg, self.read()[1]["limpa_default_quantity"])
+        write_tsv(self.rep, [dict(r, **{eg: r["FG.Quantity"]}) for r in ROWS], FACTORY + [eg])
+        self.assertEqual(self.run_cli().returncode, 0)
+        self.assertIn("equals %s" % eg, self.read()[1]["limpa_default_quantity"])
+        rows = [dict(r, **{eg: r["FG.Quantity"]}) for r in ROWS]
+        rows[0][eg] = "999.0"
+        write_tsv(self.rep, rows, FACTORY + [eg])
+        self.assertEqual(self.run_cli().returncode, 0)
+        self.assertIn("differs from %s" % eg, self.read()[1]["limpa_default_quantity"])
+        self.assertIn("on 1 of 4 rows kept", self.read()[1]["limpa_default_quantity"])
+
     def test_fragment_level_report_gives_one_row_per_run_and_precursor(self):
         header = FACTORY + ["PG.Genes", "FG.MS2Quantity", "FG.MS2RawQuantity", "F.FrgIon", "F.PeakArea"]
         rows = []
