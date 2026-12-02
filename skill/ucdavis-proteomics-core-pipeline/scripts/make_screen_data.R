@@ -44,7 +44,9 @@
 # the analysis's own description in `analysis`, so the page builder can name the route it cannot show).
 # Which analyses part 1 covers is decided in one place, screen_support(), from what the analysis says
 # it is: limpa DPC-Quant (de_provenance.json pipeline_id "dpc") over a DIA-NN report (one that declares
-# no quantity of its own: build_maxlfq.R declared_quantity()), with a plain group design. Refused: every
+# no quantity of its own, build_maxlfq.R declared_quantity(), AND that the search's records say DIA-NN
+# wrote: its log beside it or the search record, make_methods.py report_written_by()), with a plain group
+# design. Refused: a report that declares nothing and whose origin nothing records, every
 # other route (MaxLFQ + limma, an engine's own protein quantities -- FragPipe/IonQuant, directLFQ,
 # AlphaDIA, Radiant -- Sage's highest-peptide route, SILAC), a dpc DE over another engine's report, a
 # blocked or covariate design, a contrast that is not one group against one other ((B+C)/2-A, an
@@ -239,7 +241,7 @@ split_contrast <- function(cn, lv) {
   }
   c(NA_character_, NA_character_)
 }
-screen_support <- function(prov, declared, groups = NULL) {
+screen_support <- function(prov, declared, groups = NULL, origin = NULL) {
   id <- if (is.character(prov$pipeline_id)) prov$pipeline_id else "unknown"
   what <- paste0(if (is.character(prov$display_label)) prov$display_label else "an unnamed quantification",
                  " (pipeline_id ", id,
@@ -252,6 +254,15 @@ screen_support <- function(prov, declared, groups = NULL) {
                          "quantity: %s), not by DIA-NN; part 1 of the protein screen reads DIA-NN's precursor",
                          "rows, and %s"), declared$label %||% "another engine's adapter",
                    declared$value %||% "not stated", LATER_PART))
+  # a report that declares nothing is DIA-NN's only when the search's own records say so (`origin`,
+  # report_origin() below; NULL = not asked yet): its column names alone do not (a converted report has them)
+  if (!is.null(origin) && !isTRUE(origin$recorded))
+    return(sprintf(paste("nothing records which program wrote the report this analysis read (%s), and the report",
+                         "declares no quantity of its own; part 1 of the protein screen describes DIA-NN's precursor",
+                         "rows and will not describe a report of unknown origin as DIA-NN's. A DIA-NN report keeps",
+                         "its log (report.log.txt) or its search record beside it; a Spectronaut report is",
+                         "converted with spectronaut_report.py, which declares it"),
+                   origin$why %||% "no reason given"))
   if (isTRUE(prov$block$applied) || length(prov$covariates$terms))
     return(paste("the protein screen covers group comparisons; this design (blocked or with covariates) is",
                  "not one, and", LATER_PART))
@@ -270,7 +281,14 @@ report_f <- de_report()
 declared <- tryCatch(declared_quantity(arrow::open_dataset(report_f, format = "parquet")),
                      error = function(e) refuse(paste0(rel_output(report_f), " cannot be read for what it declares (",
                                                        conditionMessage(e), ")")))
-if (!is.null(why <- screen_support(prov, declared))) refuse(why)
+# Who wrote a report that declares nothing: make_methods.py report_written_by(), THE reader of that
+# (DIA-NN's log beside the report, else the search record). -> list(recorded, engine, source | why).
+report_origin <- function(report) {
+  a <- python_json("make_methods.py", "report-origin", shQuote(report), "read which program wrote the report")
+  if (is.null(a$res)) list(recorded = FALSE, why = a$why) else a$res
+}
+origin <- if (is.null(declared)) report_origin(report_f) else NULL
+if (!is.null(why <- screen_support(prov, declared, origin = origin))) refuse(why)
 report_rel <- rel_output(report_f)
 stats_f <- file.path(dirname(report_f), "report.stats.tsv")
 stats_rel <- rel_output(stats_f)
@@ -748,6 +766,8 @@ manifest <- list(
   analysis = analysis,
   # where the files the page names are, relative to output/ (the report: the one the DE read)
   files = list(session_rds = "tables/DE-LIMP_session.rds", report = report_rel, stats = stats_rel),
+  # which program wrote the report, and the record that says so (report_origin())
+  report_origin = list(engine = origin$engine, source = origin$source),
   samples = arr(samples), groups = arr(groups), contrasts = contrasts,
   dpc = arr(as.numeric(sess$dpc_fit$dpc[c("beta0", "beta1")])),
   prior = list(prior.mean = y$prior.mean, prior.sd = y$prior.sd, prior.logFC = y$prior.logFC),

@@ -69,7 +69,11 @@ with its reason; do not work round it. It also refuses a contrast that is not on
 One decision, `screen_support()` in `make_screen_data.R`, read from what the analysis says it is (repo
 rule 1): `de_provenance.json` `pipeline_id`, named by its own `display_label` and `rollup_method`, and
 whether the report is DIA-NN's (an adapter's report declares its own quantity in the parquet metadata
-`delimp.quantity.*`, read by `build_maxlfq.R` `declared_quantity()`; DIA-NN's declares nothing). Every
+`delimp.quantity.*`, read by `build_maxlfq.R` `declared_quantity()`; DIA-NN's declares nothing). A report
+that declares nothing counts as DIA-NN's only when the search's own records say DIA-NN wrote it: DIA-NN's
+log beside it (`report.log.txt`) or a `search_provenance.json` naming DIA-NN (`make_methods.py`
+`report_written_by()`; the manifest keeps the answer in `report_origin`). Column names are not evidence: a
+report converted from another engine has the same ones. Every
 block of part 1 reads limpa's own objects (`raw_data`, `y_protein`, `dpc_fit`, the vooma weights) and
 DIA-NN's precursor rows.
 
@@ -77,6 +81,8 @@ DIA-NN's precursor rows.
 |---|---|---|
 | `dpc` | DIA-NN report (native, or FragPipe's DIA route), limpa DPC-Quant + limma, plain group design | the whole page: DE, protein values, precursors and report rows, shares, detection chances, weights, run statistics |
 | `dpc` over a report that declares its own quantity | a Sage / FragPipe DDA / AlphaDIA / Radiant adapter's report, then limpa | refused: the precursor blocks would describe DIA-NN rows that are not there |
+| `dpc` over a report that declares nothing and has no DIA-NN log or search record beside it | unknown (for example a report converted outside the skill) | refused: it would be described as DIA-NN's. Put DIA-NN's `report.log.txt` back beside the report, or convert a Spectronaut report with `scripts/spectronaut_report.py` and run the DE again |
+| `dpc` over a Spectronaut report converted with `scripts/spectronaut_report.py` | Spectronaut precursor quantities (`FG.Quantity`), declared as Spectronaut's, then limpa | refused for now, by name; its own page (Spectronaut's columns and wording) is being built |
 | `dpc` with `--block` or a numeric covariate | DIA-NN, limpa, blocked or covariate design | refused (the reduced screen, part 5) |
 | `dpc`, every protein one precursor | limpa's `dpcQuantByRow` | refused (no protein model to show) |
 | `maxlfq` | DIA-NN `PG.MaxLFQ` + limma | refused (part 5) |
