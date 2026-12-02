@@ -697,6 +697,18 @@ if (method == "dpc") {
       "  or use --method maxlfq."),
       basename(input), paste(miss_dpc, collapse = " / ")))
 
+  # What the report says it is: an adapter's declaration (build_maxlfq.R declared_quantity();
+  # spectronaut_report.py declares a Spectronaut precursor report), NULL for DIA-NN's own report.
+  # The descriptor below is worded from it (rule 1): until 2026-12 this path said "DIA-NN's
+  # cross-run normalisation" and "DIA-NN's --cont-quant-exclude" of every report it read.
+  dpc_declared <- NULL
+  if (identical(format, "parquet") && requireNamespace("arrow", quietly = TRUE)) {
+    .bm <- .sibling("build_maxlfq.R")
+    if (is.null(.bm)) stop("build_maxlfq.R not found next to run_de.R -- it reads what a report declares.")
+    source(.bm)
+    dpc_declared <- declared_quantity(arrow::open_dataset(input, format = "parquet"))
+  }
+
   if (!requireNamespace("limpa", quietly = TRUE))
     stop("limpa is required for --method dpc. BiocManager::install('limpa') (needs R 4.5+, Bioc 3.22+).")
   suppressMessages({ library(limpa); library(limma) })
@@ -927,8 +939,17 @@ if (method == "dpc") {
   E         <- y_protein$E
   run_names <- colnames(E)
   genes     <- y_protein$genes
-  # what DIA-NN's own normalisation did with contaminant peptides, as the run recorded it
-  .dk <- diann_kept_quant(diann_cont_quant_exclude(input), requantified = TRUE)
+  # The engine that wrote a declared report, and its own name for the quantity column limpa read
+  .eng <- if (is.null(dpc_declared)) NULL else (dpc_declared$label %||% "the search engine")
+  .src <- if (is.null(dpc_declared)) NULL else declared_column(dpc_declared, dpc_intensity)
+  .qty <- if (is.null(.src)) dpc_intensity else sprintf("%s (written as %s)", .src, dpc_intensity)
+  # what DIA-NN's own normalisation did with contaminant peptides, as the run recorded it; for a
+  # declared report nothing records what its engine's normalisation did with them
+  .dk <- if (is.null(dpc_declared)) diann_kept_quant(diann_cont_quant_exclude(input), requantified = TRUE)
+         else list(text = sprintf(paste(
+           "Each protein's value is computed here from the precursors the filter kept, so those",
+           "peptides count in it; whether %s's own normalisation left the peptides of contaminant",
+           "entries out is not recorded."), .eng), under_quantified = FALSE)
   descriptor <- list(
     pipeline_id   = "dpc",
     display_label = "DPC-Quant + limma (limpa)",
@@ -937,13 +958,25 @@ if (method == "dpc") {
     requantified_from_precursors = TRUE,
     kept_contaminant_quant = .dk$text,
     kept_keratin_under_quantified = .dk$under_quantified,
-    # dpc reads DIA-NN's precursor report: the filter's rule is that of DIA-NN's flag
-    contaminant_rule_origin = contaminant_rule_origin(),
-    rollup_method = sprintf("DPC-Quant (Detection Probability Curve quantification, dpcCN) of %s",
-                            dpc_intensity),
+    # a DIA-NN precursor report: the filter's rule is that of DIA-NN's flag; a declared report:
+    # the rule is applied here, to that engine's report
+    contaminant_rule_origin = contaminant_rule_origin(.eng),
+    report_engine = .eng,
+    rollup_method = sprintf("DPC-Quant (Detection Probability Curve quantification, dpcCN) of %s%s",
+                            dpc_intensity,
+                            if (is.null(.eng)) "" else sprintf(" (%s's %s)", .eng, .src %||% "precursor quantity")),
+    # a declared report's own identification FDR, what its q-columns hold, and its caveat
+    identification_fdr = dpc_declared$identification, q_columns_role = dpc_declared$q_columns,
+    caveat = dpc_declared$caveat,
     # what the quantities are, and the only between-run normalisation they carry (limpa adds none)
     quantities = quantities,
-    normalisation = if (quantities == "raw")
+    normalisation = if (!is.null(.eng)) {
+      if (quantities == "raw")
+        sprintf("none: %s's non-normalised precursor quantity, %s (limpa applies no between-run normalisation)",
+                .eng, .qty)
+      else sprintf("as %s reported it, %s: %s; limpa applies none of its own", .eng, .qty,
+                   dpc_declared$value %||% "what normalisation it carries is not declared")
+    } else if (quantities == "raw")
       "none: DIA-NN's non-normalised Precursor.Quantity (limpa applies no between-run normalisation)"
     else "DIA-NN's cross-run normalisation (Precursor.Normalised); limpa applies none of its own",
     quantums_filter = if (length(quantums_applied)) paste(quantums_applied, collapse = " | ") else "none",
@@ -1836,7 +1869,7 @@ prov <- list(
   identification_fdr = descriptor$identification_fdr, caveat = descriptor$caveat,
   q_columns_role = descriptor$q_columns_role,
   plain_language = descriptor$plain_language,
-  declared_quantity = if (method == "maxlfq") ml$declared_quantity else NULL,
+  declared_quantity = if (method == "maxlfq") ml$declared_quantity else dpc_declared,
   method = method, q_cutoff = q_cutoff,
   # WHICH columns were filtered and at WHAT cutoff. q_cutoff alone stopped being
   # the whole story once PG.Q.Value took DIA-NN's recommended 0.05: a record
