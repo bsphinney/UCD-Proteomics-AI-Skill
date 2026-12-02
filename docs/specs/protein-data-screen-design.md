@@ -9,6 +9,8 @@ Working mockup, built on real data: `.superpowers/brainstorm/14251-1793038039/co
 Its source, data and every extraction script: `.superpowers/brainstorm/14251-1793038039/source/` (see its README).
 The mockup is the reference for layout and wording; this document is the reference for behaviour and rules.
 
+Status (2026-12-02): the page opens on the three-block layout (section 3); the rest of the page is folded.
+
 Status (2.15): part 1 is built (`scripts/make_screen_data.R`, `scripts/make_protein_screen.py`; how to run it and
 which analyses it covers: `skill/ucdavis-proteomics-core-pipeline/references/protein-screen.md`). The mockup and the
 part-1 build plan named below are working files outside this repository (the mockup on the Core director's Mac, the
@@ -58,7 +60,37 @@ does not replace it, and no new built-in interactive report is added to the deli
 
 ## 3. The screen, top to bottom
 
-What is visible by default, and what is folded behind a "Show details" button. The mockup implements all of it.
+**The three-block layout (decided by Brett, 2026-12-02: "I like the short version"; built the same day).** The
+page grew long, and a reader could not follow one number through it. It now opens on three blocks only, and
+everything below in this section is folded under them:
+
+- **Block 1, the answer**: the direction; the found / not-found pattern per group as dots; the size (log2, fold,
+  adjusted p, called or not); what kind of protein it is, counted from its own data (found in every sample of
+  the comparison; found in a third or fewer of one group's samples, "sparse", which is "one or no values" for
+  3 samples; found in one group only; found in most samples). A sparse protein that is called changed and is
+  lower where it was found less often gets a lead that starts from that pattern (no benchmark claim). The
+  "a third or fewer" cut-off maps the known-answer benchmark's "one or no values of three" to other group
+  sizes; it has not been tested on another design.
+- **Block 2, the values behind it**: the precursors x samples grid of the comparison (log2, gaps marked), the
+  precursors found per sample, limpa's protein value (inferred ones marked), its error bar and the value as an
+  amount. The engine's quantity (QuantUMS, for DIA-NN) and limpa's value are said to be fits, not sums. Many
+  precursors (proposed, not decided): at most 10, those found in the most samples of the comparison (limpa counts
+  every found value equally), ties in limpa's order, the rest behind one "show all" control. The XIC block,
+  when built, goes directly under this grid (one marked slot in the template and the builder).
+- **Block 3, from those values to the fold change**: each group's mean written out and the plain difference
+  (computed on the page), limma's weighted answer with the weights sentence (section 5.4), t, the p-value with
+  its degrees of freedom, the adjusted p and the 95% interval (section 5.5's formula, made by make_screen_data.R).
+
+Folded (native `<details>`): **one sample worked through** (the engine's quantity, x the normalisation factor
+where the report records one, = normalised, log2, then limpa's value, for one found and one not-found sample);
+**other routes** (design part 3, not built; the page says so); **everything else**: items 1-11 below. The
+picture's first panel (one precursor in one sample) was dropped: the worked-through fold does its job. Each
+precursor's own offset in limpa's fit is not shown: limpa 1.4's `peptides2Proteins` keeps only the protein
+values, error bars and counts found, so the delivered analysis does not hold them (rule: numbers from the
+delivered fit only); the fold says so.
+
+What was visible by default before the three-block layout, and what was folded behind a "Show details" button
+(the mockup implements all of it); all of it is now under "everything else":
 
 1. **The request**, as a chat bubble ("show me the data for BASP1"), with a one-line note that every block reads
    only this project's files plus UniProt and FRAN.

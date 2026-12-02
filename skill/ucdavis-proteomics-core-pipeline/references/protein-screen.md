@@ -6,14 +6,15 @@ fact comes from: `protein-card-sources.md`.
 
 <!-- contents: tests/test_skill_structure.py --toc -->
 **Contents** (section: line)
-- 19: 8g. Screen data for "show me the data" (limpa analyses)
-- 67: Which analyses part 1 covers
-- 119: Show me the data for <protein>
-- 164: What the folder holds
-- 176: The protein record
-- 189: How the page is built
-- 201: What is not in part 1, and why
-- 211: The CPU-family rule
+- 20: 8g. Screen data for "show me the data" (limpa analyses)
+- 68: Which analyses part 1 covers
+- 120: Show me the data for <protein>
+- 165: What the folder holds
+- 177: The protein record
+- 194: What the page shows
+- 228: How the page is built
+- 240: What is not in part 1, and why
+- 250: The CPU-family rule
 <!-- /contents -->
 
 ## 8g. Screen data for "show me the data" (limpa analyses)
@@ -186,9 +187,43 @@ All sample-indexed arrays follow `manifest.samples`. Numbers: log2 values to 4 d
 - `detection`: `{pf_fit, pf_obs}`, the chance limpa's fit gives each precursor of being found in each sample; withheld with the shares, for the same reason.
 - `weights`: `{w, share_in_group, df_residual, df_prior}`, limma's precision weights of the delivered fit, never refitted; null, with the reason in `manifest.skipped`, when `set_test_inputs.rds` is missing.
 
-The page's weights block ("How limma uses limpa's information", under step 1) shows each value's weight beside its share of its group's mean, and says in words, from this protein's own weights: how they differ between the two groups (the ratio of the group medians), how much within each group, how an inferred value's weight compares with a found one's in the same group, what that means for the fold change (the difference of two weighted means) and for the test (each group adds 1 / its total weight to the fold change's variance), and what the share column answers (does one sample dominate its group's mean; it cannot show a difference between the groups). Weights within 10% of each other are called about the same. How the weights are made is said only as far as limpa 1.4.0's code shows it (`dpcDE` -> `voomaLmFitWithImputation`): 1 / the variance predicted by a trend fitted across proteins, read at the group's unweighted level and the value's own error bar; the page does not say which of the two made a weight what it is. Screen data written before `weights_context` existed still builds: the page leaves out the whole-analysis line and says the screen data predates it.
+The page's weights block ("How limma uses limpa's information", under step 1, in the folded "everything else") shows each value's weight beside its share of its group's mean, and says in words, from this protein's own weights: how they differ between the two groups (the ratio of the group medians), how much within each group, how an inferred value's weight compares with a found one's in the same group, what that means for the fold change (the difference of two weighted means) and for the test (each group adds 1 / its total weight to the fold change's variance), and what the share column answers (does one sample dominate its group's mean; it cannot show a difference between the groups). Weights within 10% of each other are called about the same. How the weights are made is said only as far as limpa 1.4.0's code shows it (`dpcDE` -> `voomaLmFitWithImputation`): 1 / the variance predicted by a trend fitted across proteins, read at the group's unweighted level and the value's own error bar; the page does not say which of the two made a weight what it is. Screen data written before `weights_context` existed still builds: the page leaves out the whole-analysis line and says the screen data predates it.
 
-When a value of the comparison is inferred, step 1 and the short answer also set the change among found samples only (a plain average over the samples where the protein was found) beside limma's estimate from all the values, or say that a group has no found sample. It is a neutral description computed on the page, like step 1's plain average: never worded as the truer or more honest number, and never with the inferred values as suspect (it only leaves out what they carry).
+When a value of the comparison is inferred, step 1, the short answer and the folded "other routes" also set the change among found samples only (a plain average over the samples where the protein was found) beside limma's estimate from all the values, or say that a group has no found sample. It is a neutral description computed on the page, like step 1's plain average: never worded as the truer or more honest number, and never with the inferred values as suspect (it only leaves out what they carry).
+
+## What the page shows
+
+On screen, three blocks (design section 3, the three-block layout approved 2026-12-02); the rest is folded:
+
+1. **The answer**: the direction; the found / not-found pattern per group as dots (filled: at least one
+   precursor found; ring: none found, the value inferred); the size (log2, fold, adjusted p, called or
+   not); and what kind of protein it is, from its own counts: found in every sample of the comparison,
+   found in a third or fewer of one group's samples ("sparse"; one or no values for 3 samples), found in
+   one group only, or found in most samples. A sparse protein that is called changed and is lower in the
+   group where it was found less often gets a lead that starts from that pattern. A protein that rests
+   only on shared (or not proteotypic) peptides says so here.
+2. **The values behind it**: the precursors x samples grid of the comparison (log2 of the quantity limpa
+   read, gaps marked), precursors found per sample, limpa's protein value (inferred ones marked), its
+   error bar, and the value as an amount. It says that the engine's quantity (QuantUMS, for DIA-NN) and
+   limpa's value are fits, not sums. **Many precursors** (proposed rule, awaiting the director): at most 10,
+   the ones found in the most samples of the comparison, ties in limpa's order, and one "show all" control.
+3. **From those values to the fold change**: each group's mean written out (computed on the page), the
+   plain difference, limma's weighted answer (from the DE table) with the weights sentence, t and the
+   standard error (logFC / t, computed on the page), the p-value with its degrees of freedom, the adjusted
+   p and the 95% interval (make_screen_data.R's, from t and limma's degrees of freedom).
+
+Folded (native `<details>`; `#open=worked,routes,more` in the page's address opens them): one sample
+worked through (the engine's quantity, the normalisation factor where the report has one, log2, then
+limpa's value and error bar, for one found and one not-found sample); other routes to a fold change (not
+built: design part 3); everything else on the page (the request, the protein card and facts, the short
+answer line by line, how the number is made and the picture, the four steps with the peptide shares and
+limma's weights, the report rows, the checks, the glossary and the sources).
+
+Not on the page: each precursor's own offset in limpa's fit. limpa (1.4, `peptides2Proteins`) keeps only
+the protein values, error bars and counts found, so the delivered analysis does not hold them, and the
+screen shows only numbers from the delivered fit; the worked-through fold says so. The XIC block, when
+built, goes in one place directly under block 2 (`xicBlockHTML()` in the template, `XIC SLOT` in
+`make_protein_screen.py`).
 
 ## How the page is built
 

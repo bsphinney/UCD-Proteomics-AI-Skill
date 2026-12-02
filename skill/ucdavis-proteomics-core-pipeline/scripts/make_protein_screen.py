@@ -414,6 +414,8 @@ def page_data(manifest, record, contrast, uniprot, index_rows=None, verified=Non
         # still records the default path it looked for), so the page must not list it as a source
         files.pop("stats", None)
     files["de_table"] = table if table.startswith("tables/") else "tables/" + table
+    # XIC SLOT: the XIC block's data is D["xic"] ({precursor id: {sample: traces}}, empty until the screen data
+    # holds XICs); the page draws it in its one XIC slot, xicBlockHTML(), directly under block 2's grid.
     return {
         "samples": manifest["samples"], "groups": manifest["groups"], "dpc": manifest.get("dpc"),
         "prior": manifest.get("prior"), "n_prec": manifest.get("n_precursors"),

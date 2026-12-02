@@ -186,6 +186,12 @@ class SpectronautScreen(unittest.TestCase):
         self.assertEqual(how.count("precursor quantity FG.Quantity (MS level: MS2"), 1, how)
         self.assertNotIn("MS1", how)
         self.assertIn("Applied before these, by Spectronaut itself: Spectronaut's own identification cutoffs", text)
+        # the three blocks and the worked-through fold follow the record: Spectronaut's quantity, no factor
+        self.assertIn("the log2 of its FG.Quantity", text)                                      # block 2
+        self.assertIn("Each precursor’s number is Spectronaut’s FG.Quantity", text)
+        self.assertIn("Spectronaut’s report carries no normalisation factor: its FG.Quantity is used as reported", text)
+        self.assertIn("One sample worked through: from Spectronaut’s quantity to limpa’s value", text)
+        self.assertNotIn("normalisation factor =", text)
 
     @unittest.skipUnless(page.BROWSER, "no Chrome, Chromium or Edge")
     def test_the_rendered_page_shows_the_peptide_spectronaut_flags(self):

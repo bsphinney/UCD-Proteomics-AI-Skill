@@ -190,6 +190,40 @@
   .qt-xpanel .xf { font-size:11px; color:var(--text-secondary); }
   .qt-xempty { height:150px; display:flex; align-items:center; justify-content:center; text-align:center; color:var(--text-secondary); font-size:12px; border:1px dashed var(--border); border-radius:8px; margin:4px 0; padding:8px; }
   .qt-frag:hover { stroke-width:3.5; opacity:1; }
+  /* the three blocks on screen, and the folds under them */
+  .qt-blk { border:1px solid var(--border); border-radius:14px; background:var(--bg-secondary); margin:0 0 14px; overflow:hidden; }
+  .qt-blk > .hd { display:flex; align-items:center; gap:10px; padding:10px 16px 0; }
+  .qt-blk > .hd .n { width:24px; height:24px; border-radius:50%; background:var(--accent); color:#fff; font-weight:700; font-size:13px; display:flex; align-items:center; justify-content:center; flex:none; }
+  .qt-blk > .hd h3 { margin:0; font-size:17px; }
+  .qt-blk > .bd { padding:8px 16px 12px; }
+  .qt-blk > .ft { padding:8px 16px; border-top:1px solid var(--bg-tertiary); font-size:11.5px; color:var(--text-secondary); background:var(--bg-primary); overflow-wrap:anywhere; }
+  .qt-blk > .ft b { color:var(--text-primary); font-weight:600; }
+  .qt-lead { font-size:18px; font-weight:700; line-height:1.35; margin:2px 0 6px; }
+  .qt-pat { display:flex; gap:26px; flex-wrap:wrap; margin:10px 0; }
+  .qt-pat .g { font-size:13px; }
+  .qt-pat .dots { display:flex; gap:5px; margin-top:4px; flex-wrap:wrap; }
+  .qt-pat i { width:16px; height:16px; border-radius:50%; display:inline-block; box-sizing:border-box; }
+  .qt-pat i.r { border:2.5px solid var(--inf); background:transparent; }
+  .qt-size { font-size:15px; margin:8px 0 4px; }
+  .qt-vg { border-collapse:collapse; font-size:13px; font-variant-numeric:tabular-nums; margin:6px 0; }
+  .qt-vg th, .qt-vg td { padding:5px 8px; border-bottom:1px solid var(--bg-tertiary); text-align:right; white-space:nowrap; }
+  .qt-vg th { font-size:11.5px; font-weight:600; cursor:pointer; }
+  .qt-vg th:first-child, .qt-vg td:first-child { text-align:left; position:sticky; left:0; background:var(--bg-secondary); }
+  .qt-vg td.gap { color:var(--inf); font-style:italic; }
+  .qt-vg td.inf { color:var(--inf); font-style:italic; text-decoration:underline dotted; text-underline-offset:3px; }
+  .qt-vg tr.pv td { font-weight:700; border-top:2px solid var(--border); }
+  .qt-vg tr.sub td { color:var(--text-secondary); }
+  .qt-sum { border-collapse:collapse; width:100%; font-size:13.5px; font-variant-numeric:tabular-nums; margin:6px 0; }
+  .qt-sum td { padding:7px 8px; border-bottom:1px solid var(--bg-tertiary); vertical-align:top; }
+  .qt-sum td:first-child { font-weight:600; white-space:nowrap; }
+  .qt-sum td:last-child { text-align:right; white-space:nowrap; font-weight:700; }
+  .qt-sum td .inf { color:var(--inf); font-style:italic; }
+  .qt-sum tr.say td { font-weight:400; text-align:left; white-space:normal; color:var(--text-secondary); font-size:12.5px; padding-top:0; }
+  details.qt-fold { border:1px dashed var(--border); border-radius:10px; margin:10px 0; padding:0 14px; background:var(--bg-secondary); }
+  details.qt-fold > summary { cursor:pointer; padding:11px 0; font-weight:600; color:var(--accent); }
+  details.qt-fold[open] { padding-bottom:12px; }
+  details.qt-fold.all { background:transparent; }
+  .qt-later { font-size:12.5px; color:var(--text-secondary); margin:0 0 12px; overflow-wrap:anywhere; }
 </style>
 </head>
 <body>
@@ -752,7 +786,7 @@ function storyHTML() {
   const left = [];
   if (!HAS_ROUTES) left.push('what the other routes to a fold change say');
   if (!HAS_XIC) left.push('the peaks behind each value');
-  return '<div class="qt-story" id="qt-story"><h3>The short answer</h3><ol>' + out.map(x => '<li>' + x + '</li>').join('') + '</ol>' +
+  return '<div class="qt-story" id="qt-story"><h3>The answer, line by line, with links to the details below</h3><ol>' + out.map(x => '<li>' + x + '</li>').join('') + '</ol>' +
     '<p class="note">Written by this page from this protein’s data (' + esc(FILES.de_table) + ', ' + esc(FILES.session_rds) + ' and ' + esc(FILES.report) + ', via screen_data/). Each line links to the part of the page that shows it; extra detail is folded away until you ask for it.' +
     (left.length ? ' Not covered, because this version of the screen data does not hold it: ' + list(left) + '.' : '') + '</p></div>';
 }
@@ -1359,45 +1393,23 @@ function reportHTML() {
     '<p class="qt-foot">Source, when present: the report’s own record of each number it states (its file, rule and step), never the prose; this folder’s manifest.json lists the block as skipped.</p>';
 }
 
-/* ---------- the picture: the same chain, drawn with this protein's own numbers ---------- */
+/* ---------- the picture: the same chain, drawn with this protein's own numbers ----------
+   Two panels: limpa's precursors x samples to one value per sample, and limma's comparison. (A first panel that
+   followed one precursor in one sample through the search engine was dropped when "one sample worked through"
+   took over that job; its x offsets are kept below, the whole drawing shifted left by X0.) */
 function pictureHTML() {
-  const si = st.s, q = seqZ(st.p), r = rowFor(st.p, si), lv = limpaVal(st.p, si), x = xicFor(st.p, si);
+  const si = st.s, X0 = 335;
   const T = (x0, y0, txt, o) => '<text x="' + x0 + '" y="' + y0 + '" font-size="' + ((o && o.fs) || 12) + '"' + (o && o.anchor ? ' text-anchor="' + o.anchor + '"' : '') +
     (o && o.bold ? ' font-weight="700"' : '') + ' fill="' + ((o && o.fill) || 'currentColor') + '"' + (o && o.op ? ' opacity="' + o.op + '"' : '') + '>' + txt + '</text>';
   const box = (x0, y0, w, h, lines, o) => '<rect x="' + x0 + '" y="' + y0 + '" width="' + w + '" height="' + h + '" rx="7" fill="' + ((o && o.bg) || 'none') + '" stroke="' + ((o && o.stroke) || 'currentColor') + '" stroke-opacity="' + ((o && o.sop) || 0.45) + '" stroke-width="' + ((o && o.sw) || 1.2) + '"/>' +
     lines.map((l, i) => T(x0 + w / 2, y0 + h / 2 + (i - (lines.length - 1) / 2) * 14 + 4, l, { anchor: 'middle', fs: i ? 11 : 12, bold: !i && !(o && o.plain), op: i ? 0.75 : 1, fill: o && o.fill })).join('');
   const arrow = (x1, y1, x2, y2, lab, lx, ly, anchor) => '<line x1="' + x1 + '" y1="' + y1 + '" x2="' + x2 + '" y2="' + y2 + '" stroke="currentColor" stroke-opacity="0.6" stroke-width="1.3" marker-end="url(#qtArrow)"/>' +
     (lab ? T(lx, ly, lab, { fs: 10.5, anchor: anchor || 'start', op: 0.8 }) : '');
-  let s = '<svg class="qt-pic" viewBox="0 0 1000 352" role="img" aria-label="How ' + esc(GENE) + '’s number is made: ' + ENGINE + ' reports precursors, limpa makes one value per sample, limma compares the groups.">' +
-    '<defs><marker id="qtArrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="currentColor" fill-opacity="0.6"/></marker></defs>';
-  [[10, '1  ' + (REP.engine || 'The search engine') + ' reports each precursor'], [345, '2  limpa makes one value per sample'], [680, '3  limma compares the groups']].forEach(p => {
+  let s = '<svg class="qt-pic" viewBox="0 0 ' + (1000 - X0) + ' 352" role="img" aria-label="How ' + esc(GENE) + '’s number is made: limpa makes one value per sample from its precursors, limma compares the groups.">' +
+    '<defs><marker id="qtArrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="currentColor" fill-opacity="0.6"/></marker></defs><g transform="translate(-' + X0 + ',0)">';
+  [[345, '1  limpa makes one value per sample'], [680, '2  limma compares the groups']].forEach(p => {
     s += '<rect x="' + p[0] + '" y="30" width="310" height="300" rx="12" fill="none" stroke="currentColor" stroke-opacity="0.18"/>' + T(p[0] + 12, 22, p[1], { fs: 13, bold: true });
   });
-  /* panel 1: one precursor in one sample */
-  s += T(22, 50, 'one precursor, one sample', { fs: 10.5, op: 0.75 });
-  s += T(22, 68, esc(clip(q.seq, 20)) + ' ' + esc(q.z) + '+ in ' + esc(clip(SHORT[si], 12)), { fs: 11, bold: true, fill: 'var(--sel)' });
-  if (x) {
-    const feats = Object.keys(x).filter(f => f !== 'ms1'), all = [].concat.apply([], Object.keys(x).map(f => arr(x[f].rt))), r0 = Math.min.apply(null, all), r1 = Math.max.apply(null, all);
-    const fm = Math.max.apply(null, [1].concat(feats.map(f => Math.max.apply(null, arr(x[f].v))))), mm = x.ms1 ? Math.max(1, Math.max.apply(null, arr(x.ms1.v))) : 1;
-    const X = t => 22 + 150 * (t - r0) / ((r1 - r0) || 1);
-    feats.forEach(f => { const rt = arr(x[f].rt), v = arr(x[f].v); s += '<polyline fill="none" stroke="var(--sel)" stroke-width="1.1" opacity="0.8" points="' + rt.map((t, k) => X(t).toFixed(1) + ',' + (150 - 66 * v[k] / fm).toFixed(1)).join(' ') + '"/>'; });
-    if (x.ms1) { const rt = arr(x.ms1.rt), v = arr(x.ms1.v); s += '<polyline fill="none" stroke="currentColor" stroke-opacity="0.6" stroke-width="1.3" points="' + rt.map((t, k) => X(t).toFixed(1) + ',' + (196 - 32 * v[k] / mm).toFixed(1)).join(' ') + '"/>'; }
-    s += '<line x1="22" x2="172" y1="150" y2="150" stroke="currentColor" stroke-opacity="0.3"/><line x1="22" x2="172" y1="196" y2="196" stroke="currentColor" stroke-opacity="0.3"/>';
-    s += T(22, 164, feats.length + ' fragment ions', { fs: 10.5, op: 0.8 }) + T(22, 210, 'MS1 (intact peptide)', { fs: 10.5, op: 0.8 });
-  } else if (HAS_XIC) s += T(22, 130, 'no trace in this sample', { fs: 11, op: 0.7 });
-  else s += T(22, 124, 'its peaks: not in this version', { fs: 11, op: 0.7 }) + T(22, 138, 'of the screen data', { fs: 11, op: 0.7 });
-  const fl = fails(r);
-  s += box(186, 78, 128, 36, NATIVE ? ['QuantUMS', 'weighs cleaner signals'] : [REP.engine || 'search engine', 'turns peaks into a value']);
-  s += arrow(176, 118, 184, 100, '', 0, 0);
-  s += box(186, 132, 128, 36, [r ? (NATIVE ? 'raw ' + big(r['Precursor.Quantity']) : big(r[QTY])) : 'no value', 'one number']);
-  s += arrow(250, 114, 256, 130);
-  s += box(186, 186, 128, 36, NATIVE ? [r && isNum(r['Normalisation.Factor']) ? '× ' + r['Normalisation.Factor'].toFixed(3) : '—', 'normalisation'] : [clip(QTY_NAME, 18), 'as reported']);
-  s += arrow(250, 168, 256, 184);
-  s += box(186, 240, 128, 36, [QCOLS.length ? plural(QCOLS.length, 'check') : 'checks', r ? (fl.length ? 'failed: ' + fl.length : usedRow(r) ? 'all passed' : 'not used') : 'no row']);
-  s += arrow(250, 222, 256, 238);
-  const found = isNum(lv);
-  s += box(170, 290, 142, 32, [found ? 'found: log2 ' + lv.toFixed(2) : 'not found'], { stroke: found ? 'var(--sel)' : 'var(--inf)', sop: 1, sw: 2, fill: found ? 'var(--sel)' : 'var(--inf)' });
-  s += arrow(250, 276, 256, 288);
   /* panel 2: precursors -> one value per sample */
   const n = PREC.length, rows = Math.min(n, 18), cw = Math.min(16, 110 / Math.max(1, N)), ch = Math.min(9, 108 / Math.max(1, rows)), gx0 = 360, gy0 = 66;
   s += T(gx0, 50, 'precursors × samples', { fs: 10.5, op: 0.75 });
@@ -1426,7 +1438,6 @@ function pictureHTML() {
       (i === si ? '<circle cx="' + Xp(i) + '" cy="' + Yp(v) + '" r="9" fill="none" stroke="var(--accent)" stroke-width="1.6"/>' : ''); });
   GROUPS.forEach(g => { const xs = ORD.filter(i => G[i] === g).map(Xp); if (xs.length) s += T(mean(xs), 324, esc(clip(g, 10)), { fs: 9, anchor: 'middle', fill: GTXT(g) }); });
   if (ORD.some(inferred)) s += T(640, 242, 'hollow = inferred', { fs: 10, anchor: 'end', fill: 'var(--inf)' });
-  s += arrow(314, 306, 352, 306, 'log2', 318, 299);
   if (ly0 + 22 < 214) s += arrow(440, ly0 + 18, 440, 214);
   /* panel 3: limma */
   const wl = colLayout(CMP, 1), Xw = i => 712 + 250 * wl.pos[i] / wl.span, ws = RT && Array.isArray(RT.wshare) ? RT.wshare : null;
@@ -1444,10 +1455,10 @@ function pictureHTML() {
   s += box(700, 270, 270, 46, [TESTED ? 'change ' + sgn(P.logFC) + ', adjusted p ' + fmtP(P.adjP) : 'not tested in ' + esc(clip(VS, 24)), TESTED ? (SIG ? 'called changed' : 'not called changed') : 'no fold change'], { stroke: 'var(--accent)', sop: 1, sw: 2 });
   s += arrow(835, 254, 835, 268);
   s += arrow(640, 272, 702, 196, CMP.length + ' values', 662, 264);
-  s += T(12, 346, 'Drawn with ' + esc(GENE) + '’s own values; the left panel follows the selected precursor in the selected sample. Click elsewhere on the page to change either.', { fs: 10.5, op: 0.7 });
+  s += '</g>' + T(12, 346, 'Drawn with ' + esc(GENE) + '’s own values; the ringed sample is the one selected (click a sample elsewhere on the page to change it).', { fs: 10.5, op: 0.7 });
   s += '</svg>';
-  return '<figure class="qt-fig">' + s + '<figcaption>The chain behind ' + esc(GENE) + '’s number, left to right: ' + ENGINE + ' turns each precursor’s peaks into a value, limpa turns a protein’s precursors into one value per sample, and limma compares the groups. ' +
-    'Every number in the picture comes from this project’s files.</figcaption></figure>' + (HAS_ROUTES ? '' : missLine('check_routes', 'The check routes that would run along the bottom of this picture'));
+  return '<figure class="qt-fig">' + s + '<figcaption>The chain behind ' + esc(GENE) + '’s number, left to right: limpa turns a protein’s precursors into one value per sample, and limma compares the groups. ' +
+    'How ' + ENGINE + ' made each precursor’s value is followed for one sample in “one sample worked through”, at the top of the page. Every number in the picture comes from this project’s files.</figcaption></figure>' + (HAS_ROUTES ? '' : missLine('check_routes', 'The check routes that would run along the bottom of this picture'));
 }
 
 /* ---------- explain everything ---------- */
@@ -1504,13 +1515,230 @@ function explainHTML() {
     '<li>This project’s files: ' + files + '</li></ul></div>';
 }
 
+/* =====================================================================================================
+   The page on screen: three blocks (the answer; the values behind it; from those values to the fold change),
+   then folds that stay closed until asked for (one sample worked through; other routes; everything else).
+   ===================================================================================================== */
+
+/* ---------- what kind of protein this is, from its own data (no benchmark claim) ----------
+   Counted over the comparison's samples: a sample is "found" when at least one of the protein's precursors was
+   found there (n.observations > 0), else its value is inferred. Kinds: complete (found in every sample of both
+   groups); sparse (found in SPARSE_FRAC or fewer of one group's samples: "one or no values" for 3 samples);
+   detection_only (found in no sample of one group and in some of the other; also sparse); partial (anything
+   else). The page states the cut-off with the words. `driven`: called changed, sparse, and lower in the group
+   where it was found less often, so the answer leads with where it was found. */
+const SPARSE_FRAC = 1 / 3;
+const KIND = (function () {
+  const grp = g => { const idx = CMP.filter(i => G[i] === g); return { g, idx, n: idx.length, k: idx.filter(i => !inferred(i)).length }; };
+  const a = grp(DEN), b = grp(NUM);
+  if (!a.n || !b.n) return null;
+  const fr = o => o.k / o.n, low = fr(a) <= fr(b) ? a : b, high = low === a ? b : a;
+  const sparse = [a, b].some(o => o.k <= o.n * SPARSE_FRAC + 1e-9);
+  const detOnly = (a.k === 0) !== (b.k === 0);
+  const key = a.k === a.n && b.k === b.n ? 'complete' : detOnly ? 'detection_only' : sparse ? 'sparse' : 'partial';
+  const keys = key === 'detection_only' ? ['detection_only', 'sparse'] : [key];
+  const third = 'a third or fewer of one group’s samples';
+  const txt = key === 'complete' ? 'found in every sample of the comparison (' + a.n + ' of ' + esc(DEN) + ', ' + b.n + ' of ' + esc(NUM) + ')'
+    : key === 'detection_only' ? 'found in one group only: in ' + high.k + ' of ' + high.n + ' ' + esc(high.g) + ' samples and in none of the ' + low.n + ' ' + esc(low.g) + ' samples'
+    : key === 'sparse' ? 'found in ' + third + ' (' + esc(low.g) + ': ' + low.k + ' of ' + low.n + ')'
+    : 'found in most samples, with some values inferred (' + esc(DEN) + ': ' + a.k + ' of ' + a.n + ', ' + esc(NUM) + ': ' + b.k + ' of ' + b.n + ')';
+  const lower = TESTED ? (P.logFC >= 0 ? DEN : NUM) : null;
+  const driven = SIG && (key === 'sparse' || key === 'detection_only') && fr(low) < fr(high) && low.g === lower;
+  return { a, b, low, high, key, keys, txt, driven, third };
+})();
+
+/* ---------- the precursors the grid shows (and, later, the XIC block under it) ----------
+   Proposed rule, awaiting the director: at most GRID_MAX precursors, the ones found in the most samples of the
+   comparison (limpa counts every found value equally, so these are the ones that enter its fit most often), ties
+   by limpa's own order; the rest behind one "show all" control. Shown rows keep limpa's order. */
+const GRID_MAX = 10;
+function gridRows() {
+  const ids = PREC.map((id, k) => ({ id, k, n: CMP.filter(i => isNum(P.prec[k][i])).length }));
+  if (st.open.allprec || ids.length <= GRID_MAX) return ids;
+  return ids.slice().sort((x, y) => y.n - x.n || x.k - y.k).slice(0, GRID_MAX).sort((x, y) => x.k - y.k);
+}
+
+/* ---------- a block on screen, and a fold ---------- */
+function blk(n, title, body, foot, id) {
+  return '<div class="qt-blk" id="' + id + '"><div class="hd"><div class="n">' + n + '</div><h3>' + title + '</h3></div><div class="bd">' + body + '</div>' +
+    (foot ? '<div class="ft">' + foot + '</div>' : '') + '</div>';
+}
+/* a native <details>; its open state is kept in st.open[key] across re-renders (the toggle listener below) */
+function fold(key, label, fn, cls) {
+  return '<details class="qt-fold' + (cls ? ' ' + cls : '') + '" data-key="' + key + '" id="fold-' + key + '"' + (st.open[key] ? ' open' : '') + '><summary>' + label + '</summary>' + fn() + '</details>';
+}
+const ADJ_NAME = /\bBH\b|Benjamini/i.test(String(A.significance_rule || '')) ? 'Benjamini–Hochberg' : 'as this analysis records it: ' + esc(A.significance_rule || 'not recorded');
+
+/* ---------- block 1: the answer ---------- */
+function block1HTML() {
+  const hi = TESTED ? (P.logFC >= 0 ? NUM : DEN) : null, lo = hi === NUM ? DEN : NUM;
+  const out = [];
+  let lead;
+  if (!TESTED) lead = esc(GENE) + ' is not tested in ' + esc(VS) + ': ' + untestedWhy() + '.';
+  else if (KIND && KIND.driven) {
+    const L = KIND.low, H = KIND.high;
+    lead = esc(GENE) + ' is higher in ' + esc(hi) + ' than in ' + esc(lo) + ', where it was found in ' + (L.k ? 'only ' + L.k + ' of ' + L.n : 'none of the ' + L.n) + ' samples (against ' + H.k + ' of ' + H.n + ' in ' + esc(H.g) + ').';
+  } else if (SIG) lead = esc(GENE) + ' is higher in ' + esc(hi) + ' than in ' + esc(lo) + '.';
+  else lead = esc(GENE) + ' is not called changed in ' + esc(VS) + (isNum(P.logFC) ? ' (its estimate is higher in ' + esc(hi) + ' than in ' + esc(lo) + ')' : '') + '.';
+  out.push('<div class="qt-lead">' + lead + '</div>');
+  if (KIND && KIND.driven) {
+    const L = KIND.low, m = L.n - L.k;
+    out.push('<p>For a protein found this unevenly, where it was found is part of the evidence: limpa reads a sample where none of its precursors was found as “probably low” and infers its value (' + m + ' of ' + esc(L.g) + '’s ' + L.n + ' values here).</p>');
+  }
+  if (KIND) out.push('<div class="qt-pat">' + [DEN, NUM].map(g => {
+    const o = g === DEN ? KIND.a : KIND.b;
+    return '<div class="g"><b style="color:' + GTXT(g) + '">' + esc(g) + '</b>: found in ' + o.k + ' of ' + o.n + '<div class="dots">' + o.idx.map(i =>
+      '<i class="' + (inferred(i) ? 'r' : 'f') + '"' + (inferred(i) ? '' : ' style="background:' + GCOL(g) + '"') + ' title="' + esc(SHORT[i]) + ': ' + (inferred(i) ? 'none of its precursors found; value inferred by limpa' : NOBS[i] + ' of ' + PREC.length + ' precursors found') + '"></i>').join('') + '</div></div>';
+  }).join('') + '</div><p class="note" style="margin-top:-4px">Filled = at least one of its precursors found in that sample · ring = none found, so limpa inferred the value.</p>');
+  if (TESTED) out.push('<p class="qt-size"><b>' + sgn(P.logFC) + ' log2</b> (' + foldTxt() + '), adjusted p ' + fmtP(P.adjP) + ': ' + (SIG ? 'called changed' : 'not called changed') + ' (cutoff ' + ADJP + ').</p>');
+  if (KIND) out.push('<p class="note"><b>What kind of protein this is</b>, from its own data: ' + KIND.txt + '.' +
+    (KIND.key === 'sparse' || KIND.key === 'detection_only' ? ' This page calls a protein sparse when it was found in ' + KIND.third + '.' : '') + '</p>');
+  if (SHARED_USED.length && SHARED_USED.length === USED_PEPS.length)
+    out.push('<div class="qt-callout">' + (UQ.by === 'ids' ? '⚠ It rests only on shared peptides: ' + sharedTxt(SHARED_USED) + '. Part of the signal may be theirs.'
+      : '⚠ It rests only on peptides ' + ENGINE + ' flags as not proteotypic (' + UQ_COL + '): ' + notProteoTxt(SHARED_USED) + '. Part of the signal may belong to other proteins.') + '</div>');
+  return blk(1, 'The answer', out.join(''),
+    'Read from <b>' + esc(FILES.de_table) + '</b> → logFC, adj.P.Val · found / not found per sample: y_protein (n.observations) in <b>' + esc(FILES.session_rds) + '</b> · the kind of protein: computed on this page from those counts', 'qt-b1');
+}
+
+/* ---------- block 2: the values behind it ---------- */
+function block2HTML() {
+  if (!CMP.length) return blk(2, 'The values behind it', '<p class="note">This comparison has no samples in the screen data.</p>', '', 'qt-b2');
+  const rows = gridRows(), n = PREC.length;
+  const th = CMP.map(i => '<th data-s="' + i + '" title="' + esc(S[i]) + '" style="border-bottom:3px solid ' + GCOL(G[i]) + (i === st.s ? ';text-decoration:underline' : '') + '">' + esc(SHORT[i]) + '</th>').join('');
+  let t = '<div class="qt-tblwrap"><table class="qt-vg"><thead><tr><th></th>' + th + '</tr></thead><tbody>';
+  rows.forEach(r => {
+    t += '<tr><td>' + pname(r.id) + '</td>' + CMP.map(i => { const v = P.prec[r.k][i]; return isNum(v) ? '<td>' + f2(v) + '</td>' : '<td class="gap" title="not found in ' + esc(SHORT[i]) + '">gap</td>'; }).join('') + '</tr>';
+  });
+  t += '<tr class="sub"><td>precursors found</td>' + CMP.map(i => '<td>' + (isNum(NOBS[i]) ? NOBS[i] : '—') + ' of ' + n + '</td>').join('') + '</tr>';
+  t += '<tr class="pv"><td>limpa’s protein value</td>' + CMP.map(i => '<td' + (inferred(i) ? ' class="inf" title="inferred: none of its precursors was found here"' : '') + '>' + f2(P.prot[i]) + '</td>').join('') + '</tr>';
+  t += '<tr class="sub"><td>± error bar</td>' + CMP.map(i => '<td>' + f2(P.se[i]) + '</td>').join('') + '</tr>';
+  t += '<tr class="sub"><td>as an amount (2 to that power)</td>' + CMP.map(i => '<td>' + (isNum(P.prot[i]) ? big(Math.pow(2, P.prot[i])) : '—') + '</td>').join('') + '</tr>';
+  t += '</tbody></table></div>';
+  const more = n > GRID_MAX ? '<p class="note">' + (st.open.allprec ? 'All ' + n + ' precursors limpa used are shown.' : 'Showing the ' + GRID_MAX + ' of ' + n + ' precursors found in the most samples of this comparison (limpa counts every found value equally, so these enter its fit most often).') +
+    ' <button class="qt-mini" data-act="det:allprec">' + (st.open.allprec ? 'show the ' + GRID_MAX + ' only' : 'show all ' + n) + '</button></p>' : '';
+  const lead = '<p>Each column is one sample of ' + esc(VS) + '. ' + (rows.length === 1 ? 'The top row is' : 'The top ' + (rows.length === n ? '' : rows.length + ' ') + 'rows are') + ' what ' + ENGINE + ' reported for ' + esc(GENE) + '’s ' + (rows.length === 1 ? 'precursor' : 'precursors') + ' (a precursor is a peptide at one charge state): the log2 of its ' + esc(QTY_NAME) + QTY_TAG + '. ' +
+    'A gap means the precursor was not found in that sample. The bold row is the one value limpa makes for the protein in each sample; where none of its precursors was found, limpa infers it (amber, underlined).</p>';
+  const fits = '<p class="note">' + (NATIVE ? 'Each precursor’s number is itself a fit inside DIA-NN: QuantUMS combines the precursor’s fragment and MS1 signals into one value and does not report how. '
+      : 'Each precursor’s number is ' + ENGINE + '’s ' + esc(QTY_NAME) + (DECL.value ? ': ' + esc(DECL.value) : '') + '. ') +
+    'limpa’s protein value is not an average of its column: it is a model fit over all of this protein’s precursors in all samples at once (each precursor keeps its own level, and each gap is read as “probably low”), so it cannot be redone by hand from this table. One sample is followed through, below.</p>';
+  const others = OUTG.length ? '<p class="note">Samples of ' + list(OUTG.map(esc)) + ' are not in this comparison, so they are not shown here; limpa used them too (everything else, below).</p>' : '';
+  return blk(2, 'The values behind it', lead + t + more + fits + others,
+    'Read from <b>' + esc(FILES.session_rds) + '</b> → raw_data (the precursor values), y_protein (protein values, error bars, precursors found) · amounts computed on this page (2 to the power of the value)', 'qt-b2');
+}
+
+/* ---------- XIC SLOT: the block "The peaks behind the values" goes here, directly under block 2 ----------
+   The one place the XIC block (proposed, not approved: thumbnails laid out like block 2's grid, rows gridRows(),
+   columns CMP) is drawn on screen. Its data is D.xic (make_protein_screen.py page_data, marked there the same way). Until it is
+   built this returns nothing; the line "Not on this page yet" at the top says the peaks are not on the page. */
+function xicBlockHTML() {
+  return '';
+}
+
+/* ---------- block 3: from those values to the fold change ---------- */
+function block3HTML() {
+  const vals = g => CMP.filter(i => G[i] === g && isNum(P.prot[i]));
+  const d = vals(DEN), n = vals(NUM);
+  const sum = idx => '(' + idx.map(i => inferred(i) ? '<span class="inf" title="' + esc(SHORT[i]) + ': inferred">' + f2(P.prot[i]) + '</span>' : f2(P.prot[i])).join(' + ') + ') ÷ ' + idx.length;
+  const mD = d.length ? mean(d.map(i => P.prot[i])) : null, mN = n.length ? mean(n.map(i => P.prot[i])) : null;
+  const sg3 = v => isNum(v) ? (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(3) : '—';
+  const row = (a, b, c, cls) => '<tr' + (cls ? ' class="' + cls + '"' : '') + '><td>' + a + '</td><td>' + b + '</td><td>' + c + '</td></tr>';
+  const say = t => '<tr class="say"><td colspan="3">' + t + '</td></tr>';
+  let t = '<table class="qt-sum"><tbody>';
+  if (d.length) t += row(esc(DEN) + ' mean', sum(d) + ' <span class="note">(computed on this page)</span>', f2(mD));
+  if (n.length) t += row(esc(NUM) + ' mean', sum(n) + ' <span class="note">(computed on this page)</span>', f2(mN));
+  if (isNum(mD) && isNum(mN)) t += row('Difference', 'plain average: ' + f2(mN) + ' − ' + f2(mD) + ' <span class="note">(computed on this page)</span>', sg3(mN - mD));
+  if (TESTED) {
+    const w = RT && Array.isArray(RT.w) ? CMP.map(i => RT.w[i]).filter(isNum) : [];
+    t += row('limma’s answer', 'the same comparison with each value weighted' + (w.length ? ' (weights ' + fmtW(Math.min.apply(null, w)) + ' to ' + fmtW(Math.max.apply(null, w)) + ')' : ''), sg3(P.logFC) + ' log2 = ' + Math.pow(2, P.logFC).toFixed(2) + '×');
+    if (WX) t += say('Here ' + WX.short + ' <button class="qt-link" data-act="open:weights">the weights →</button>');
+    const se = isNum(P.t) && P.t !== 0 ? P.logFC / P.t : null;
+    if (isNum(P.t)) t += row('How sure', 'the change ÷ its standard error' + (isNum(se) ? ' = ' + sgn(P.logFC) + ' ÷ ' + f2(se) + ' <span class="note">(the standard error is the change ÷ t, computed on this page)</span>' : ''), 't = ' + P.t.toFixed(2));
+    const dfr = RT && isNum(RT.df_res) ? RT.df_res : null, dfp = RT && isNum(RT.df_prior) ? RT.df_prior : null;
+    const dft = isNum(P.df_total) ? (dfr != null && dfp != null && Math.abs(dfr + dfp - P.df_total) < 0.05 ? ' (' + dfr + ' from this protein’s samples + ' + f1(dfp) + ' borrowed from all the proteins)'
+      : dfr != null || dfp != null ? ' (limma’s total; this protein’s own: ' + (dfr != null ? dfr : '—') + ', borrowed from all the proteins: ' + (dfp != null ? f1(dfp) : '—') + ')' : '') : '';
+    t += row('p-value', 'from t' + (isNum(P.df_total) ? ' with ' + f1(P.df_total) + ' degrees of freedom' + dft : ''), 'p = ' + fmtP(P.P));
+    t += row('Adjusted p', 'corrected for testing ' + loc(D.n_tested) + ' proteins (' + ADJ_NAME + ')', fmtP(P.adjP) + (isNum(P.adjP) && isNum(ADJP) ? (SIG ? ', below ' + ADJP + ': called changed' : ', not below ' + ADJP + ': not called changed') : ''));
+    if (isNum(P.CI[0]) && isNum(P.CI[1])) t += row('95% interval', 'the change ± the t-quantile × its standard error', sgn(P.CI[0]) + ' to ' + sgn(P.CI[1]));
+  } else t += say('limma did not test it: ' + untestedWhy() + '.');
+  t += '</tbody></table>';
+  const lead = '<p>The fold change is made from the ' + (d.length + n.length) + ' protein values in block 2 (its bold row): ' + esc(NUM) + ' against ' + esc(DEN) + '.' + (d.concat(n).some(inferred) ? ' Inferred values are in amber.' : '') + '</p>';
+  return blk(3, 'From those ' + (d.length + n.length) + ' values to the fold change', lead + t,
+    'Means and the plain difference computed on this page from the protein values (y_protein in <b>' + esc(FILES.session_rds) + '</b>) · ' +
+    'Read from <b>' + esc(FILES.de_table) + '</b> → logFC, t, P.Value, adj.P.Val · degrees of freedom and weights: the delivered fit (' + esc(FILES.session_rds) + ', tables/set_test_inputs.rds), via screen_data/ · ' +
+    'the 95% interval: make_screen_data.R, from t and those degrees of freedom', 'qt-b3');
+}
+
+/* ---------- folded: one sample worked through, from the engine's quantity to limpa's value ----------
+   Two samples side by side: the first sample of the comparison where nothing was found, and the first sample of
+   the same group where something was (or, with nothing inferred, the first found sample of the numerator). The
+   normalisation step follows the report's own record: a factor column only for DIA-NN's normalised quantity. */
+function workedHTML() {
+  const nf = CMP.find(inferred);
+  const g = nf != null ? G[nf] : NUM;
+  const fs = CMP.find(i => !inferred(i) && G[i] === g) != null ? CMP.find(i => !inferred(i) && G[i] === g) : CMP.find(i => !inferred(i));
+  const pick = [fs, nf].filter(i => i != null);
+  if (!pick.length) return '<p class="note">No sample of this comparison is in the screen data.</p>';
+  const FAC = NATIVE && QTY === 'Precursor.Normalised' && ROWS.some(r => isNum(r['Normalisation.Factor']));
+  const why = fs != null && nf != null
+    ? 'Two samples side by side: ' + esc(SHORT[fs]) + ', where ' + NOBS[fs] + ' of its ' + PREC.length + ' precursors ' + (NOBS[fs] === 1 ? 'was' : 'were') + ' found, and ' + esc(SHORT[nf]) + ', where none was. ' +
+      (G[fs] === G[nf] ? 'They are the first sample of the comparison where nothing was found and the first sample of the same group where something was.'
+        : 'They are the first sample of the comparison where nothing was found and the first where something was (no sample of ' + esc(g) + ' had a precursor found).')
+    : fs != null ? 'One sample: ' + esc(SHORT[fs]) + ' (no sample of this comparison has an inferred value, so there is no not-found sample to set beside it).'
+    : 'One sample: ' + esc(SHORT[nf]) + ', where nothing was found (no sample of this comparison has a found value).';
+  const head = FAC ? '<th>Precursor</th><th>DIA-NN quantity</th><th>× normalisation factor</th><th>= normalised</th><th>log2 → limpa</th>'
+    : '<th>Precursor</th><th>' + ENGINE + ' quantity (' + esc(QTY_NAME) + ')</th><th>log2 → limpa</th>';
+  const ncol = FAC ? 4 : 2;
+  const one = si => {
+    const rows = gridRows().map(r => {
+      const rr = rowFor(r.id, si), lv = P.prec[r.k][si], x = DETP(r.id, si);
+      const ch = x && x.kind === 'fit' ? ' (limpa’s fit gave it a ' + Math.round(x.p * 100) + '% chance of being found here)' : '';
+      if (!isNum(lv)) {
+        const f = rr ? fails(rr) : [];
+        return '<tr><td>' + pname(r.id) + '</td><td colspan="' + ncol + '" class="gap">' + (rr && f.length ? 'reported, but failed ' + f.map(k => 'the ' + esc(qlab(k)) + ' check').join(' and ') + ', so limpa sees a gap'
+          : rr && !usedRow(rr) ? 'reported, but not used, so limpa sees a gap' : 'gap: ' + ENGINE + ' reported no value') + ch + '</td></tr>';
+      }
+      return '<tr><td>' + pname(r.id) + '</td>' + (FAC
+        ? '<td class="mono">' + (rr ? big(rr['Precursor.Quantity']) : '—') + '</td><td class="mono">× ' + (rr && isNum(rr['Normalisation.Factor']) ? rr['Normalisation.Factor'].toFixed(3) : '—') + '</td><td class="mono">' + (rr ? big(rr['Precursor.Normalised']) : '—') + '</td>'
+        : '<td class="mono">' + (rr ? big(rr[QTY]) : '—') + '</td>') + '<td class="mono"><b>' + f2(lv) + '</b></td></tr>';
+    }).join('');
+    const k = NOBS[si], gaps = PREC.length - (isNum(k) ? k : 0);
+    const said = inferred(si)
+      ? 'Nothing found. limpa infers the value from the detection curve, the protein’s values in the other samples and its prior, with a wide error bar.'
+      : k + ' of ' + PREC.length + ' ' + (PREC.length === 1 ? 'precursor' : 'precursors') + ' found' + (gaps ? ', ' + plural(gaps, 'gap') : '') + '. limpa fits one protein level to all of the protein’s precursors in all samples at once, each precursor with its own offset, and reads each gap as “probably low”.';
+    return '<h4 style="margin:12px 0 4px;color:' + GTXT(G[si]) + '">' + esc(SHORT[si]) + ' <span class="note">(' + esc(S[si]) + '; ' + (inferred(si) ? 'nothing found' : 'found') + ')</span></h4>' +
+      '<div class="qt-tblwrap"><table class="qt-tbl"><thead><tr>' + head + '</tr></thead><tbody>' + rows +
+      '<tr><td><b>limpa’s protein value</b></td><td colspan="' + ncol + '" style="white-space:normal">' + said + ' <b>A model fit, not a sum: it cannot be redone by hand.</b></td><td class="mono"><b' + (inferred(si) ? ' style="color:var(--inf)"' : '') + '>' + f2(P.prot[si]) + '</b> ± ' + f2(P.se[si]) + '</td></tr></tbody></table></div>';
+  };
+  const norm = FAC ? '' : NATIVE ? '<p class="note">limpa read DIA-NN’s ' + esc(QTY) + QTY_TAG + ', so no normalisation factor enters here.</p>'
+    : '<p class="note">' + ENGINE + '’s report carries no normalisation factor: its ' + esc(QTY_NAME) + ' is used as reported' + (A.normalisation ? ' (normalisation, as this analysis records it: ' + esc(normTxt()) + ')' : '') + '.</p>';
+  const quant = NATIVE ? '<p class="note">DIA-NN’s quantity is itself a fit: QuantUMS combines the precursor’s fragment and MS1 signals and does not report how, so that step cannot be redone by hand either.</p>' : '';
+  const offs = '<p class="note"><b>Not shown: each precursor’s own offset in limpa’s fit</b>, which would show how a precursor’s value turns into the protein value. limpa keeps only the protein values, their error bars and the number found (peptides2Proteins, limpa 1.4), so the offsets are not in the delivered analysis, and this page shows only numbers from the delivered fit.</p>';
+  return '<p>' + why + '</p>' + norm + pick.map(one).join('') + quant + offs +
+    '<p class="qt-foot">Read from <b>' + esc(FILES.report) + '</b> (' + (FAC ? 'Precursor.Quantity, Normalisation.Factor, Precursor.Normalised' : esc(QTY_NAME)) + ') and <b>' + esc(FILES.session_rds) + '</b> (raw_data, y_protein) · detection chances: our calculation with limpa’s own fit (make_screen_data.R)</p>';
+}
+
+/* ---------- folded: other routes to a fold change (design part 3, not built) ---------- */
+function routesHTML() {
+  return missLine('check_routes', 'Other routes to a fold change') +
+    (FOUND_ONLY ? '<p>' + FOUND_ONLY.short + ' <span class="note">Computed on this page from the protein values: a description of the values, not a second estimate or test.</span></p>' : '');
+}
+
+/* ---------- folded: everything else on the page ---------- */
+function everythingHTML() {
+  return askHTML() + cardHTML() + storyHTML() + howItWorksHTML() + pathHTML() + step1HTML() + step2HTML() + step3HTML() + step4HTML() + reportHTML() + explainHTML();
+}
+
 function step(n, title, tool, body, foot, id, na) {
   return '<div class="qt-step' + (na ? ' na' : '') + '" id="' + id + '"><div class="hd"><div class="n">' + n + '</div><h3>' + title + '</h3><span class="tool">' + tool + '</span></div>' +
     '<div class="bd">' + body + '</div><div class="ft">' + foot + '</div></div>';
 }
 
 function render() {
-  let h = askHTML() + cardHTML() + storyHTML() + howItWorksHTML() + pathHTML() + step1HTML() + step2HTML() + step3HTML() + step4HTML() + reportHTML() + explainHTML();
+  let h = block1HTML() + block2HTML() + xicBlockHTML() + block3HTML() +
+    '<h3 style="margin:22px 0 4px;font-size:15px">More detail, if you want it</h3>' +
+    fold('worked', 'One sample worked through: from ' + ENGINE + '’s quantity to limpa’s value', workedHTML) +
+    fold('routes', 'A second opinion: other routes to a fold change', routesHTML) +
+    fold('more', 'Everything else: what the protein is, each peptide’s share, limma’s weights, the report rows, the checks and the sources', everythingHTML, 'all');
   h += '<p class="qt-foot">Built by make_protein_screen.py from screen_data/ (' + esc(PROV.written_by) + ', ' + esc(day(PROV.written_at)) + ')' +
     ((PROV.verified || []).length ? '; checksums verified for ' + (PROV.verified || []).map(esc).join(', ') : '') +
     ((PROV.not_checked || []).length ? '; not checked here (not beside the screen data): ' + (PROV.not_checked || []).map(esc).join(', ') : '') + '.</p>';
@@ -1522,12 +1750,23 @@ document.getElementById('qt-title').textContent = GENE + ': where its number com
 document.getElementById('qt-sub').innerHTML = 'Comparison <b>' + esc(VS) + '</b> (' + esc(FILES.de_table) + ')' + (CT.default === true ? ' · ' + DEFAULT_CMP : '') + ' · ' + esc(A.display_label || '') + ' · protein group ' + esc(PG) +
   ' · ' + plural(N, 'sample') + ' in ' + plural(GROUPS.length, 'group') + ' · screen data written ' + esc(day(PROV.written_at));
 
+/* scroll to an element, first opening every fold (native <details>) it sits in */
+function reveal(id) {
+  let el = document.getElementById(id), changed = false;
+  for (let d = el ? el.closest('details[data-key]') : null; d; d = d.parentElement ? d.parentElement.closest('details[data-key]') : null)
+    if (!st.open[d.dataset.key]) { st.open[d.dataset.key] = true; changed = true; }
+  if (changed) { render(); el = document.getElementById(id); }
+  if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+/* a fold opened or closed by the reader: remember it, so a re-render keeps it as it is */
+document.getElementById('qt').addEventListener('toggle', e => { const d = e.target; if (d && d.dataset && d.dataset.key) st.open[d.dataset.key] = d.open; }, true);
 document.getElementById('qt').addEventListener('click', e => {
+  if (e.target.closest('summary')) return;        // a fold's own control: the browser opens it, the toggle listener records it
   const t = e.target.closest('[data-act],[data-s],[data-p],[data-go]');
   if (!t) return;
   const act = t.dataset.act;
   if (act && act.indexOf('det:') === 0) { const k = act.slice(4); st.open[k] = !st.open[k]; }
-  else if (act && act.indexOf('open:') === 0) { const k = act.slice(5); st.open[k] = true; render(); const el = document.getElementById('det-' + k); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
+  else if (act && act.indexOf('open:') === 0) { const k = act.slice(5); st.open[k] = true; render(); reveal('det-' + k); return; }
   else if (act === 'xshared') st.xshared = true;
   else if (act === 'xown') st.xshared = false;
   else if (act === 'skw-share') st.skw = 'share';
@@ -1535,7 +1774,7 @@ document.getElementById('qt').addEventListener('click', e => {
   else if (act === 'skw-count') st.skw = 'count';
   else if (t.dataset.s != null) st.s = +t.dataset.s;
   else if (t.dataset.p) st.p = t.dataset.p;
-  else if (t.dataset.go) { const el = document.getElementById(t.dataset.go); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
+  else if (t.dataset.go) { reveal(t.dataset.go); return; }
   render();
 });
 try {
