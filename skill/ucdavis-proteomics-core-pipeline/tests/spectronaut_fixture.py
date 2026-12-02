@@ -6,7 +6,8 @@ ExperimentSetupOverview), converts it with spectronaut_report.py into output/sea
 runs run_de.R --method dpc --contrasts B-A,C-A into output/tables/, and returns the paths.
 
 The design is screen_fixture.py's: 3 groups x 3 runs (S-01.a ... S-09.a), P00001-P00005 up 1.5 log2
-in B, P00051-P00055 in C only, a contaminant group, and fainter precursors missing more often.
+in B, P00051-P00055 in C only, a contaminant group, and fainter precursors missing more often. The first
+peptide of P00006 is flagged not proteotypic (PEP.IsProteotypic False); every other peptide is proteotypic.
 Peptides carry Spectronaut's modification names ("C[Carbamidomethyl (C)]").
 """
 import math
@@ -90,6 +91,11 @@ def write_report(path, precursors=4, seed=11):
     # one precursor of P00006 fails the run-wise precursor q-value in S-04.a (EG.Qvalue 0.02)
     hit = next(r for r in rows if r["PG.ProteinGroups"] == "P00006" and r["R.FileName"] == "S-04.a")
     hit["EG.Qvalue"] = "0.02"
+    # the first peptide of P00006 is one Spectronaut flags as not proteotypic (PEP.IsProteotypic False)
+    first = next(r for r in rows if r["PG.ProteinGroups"] == "P00006")["PEP.StrippedSequence"]
+    for r in rows:
+        if r["PG.ProteinGroups"] == "P00006" and r["PEP.StrippedSequence"] == first:
+            r["PEP.IsProteotypic"] = "False"
     with open(path, "w") as fh:
         fh.write("\t".join(HEADER) + "\n")
         for r in rows:

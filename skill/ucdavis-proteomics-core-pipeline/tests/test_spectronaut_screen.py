@@ -35,6 +35,12 @@ except ImportError:
 FIXTURE = os.path.join(HERE, "fixtures", "screen_data_mini")
 
 
+# DIA-NN's column names (the DE's internal names a declared report is stored under) and DIA-NN's stats file:
+# none may reach a Spectronaut page's visible text, including text the page assembles from its embedded data
+DIANN_NAMES = re.compile(r"(?<![\w.])(?:Lib\.|Global\.|PG\.|Lib\.PG\.|Global\.PG\.)?Q\.Value|Precursor\.Normalised|"
+                         r"Precursor\.Quantity|Protein\.Ids|Protein\.Group|report\.stats\.tsv")
+
+
 def visible_text(dom):
     """What a reader sees: the DOM without its scripts and styles, tags dropped, spaces collapsed."""
     t = re.sub(r"<script.*?</script>|<style.*?</style>", "", dom, flags=re.S)
@@ -87,9 +93,68 @@ class SpectronautScreen(unittest.TestCase):
         bad = [x for x in rows if x["failed"]]
         self.assertEqual([(x["Run"], x["failed"], x["used"]) for x in bad], [("S-04.a", ["Q.Value"], False)])
 
-    def page_D(self, pg="P00006"):
+    def page_D(self, pg="P00006", manifest=None):
         idx = mps.parse_index(os.path.join(self.out, "index.tsv"))
-        return mps.page_data(self.m, self.part[pg], None, None, index_rows=idx)
+        return mps.page_data(manifest or self.m, self.part[pg], None, None, index_rows=idx)
+
+    def declared_as(self, **columns):
+        """This screen data's manifest with its declared column map changed (None = the column taken out)."""
+        m = json.loads(json.dumps(self.m))
+        cols = m["report_declared"]["columns"]
+        for k, v in columns.items():
+            if v is None:
+                cols.pop(k, None)
+            else:
+                cols[k] = v
+        return m
+
+    def render(self, D, name):
+        out = os.path.join(self.tmp, name)
+        with open(out, "w", encoding="utf-8") as fh:
+            fh.write(mps._page_text(D))
+        return out
+
+    def flagged_peptide(self):
+        """The fixture's peptide of P00006 that Spectronaut flags as not proteotypic."""
+        rows = self.part["P00006"]["rows"]
+        bad = {r["Stripped.Sequence"] for r in rows if r.get("Proteotypic") == 0}
+        self.assertEqual(len(bad), 1, bad)
+        return bad.pop()
+
+    def test_uniqueness_is_spectronauts_proteotypic_flag(self):
+        # 2026-12-02: Protein.Ids of a Spectronaut report is PG.ProteinAccessions, the group's own members, so the
+        # page called every peptide unique and "unique peptides" always passed. Spectronaut's flag decides now.
+        D = self.page_D()
+        self.assertEqual(D["report"]["uniqueness"], {"by": "flag", "column": "PEP.IsProteotypic"})
+        self.assertIn("single FASTA entry", D["report"]["declared"]["proteotypic"])
+        pep = self.flagged_peptide()
+        sh = D["shared"]["P00006"]
+        self.assertEqual(sh[pep]["proteotypic"], 0)
+        self.assertEqual(sh[pep]["others"], [])                            # PG.ProteinAccessions names no other protein
+        self.assertIs(mps.not_unique(sh, D["report"]["uniqueness"]), True)
+        self.assertIs(mps.not_unique(self.page_D("P00001")["shared"]["P00001"], D["report"]["uniqueness"]), False)
+
+    def test_without_the_flag_uniqueness_is_not_checked(self):
+        m = self.declared_as(Proteotypic=None)
+        D = self.page_D(manifest=m)
+        self.assertEqual(D["report"]["uniqueness"], {"by": "none"})
+        self.assertIsNone(mps.not_unique(D["shared"]["P00006"], D["report"]["uniqueness"]))
+
+    def test_the_list_marks_the_protein_not_proteotypic(self):
+        idx = mps.parse_index(os.path.join(self.out, "index.tsv"))
+        rows = [r for r in idx if r["Protein.Group"] in ("P00006", "P00001")]
+        rec = {r["Protein.Group"]: self.part[r["Protein.Group"]] for r in rows}
+        con, _ = mps.chosen_contrast(self.m, None)
+        for m, want in ((self.m, {"P00006": True, "P00001": False}), (self.declared_as(Proteotypic=None),
+                                                                     {"P00006": None, "P00001": None})):
+            LD = mps.list_data(m, con, 0.05, "both", 2, rows, 2, rec, idx, {pg: [] for pg in rec},
+                               {pg: pg for pg in rec}, {})
+            self.assertEqual({p["pg"]: p["shared"] for p in LD["proteins"]}, want)
+
+    def test_a_spectronaut_page_names_no_dia_nn_stats_file(self):
+        D = self.page_D()
+        self.assertNotIn("stats", D["files"])
+        self.assertEqual(D["stats"], {})
 
     def test_page_data_names_the_engine_and_reads_peptides_from_the_report(self):
         D = self.page_D()
@@ -112,6 +177,69 @@ class SpectronautScreen(unittest.TestCase):
             self.assertIn("Spectronaut quantity (FG.Quantity)", text)
             self.assertIn("EG.Qvalue 1%", text)
             self.assertIn("Each precursor’s number is Spectronaut’s FG.Quantity", text)
+            self.assertEqual(re.findall(r".{0,60}" + DIANN_NAMES.pattern + r".{0,40}", text), [], view)
+            self.assertIn("Spectronaut’s report came with no per-run statistics file this screen reads", text)
+            self.assertNotIn("unique peptides", text)
+            self.assertNotIn("is unique to this protein group", text)
+        # the quantity's description is printed once in "How a protein's number is made", and MS1 is not claimed
+        how = text.split("How a protein’s number is made", 1)[1].split("The method, as this analysis records it", 1)[0]
+        self.assertEqual(how.count("precursor quantity FG.Quantity (MS level: MS2"), 1, how)
+        self.assertNotIn("MS1", how)
+        self.assertIn("Applied before these, by Spectronaut itself: Spectronaut's own identification cutoffs", text)
+
+    @unittest.skipUnless(page.BROWSER, "no Chrome, Chromium or Edge")
+    def test_the_rendered_page_shows_the_peptide_spectronaut_flags(self):
+        pep = self.flagged_peptide()
+        out = self.render(self.page_D(), "flagged.html")
+        text = visible_text(page.dump_dom(out, page.ALL_OPEN))
+        self.assertIn("Spectronaut flags 1 of the 4 peptides used as not proteotypic (PEP.IsProteotypic): %s." % pep, text)
+        self.assertIn("⚠ 1 peptide not proteotypic", text)
+        self.assertNotIn("✓ proteotypic peptides", text)
+        self.assertIn("Not proteotypic Spectronaut’s own flag on a peptide (PEP.IsProteotypic false).", text)
+        self.assertIn("or Spectronaut flags a peptide used as not proteotypic", text)                 # Look closer
+        self.assertNotIn("normalisation was unstable", text)
+        # P00001: every peptide flagged proteotypic, which is the only pass the page shows
+        text = visible_text(page.dump_dom(self.render(self.page_D("P00001"), "proteo.html")))
+        self.assertIn("✓ proteotypic peptides", text)
+        self.assertIn("Spectronaut flags every peptide used as proteotypic (PEP.IsProteotypic).", text)
+
+    @unittest.skipUnless(page.BROWSER, "no Chrome, Chromium or Edge")
+    def test_a_report_without_the_flag_never_shows_a_pass(self):
+        out = self.render(self.page_D(manifest=self.declared_as(Proteotypic=None)), "noflag.html")
+        text = visible_text(page.dump_dom(out))
+        self.assertIn("– peptide uniqueness not checked", text)
+        self.assertIn("Whether the peptides used are unique to this protein group is not checked: Spectronaut’s report "
+                      "has no proteotypic flag this screen reads.", text)
+        self.assertNotRegex(text, r"✓ (?:unique|proteotypic) peptides|not proteotypic")
+        self.assertEqual(re.findall(r".{0,60}" + DIANN_NAMES.pattern + r".{0,40}", text), [])
+
+    @unittest.skipUnless(page.BROWSER, "no Chrome, Chromium or Edge")
+    def test_placeholder_q_values_are_named_as_spectronaut_lacks_them(self):
+        # Spectronaut's FRAN export has no library q-values: the reader writes 0.0 placeholders and declares them
+        m = self.declared_as(**{"Lib.Q.Value": "placeholder (0.0): the report has no EG.LibraryQvalue",
+                                "Lib.PG.Q.Value": "placeholder (0.0): the report has no PG.LibraryQvalue"})
+        text = visible_text(page.dump_dom(self.render(self.page_D(manifest=m), "fran.html"), "#open=explain"))
+        self.assertIn("EG.LibraryQvalue, PG.LibraryQvalue: Spectronaut’s report has no such value, so no check", text)
+        self.assertEqual(re.findall(r".{0,60}" + DIANN_NAMES.pattern + r".{0,40}", text), [])
+
+    @unittest.skipUnless(page.BROWSER, "no Chrome, Chromium or Edge")
+    def test_the_list_page_words_the_column_as_spectronauts_flag(self):
+        idx = mps.parse_index(os.path.join(self.out, "index.tsv"))
+        rows = [r for r in idx if r["Protein.Group"] in ("P00006", "P00001")]
+        rec = {r["Protein.Group"]: self.part[r["Protein.Group"]] for r in rows}
+        con, _ = mps.chosen_contrast(self.m, None)
+        prov = {"written_by": "test", "written_at": "2026-12-02", "verified": [], "not_checked": []}
+        for m, head, cell in ((self.m, "Peptides not proteotypic", "yes"),
+                              (self.declared_as(Proteotypic=None), "Shared peptides", "not checked")):
+            LD = mps.list_data(m, con, 0.05, "both", 2, rows, 2, rec, idx, {pg: [] for pg in rec},
+                               {pg: pg for pg in rec}, prov)
+            out = os.path.join(self.tmp, "list.html")
+            with open(out, "w", encoding="utf-8") as fh:
+                fh.write(mps._page_text(LD, mps.LIST_TEMPLATE))
+            text = visible_text(page.dump_dom(out))
+            self.assertIn(head, text)
+            self.assertIn(cell, text)
+            self.assertEqual(re.findall(r".{0,60}" + DIANN_NAMES.pattern + r".{0,40}", text), [])
 
 
 class ReportOrigin(unittest.TestCase):
@@ -128,7 +256,8 @@ class ReportOrigin(unittest.TestCase):
     def test_a_dia_nn_report_is_native(self):
         m = mps.load_manifest(self.dir)
         self.assertEqual(mps.report_block(m), {"engine": "DIA-NN", "native": True, "declared": {}, "columns": {},
-                                               "row_columns": [], "source": m["report_origin"]["source"]})
+                                               "row_columns": [], "source": m["report_origin"]["source"],
+                                               "uniqueness": {"by": "ids"}})
 
     def test_screen_data_that_does_not_record_the_origin_is_refused(self):
         f = os.path.join(self.dir, "manifest.json")

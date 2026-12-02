@@ -306,6 +306,13 @@ const OWN = Array.isArray(REP.row_columns) ? REP.row_columns : [];        // the
 const removedTxt = () => { const r = DECL.rows_removed; if (!r || typeof r !== 'object') return '';
   const parts = Object.keys(r).map(k => loc(r[k]) + ' ' + esc(k.replace(/^removed_/, '').replace(/_/g, ' ')));
   return parts.length ? ' Rows left out when the report was read (' + esc(DECL.source || 'the engine’s report') + '): ' + parts.join(', ') + '.' : ''; };
+/* the analysis's record of the between-run normalisation. For a declared report it quotes the declaration's
+   description of the quantity (DECL.value), which the page prints just before it: that part is not printed twice */
+const normTxt = () => { const n = String(A.normalisation || '');
+  return !NATIVE && DECL.value && n.indexOf(': ' + DECL.value) >= 0 ? n.replace(': ' + DECL.value, '') : n; };
+/* the engine's own identification cutoffs (a declared report's record), set apart from the analysis's checks */
+const identTxt = () => DECL.identification ? ' Applied before these, by ' + ENGINE + ' itself: ' + esc(DECL.identification) + '.' : '';
+const NO_STATS = ENGINE + '’s report came with no per-run statistics file this screen reads';
 /* repo rule 2: a default that reaches the page is tagged. The quantity falls back to Precursor.Normalised when
    the analysis record names neither; the comparison is the first when nobody chose one (D.contrast.default). */
 const QTY_TAG = A.quantities === 'raw' || A.quantities === 'normalised' ? ''
@@ -335,8 +342,11 @@ const CUT = {};
 QALL.forEach((k, j) => { const c = Array.isArray(A.q_cutoffs) ? A.q_cutoffs[j] : null; if (isNum(c)) CUT[k] = c; });
 /* a q-column the report's adapter filled with a placeholder (the engine has no such value) is not a check */
 const QCOLS = QALL.filter(k => !isPlaceholder(k)), QPLACE = QALL.filter(isPlaceholder);
+/* a placeholder's own record names the engine's column it stands for ("placeholder (0.0): the report has no X") */
+const placeName = k => { const m = String(SRC[k] || '').match(/the report has no (.+)$/); return m ? m[1] : (QLAB[k] || k); };
+const placeTxt = () => QPLACE.map(k => esc(placeName(k))).join(', ') + ': ' + ENGINE + '’s report has no such value, so no check';
 const cutList = () => QCOLS.map(k => esc(NATIVE ? k : srcOf(k)) + ' ' + pct(CUT[k])).join(', ') +
-  (QPLACE.length ? ' (' + QPLACE.map(esc).join(', ') + ': ' + ENGINE + '’s report has no such value, so no check)' : '');
+  (QPLACE.length ? ' (' + placeTxt() + ')' : '');
 const FILTERS = Array.isArray(A.filters_applied) ? A.filters_applied : null;
 const quantumsFilterTxt = () => {
   if (!FILTERS) return '';
@@ -443,9 +453,18 @@ function weightSentence() {
   return 'limma weighted the samples unevenly: ' + esc(SHORT[w.i]) + ' carries ' + pc(RT.wshare[w.i]) + ' of the ' + esc(G[w.i]) + ' mean, where an equal share would be ' + pc(w.eq) + '.';
 }
 
-/* ---------- shared peptides (DIA-NN's Protein.Ids for this search) ---------- */
+/* ---------- shared peptides. How this report tells (D.report.uniqueness, make_protein_screen.uniqueness_source):
+   'ids' DIA-NN's Protein.Ids for this search names the other proteins; 'flag' a declared report's own
+   proteotypic flag (Spectronaut's PEP.IsProteotypic), which names no other protein; 'none' it cannot be told.
+   SHARED_USED: the peptides used that are not unique by that reading; UQ_UNTOLD: those it cannot tell. ---------- */
+const UQ = REP.uniqueness || { by: NATIVE ? 'ids' : 'none' };
+const UQ_COL = esc(UQ.column || 'proteotypic flag');
 const sharedWith = pep => { const s = SHR[pep]; return s ? s.others.map(o => (o.gene ? esc(o.gene) + ' (' + esc(o.acc) + ')' : esc(o.acc))) : []; };
-const SHARED_USED = USED_PEPS.filter(p => sharedWith(p).length);
+const proteo = pep => { const s = SHR[pep], f = s ? s.proteotypic : null; return f == null ? null : !!f; };
+const SHARED_USED = UQ.by === 'ids' ? USED_PEPS.filter(p => sharedWith(p).length) : UQ.by === 'flag' ? USED_PEPS.filter(p => proteo(p) === false) : [];
+const UQ_UNTOLD = UQ.by === 'none' ? USED_PEPS.slice() : UQ.by === 'flag' ? USED_PEPS.filter(p => proteo(p) == null) : [];
+const NO_UQ = ENGINE + '’s report has no proteotypic flag this screen reads';
+const notProteoTxt = peps => list(peps.slice(0, 8).map(esc)) + (peps.length > 8 ? ' and ' + (peps.length - 8) + ' more' : '');
 const sharedTxt = peps => {
   const by = {}, order = [];
   peps.forEach(p => { const k = sharedWith(p).join(', '); if (!by[k]) { by[k] = []; order.push(k); } by[k].push(p); });
@@ -494,6 +513,7 @@ function covSVG(I) {
 }
 function sharedCardHTML() {
   if (!USED_PEPS.length) return '';
+  if (UQ.by !== 'ids') return proteoCardHTML();
   const sh = SHARED_USED;
   if (!sh.length) return '<p class="note">Every peptide used is unique to this protein group in the database this search used (' + ENGINE + '’s ' + esc(srcOf('Protein.Ids')) + ').</p>';
   const all = sh.length === USED_PEPS.length;
@@ -501,6 +521,15 @@ function sharedCardHTML() {
     sharedTxt(sh) + ' (' + ENGINE + '’s ' + esc(srcOf('Protein.Ids')) + ' for this search). ' +
     (all ? 'All of ' + esc(GENE) + '’s value rests on shared peptides, so it may partly be those proteins’ signal.' : 'Those peptides’ signal may partly belong to the other proteins.') + '</div>' +
     (all ? missLine('library_uniqueness', 'Whether the search library holds a peptide unique to one of them') : '');
+}
+/* a declared report: the engine's own flag, as the engine words it; it names no other protein */
+function proteoCardHTML() {
+  if (UQ.by === 'none') return '<p class="note">Whether the peptides used are unique to this protein group is not checked: ' + NO_UQ + '.</p>';
+  const sh = SHARED_USED, un = UQ_UNTOLD, n = USED_PEPS.length;
+  const untold = un.length ? ' ' + ENGINE + '’s report gives no ' + UQ_COL + ' for ' + notProteoTxt(un) + ', so whether ' + (un.length === 1 ? 'it is' : 'they are') + ' unique is not checked.' : '';
+  if (!sh.length) return '<p class="note">' + (un.length ? ENGINE + ' flags ' + (n - un.length) + ' of the ' + plural(n, 'peptide') + ' used as proteotypic (' + UQ_COL + ').' : ENGINE + ' flags every peptide used as proteotypic (' + UQ_COL + ').') + untold + '</p>';
+  return '<div class="qt-callout"><b>' + ENGINE + ' flags ' + sh.length + ' of the ' + plural(n, 'peptide') + ' used as not proteotypic</b> (' + UQ_COL + '): ' + notProteoTxt(sh) + '. ' +
+    (sh.length === n ? 'All of ' + esc(GENE) + '’s value rests on ' + (n === 1 ? 'it' : 'them') + '.' : '') + untold + ' What the flag means: “Not proteotypic” at the bottom of the page.</div>';
 }
 /* ---------- facts looked up in established sources (protein_facts.py); every value is the source's own ---------- */
 const FACT_OFF = { not_found: 'Not found', not_reached: 'Not reached', not_applicable: 'Not applicable' };
@@ -539,7 +568,7 @@ function cardHTML() {
       '<div class="meta">' + [esc(I.acc), esc(I.id), esc(I.reviewed), I.organism ? '<i>' + esc(I.organism) + '</i>' : '', isNum(I.length) ? I.length + ' amino acids' : ''].filter(Boolean).join(' · ') + '</div></div>' +
       '<div class="links">' + ext('https://www.uniprot.org/uniprotkb/' + encodeURIComponent(I.acc) + '/entry', 'UniProt') + '</div>'
     : '<div><div class="gene">' + esc(GENE) + '</div><div class="pname">' + esc(P.name || '') + '</div>' +
-      '<div class="meta">Protein.Group ' + esc(PG) + ' · gene and name as ' + ENGINE + ' reported them (' + esc(uniq([srcOf('Genes'), srcOf('Protein.Names')]).join(', ')) + ')</div></div>';
+      '<div class="meta">' + (NATIVE ? 'Protein.Group' : esc(srcOf('Protein.Group'))) + ' ' + esc(PG) + ' · gene and name as ' + ENGINE + ' reported them (' + esc(uniq([srcOf('Genes'), srcOf('Protein.Names')]).join(', ')) + ')</div></div>';
   /* a group of several accessions: the builder looked up the first (D.lookup), and the card says so */
   const LK = D.lookup || {}, ACCS = Array.isArray(LK.accessions) ? LK.accessions : [];
   const uni = (I
@@ -574,11 +603,13 @@ function checksHTML() {
   const ninf = CMP.filter(inferred).length;
   chk(ninf ? 'warn' : 'ok', ninf ? ninf + ' of ' + CMP.length + ' samples inferred' : 'no inferred samples', 'samples of ' + VS + ' where none of its precursors was found');
   const sh = SHARED_USED.length;
-  if (USED_PEPS.length) chk(sh ? 'warn' : 'ok', sh ? (sh === USED_PEPS.length ? 'rests only on shared peptides' : plural(sh, 'shared peptide')) : 'unique peptides', 'in ' + ENGINE + '’s protein list for this search');
+  if (USED_PEPS.length && UQ.by === 'ids') chk(sh ? 'warn' : 'ok', sh ? (sh === USED_PEPS.length ? 'rests only on shared peptides' : plural(sh, 'shared peptide')) : 'unique peptides', 'in ' + ENGINE + '’s protein list for this search');
+  else if (USED_PEPS.length) chk(sh ? 'warn' : UQ_UNTOLD.length ? 'na' : 'ok', sh ? (sh === USED_PEPS.length ? 'rests only on peptides not proteotypic' : plural(sh, 'peptide') + ' not proteotypic')
+    : UQ_UNTOLD.length ? 'peptide uniqueness not checked' : 'proteotypic peptides', UQ.by === 'none' ? NO_UQ : ENGINE + '’s own flag, ' + (UQ.column || 'proteotypic flag'));
   if (Object.keys(STATS).length) {
     const shaky = CMP.filter(i => STATS[S[i]] && isNum(STATS[S[i]]['Normalisation.Instability']) && STATS[S[i]]['Normalisation.Instability'] >= 0.3).map(i => esc(SHORT[i]));
     chk(shaky.length ? 'warn' : 'ok', shaky.length ? shaky.join(', ') + ': unstable normalisation' : 'stable normalisation', 'normalisation instability at or above 0.3 (the skill’s warning line), in report.stats.tsv');
-  } else chk('na', 'normalisation stability not recorded', MISS.run_stats || FALLBACK.run_stats);
+  } else chk('na', 'normalisation stability not recorded', NATIVE ? MISS.run_stats || FALLBACK.run_stats : NO_STATS);
   return '<div class="qt-checks"><span class="lab">Checks</span>' + out.join('') + '</div>' +
     '<p class="note" style="margin:4px 0 0">⚠ look closer (this screen only) · ✓ passed · – not recorded · explained at the bottom of the page.</p>' +
     (HAS_ROUTES ? '' : missLine('check_routes', 'Checks against the other routes to a fold change'));
@@ -597,7 +628,8 @@ function storyHTML() {
   if (TESTED) out.push('<b>' + esc(GENE) + ' is ' + sgn(P.logFC) + ' log2</b> (' + foldTxt() + '), adjusted p ' + fmtP(P.adjP) + ': ' + (SIG ? 'called changed' : 'not called changed') + ' in ' + esc(VS) + ' (cutoff ' + ADJP + ').' + link('the change', 'data-go="qt-s1"'));
   else out.push('<b>' + esc(GENE) + ' is not tested in this comparison</b> (' + esc(VS) + '): ' + untestedWhy() + '.' + link('the values', 'data-go="qt-s1"'));
   if (SHARED_USED.length && SHARED_USED.length === USED_PEPS.length)
-    out.push('⚠ It rests only on shared peptides: ' + sharedTxt(SHARED_USED) + '. Part of the signal may be theirs.' + link('shared peptides', 'data-go="qt-card"'));
+    out.push(UQ.by === 'ids' ? '⚠ It rests only on shared peptides: ' + sharedTxt(SHARED_USED) + '. Part of the signal may be theirs.' + link('shared peptides', 'data-go="qt-card"')
+      : '⚠ It rests only on peptides ' + ENGINE + ' flags as not proteotypic (' + UQ_COL + '): ' + notProteoTxt(SHARED_USED) + '. Part of the signal may belong to other proteins.' + link('the peptides', 'data-go="qt-card"'));
   let b = 'Each sample’s value is built from ' + plural(PREC.length, 'precursor') + ' (' + plural(USED_PEPS.length, 'peptide') + ')' +
     (infC.length ? '; in ' + list(infC.map(i => esc(SHORT[i]))) + ' none was found, so limpa inferred ' + (infC.length > 1 ? 'those values' : 'that value') : ', with at least one found in each of the ' + CMP.length + ' samples of ' + esc(VS)) + '.';
   if (CB) {
@@ -630,8 +662,9 @@ function storyHTML() {
 function howItWorksHTML() {
   const s = [];
   s.push('Each sample goes through the mass spectrometer, and <b>' + ENGINE + '</b> looks in it for the peptides of its spectral library.');
-  s.push('For each peptide at each charge state (a <i>precursor</i>) it records the signal of its fragment ions and of the intact peptide (MS1), and ' + (NATIVE ? 'its QuantUMS step combines them into one number, giving the less noisy signals more weight.' : 'reports one number for it' + (DECL.value ? ' (' + esc(DECL.value) + ').' : '.')));
-  if (A.normalisation) s.push('Between-run normalisation, as this analysis records it: ' + esc(A.normalisation) + '.');
+  s.push(NATIVE ? 'For each peptide at each charge state (a <i>precursor</i>) it records the signal of its fragment ions and of the intact peptide (MS1), and its QuantUMS step combines them into one number, giving the less noisy signals more weight.'
+    : 'For each peptide at each charge state (a <i>precursor</i>) it reports one number' + (DECL.value ? ' (' + esc(DECL.value) + ').' : '.'));
+  if (A.normalisation) s.push('Between-run normalisation, as this analysis records it: ' + esc(normTxt()) + '.');
   if (QCOLS.length) s.push('The analysis then applies ' + plural(QCOLS.length, 'confidence check') + ' (' + cutList() + '); a precursor is <i>found</i> in a sample only when ' + ENGINE + ' reported a value for it there that passes them, and otherwise it is <i>not found</i>.');
   s.push('<b>limpa</b> then turns a protein’s precursors into one value per sample: on a log scale it treats each precursor’s value as the protein’s level plus that precursor’s own offset, counts every found value equally, ' +
     'and reads a precursor that wasn’t found as “probably low”, using a detection curve that says how often a precursor of a given intensity is found.');
@@ -844,7 +877,8 @@ function step2HTML() {
   const body = shareBarsBlock() +
     det('profile', 'precursor by precursor: lines, detection curve and the selected sample', () => lead + '<div class="qt-two"><div>' + profileSVG() + '</div><div>' + receiptHTML(si) + '<div style="margin-top:10px">' + dpcCap() + dpcSVG() + dpcTxt + '</div></div></div>') +
     det('sankey', CB ? 'the same shares as a flow diagram (Sankey), with intensity and count views' : 'every precursor value as a flow diagram (Sankey), by intensity or by count', sankeyBlock) +
-    (Object.keys(STATS).length ? det('health', 'the ' + N + ' samples’ run quality', healthHTML) : missLine('run_stats', 'Each sample’s run quality', 'Not in this screen data'));
+    (Object.keys(STATS).length ? det('health', 'the ' + N + ' samples’ run quality', healthHTML) : NATIVE ? missLine('run_stats', 'Each sample’s run quality', 'Not in this screen data')
+      : '<p class="qt-miss" data-missing="run_stats"><b>Each sample’s run quality.</b> Not in this screen data: ' + NO_STATS + '.</p>');
   const foot = 'Read from <b>' + esc(FILES.session_rds) + '</b> → raw_data (precursor values: log2 of ' + ENGINE + '’s ' + esc(QTY_NAME) + QTY_TAG + '), y_protein (protein values, error bars, number found), dpc_fit (the curve: intercept ' + f2(B0) + ', slope ' + (isNum(B1) ? B1.toFixed(3) : '—') + ')' +
     ' · made by <b>' + esc(A.rollup_method || A.display_label || 'limpa') + '</b>' +
     ' · shares, our calculation with limpa: ' + (CB ? shareMethodText() : 'withheld for this protein (' + esc(MISS.shares || FALLBACK.shares) + ')') +
@@ -1076,6 +1110,10 @@ function healthHTML() {
 /* ---------- step 3: DIA-NN precursor value ---------- */
 function sharedPepLine() {
   const pep = pepOf(st.p), w = sharedWith(pep);
+  if (UQ.by !== 'ids') { const f = UQ.by === 'flag' ? proteo(pep) : null;
+    return '<p class="note" style="margin:-6px 0 10px">' + (f === false ? '<b style="color:var(--inf)">Not proteotypic:</b> ' + ENGINE + ' flags ' + esc(pep) + ' as not proteotypic (' + UQ_COL + ').'
+      : f === true ? ENGINE + ' flags ' + esc(pep) + ' as proteotypic (' + UQ_COL + ').'
+      : 'Whether ' + esc(pep) + ' is unique to this protein group is not checked: ' + (UQ.by === 'none' ? NO_UQ : ENGINE + '’s report gives no ' + UQ_COL + ' for it') + '.') + '</p>'; }
   return '<p class="note" style="margin:-6px 0 10px">' + (w.length ? '<b style="color:var(--inf)">Shared:</b> ' + esc(pep) + ' is also in ' + w.join(', ') + ' in the searched database.' : esc(pep) + ' is unique to this protein group in the searched database.') + ' (' + ENGINE + '’s ' + esc(srcOf('Protein.Ids')) + ')</p>';
 }
 function step3HTML() {
@@ -1126,7 +1164,7 @@ function step3HTML() {
   const leadOwn = '<p>Each precursor’s number is ' + ENGINE + '’s ' + esc(QTY_NAME) + ': ' + esc(DECL.value || 'what it carries is not recorded in the report') +
     '. limpa uses its log2' + QTY_TAG + ', but only if the precursor passes ' + (QCOLS.length ? 'all ' + QCOLS.length + ' confidence checks' : 'the analysis’s confidence checks') + '.</p>' +
     '<p class="note">' + (QCOLS.length ? 'This analysis’s cutoffs (tables/de_provenance.json), on ' + ENGINE + '’s own q-values: ' + cutList() + '. ' : 'This screen data does not record the analysis’s q-value cutoffs. ') +
-    (DECL.identification ? esc(DECL.identification) + '.' : '') + removedTxt() +
+    identTxt() + removedTxt() +
     (OWN.length ? ' The columns ' + OWN.map(esc).join(', ') + ' are ' + ENGINE + '’s own, shown as reported; limpa does not read them.' : '') +
     ' <b>Detection chance</b>: for a found value, the chance limpa’s detection curve gives a precursor at that intensity (descriptive only: limpa’s fit uses the curve just for gaps); for a gap, the chance of being found that limpa’s own fit used (from the level it expects for this precursor here). A high chance that came up empty pulls the protein value down. Click a precursor to switch.</p>' +
     (DP ? '' : missLine('detection', 'Detection chances', 'Withheld for this protein'));
@@ -1313,9 +1351,9 @@ function explainHTML() {
       item('Peptide and precursor', 'A peptide is an amino-acid sequence. A precursor is that peptide at one charge state (2+, 3+); ' + ENGINE + ' quantifies precursors, so one peptide can give two or three.', ENGINE + ' report'),
       item('Found / not found', '<i>Found</i>: ' + ENGINE + ' reported a value for the precursor in that sample that passed the analysis’s confidence checks. <i>Not found</i>: it reported no such value. Only protein values are ever called <i>inferred</i>.', 'wording agreed for this screen'),
       NATIVE && item('Match-between-runs', 'When a search uses it, DIA-NN looks for every precursor of one shared library in every sample, so <i>not found</i> means it looked and nothing passed. The skill’s DIA-NN searches build that library from all the samples. This screen data does not record the search’s settings; the search’s own record (search/search_provenance.json) does.', 'DIA-NN README; the skill’s search (diann_parallel.py)'),
-      QCOLS.length ? item('Confidence checks (q-values)', 'Each check is an estimated false-discovery rate. This analysis applied ' + QCOLS.length + ': ' + QCOLS.map(k => esc(k) + ' (' + esc(qlab(k)) + ') at ' + pct(CUT[k])).join(', ') + '. A precursor value over any cutoff is not used.' + (NATIVE ? '' : (DECL.identification ? ' ' + esc(DECL.identification) + '.' : '') + (DECL.q_columns ? ' ' + esc(DECL.q_columns) + '.' : '')),
+      QCOLS.length ? item('Confidence checks (q-values)', 'Each check is an estimated false-discovery rate. This analysis applied ' + QCOLS.length + ': ' + QCOLS.map(k => (NATIVE ? esc(k) + ' (' + esc(qlab(k)) + ')' : esc(qlab(k))) + ' at ' + pct(CUT[k])).join(', ') + '. A precursor value over any cutoff is not used.' + (NATIVE ? '' : (QPLACE.length ? ' ' + placeTxt() + '.' : '') + identTxt()),
         (NATIVE ? 'DIA-NN README' : ENGINE + '’s report, as it declares itself') + '; this project’s de_provenance.json') : '',
-      !NATIVE && item('Quantity', ENGINE + '’s ' + esc(QTY_NAME) + ': ' + esc(DECL.value || 'what it carries is not recorded in the report') + '.' + (A.normalisation ? ' This analysis: ' + esc(A.normalisation) + '.' : '') + removedTxt(), esc(REP.source || 'the report’s own record') + '; this project’s de_provenance.json'),
+      !NATIVE && item('Quantity', ENGINE + '’s ' + esc(QTY_NAME) + ': ' + esc(DECL.value || 'what it carries is not recorded in the report') + '.' + (A.normalisation ? ' This analysis: ' + esc(normTxt()) + '.' : '') + removedTxt(), esc(REP.source || 'the report’s own record') + '; this project’s de_provenance.json'),
       NATIVE && item('QuantUMS', 'DIA-NN’s method for turning a precursor’s fragment-ion signals and its MS1 signal into one number. It weights each signal by how noisy it looks, using an error model learned from the data. The weights are not reported.', 'Grossmann, Kistner … Demichev, Nat Biotechnol 2026, Supplement pp. 8–11'),
       NATIVE && item('Quality score', 'QuantUMS’s confidence in a precursor’s number: 1 / (1 + its estimated error SD), from 0 to 1. DIA-NN recommends it for filtering. limpa does not use it. ' + quantumsFilterTxt(), 'DIA-NN README; this project’s de_provenance.json (filters_applied)'),
       NATIVE && item('Normalisation factor', 'DIA-NN multiplies each precursor’s raw quantity by a factor to even out loading between runs: normalised = factor × raw. The factor differs from precursor to precursor within a run.' + (A.normalisation ? ' This analysis: ' + esc(A.normalisation) + '.' : ''), 'DIA-NN README; this project’s de_provenance.json'),
@@ -1337,8 +1375,13 @@ function explainHTML() {
       item('Adjusted p', 'The p-value corrected for testing many proteins at once (Benjamini–Hochberg across the ' + loc(D.n_tested) + ' proteins tested in ' + esc(VS) + '). Below ' + ADJP + ' puts a protein in the changed list' + (NOFC ? '; no fold-change filter is applied' : '') + '.', 'this project’s de_provenance.json (adjp' + (A.significance_rule ? ', significance_rule: “' + esc(A.significance_rule) + '”' : '') + ')')
     ]) +
     grp('4. Checks and flags', [
-      item('⚠ Look closer', 'The value rests on inferred samples, a peptide used is shared with other proteins, or a sample’s normalisation was unstable. These flags stay on this screen. A flag says the answer depends on the method or the data, not that it is wrong.', 'this screen'),
-      item('Shared peptide', 'A peptide that ' + ENGINE + ' also assigns to other proteins in the searched database. Its signal may partly belong to them.', ENGINE + ' report (' + esc(uniq([srcOf('Protein.Ids'), srcOf('Proteotypic')]).join(', ')) + ')'),
+      item('⚠ Look closer', (NATIVE ? 'The value rests on inferred samples, a peptide used is shared with other proteins, or a sample’s normalisation was unstable.'
+        : 'The value rests on inferred samples' + (UQ.by === 'flag' ? ', or ' + ENGINE + ' flags a peptide used as not proteotypic' : UQ.by === 'ids' ? ', or a peptide used is shared with other proteins' : '') +
+          (Object.keys(STATS).length ? ', or a sample’s normalisation was unstable' : '') + '.') + ' These flags stay on this screen. A flag says the answer depends on the method or the data, not that it is wrong.', 'this screen'),
+      UQ.by === 'ids' ? item('Shared peptide', 'A peptide that ' + ENGINE + ' also assigns to other proteins in the searched database. Its signal may partly belong to them.', ENGINE + ' report (' + esc(uniq([srcOf('Protein.Ids'), srcOf('Proteotypic')]).join(', ')) + ')')
+        : UQ.by === 'flag' ? item('Not proteotypic', ENGINE + '’s own flag on a peptide (' + UQ_COL + ' false). It names no other protein.' + (DECL.proteotypic ? ' ' + esc(DECL.proteotypic) + '.' : '') +
+          ' A peptide that is not proteotypic may also be in other proteins, so its signal may partly belong to them.', ENGINE + ' report (' + UQ_COL + ')' + (DECL.proteotypic ? '; ' + ENGINE + '’s manual, as the report’s own record quotes it' : ''))
+        : item('Shared peptide', 'Whether a peptide used is also in other proteins is not checked on this page: ' + NO_UQ + '.', ENGINE + '’s report, as it declares itself'),
       Object.keys(STATS).length ? item('Sample health', 'Per run: precursors and proteins identified; normalisation instability (a DIA-NN stats-file measure the README does not define; the skill warns at 0.3); and MS1 mass error before → after DIA-NN’s own correction.', 'DIA-NN ' + esc(FILES.stats)) : ''
     ]) +
     '<h4>Sources</h4><ul class="refs">' +
