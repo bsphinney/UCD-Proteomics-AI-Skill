@@ -631,6 +631,14 @@ class ThreeBlocks(unittest.TestCase):
         self.assertEqual(len(re.findall(r'<i class="r"', rendered(dom))), 2)
         self.assertIn("gap gap", block_text(dom, 2))
 
+    def test_identical_inferred_values_are_explained(self):
+        b = block_text(page_from_D(self.detection_D()), 2)
+        self.assertIn("The 2 inferred values are the same (18.00 ± 0.10). That is how limpa works, not a coincidence:", b)
+        D = self.detection_D()
+        D["proteins"]["P10001"]["prot"][1] = 18.3                       # not the same: no such sentence
+        self.assertNotIn("inferred values are the same", block_text(page_from_D(D), 2))
+        self.assertNotIn("inferred values are the same", block_text(self.dom, 2))
+
     def test_the_pattern_does_not_lead_when_the_direction_goes_against_it(self):
         b = block_text(page_from_D(self.detection_D(logfc=-1.5)), 1)
         self.assertIn("GENEA is higher in A than in B.", b)

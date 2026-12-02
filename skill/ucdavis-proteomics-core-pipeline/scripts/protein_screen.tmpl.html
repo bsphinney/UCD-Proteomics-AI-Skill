@@ -1676,7 +1676,16 @@ function block2HTML() {
       : 'Each precursor’s number is ' + ENGINE + '’s ' + esc(QTY_NAME) + (DECL.value ? ': ' + esc(DECL.value) : '') + '. ') +
     'limpa’s protein value is not an average of its column: it is a model fit over all of this protein’s precursors in all samples at once (each precursor keeps its own level, and each gap is read as “probably low”), so it cannot be redone by hand from this table. One sample is followed through, below.</p>';
   const others = OUTG.length ? '<p class="note">Samples of ' + list(OUTG.map(esc)) + ' are not in this comparison, so they are not shown here; limpa used them too (everything else, below).</p>' : '';
-  return blk(2, 'The values behind it', lead + t + more + fits + others,
+  /* inferred values that come out the same: say why, as far as limpa's code shows (limpa 1.4, dpcQuant): a sample
+     with none of the protein's precursors found holds only gaps, every gap is read through the same detection curve,
+     and the fit starts all such samples from one shared value, so nothing tells them apart */
+  const infC = CMP.filter(i => inferred(i) && isNum(P.prot[i]));
+  const same = infC.length > 1 && infC.every(i => f2(P.prot[i]) === f2(P.prot[infC[0]]) && f2(P.se[i]) === f2(P.se[infC[0]]));
+  const ident = same ? '<p class="note" id="qt-same-inf">The ' + infC.length + ' inferred values are the same (' + f2(P.prot[infC[0]]) + ' ± ' + f2(P.se[infC[0]]) + '). ' +
+    'That is how limpa works, not a coincidence: in a sample where none of ' + esc(GENE) + '’s precursors was found there is no found value, only gaps; ' +
+    'limpa reads every gap through the same detection curve and starts all such samples from one shared value, so nothing in the data tells them apart and they come out equal. ' +
+    'The value is limpa’s estimate of a level low enough to leave every precursor unseen, not a measurement of each sample.</p>' : '';
+  return blk(2, 'The values behind it', lead + t + more + fits + ident + others,
     'Read from <b>' + esc(FILES.session_rds) + '</b> → raw_data (the precursor values), y_protein (protein values, error bars, precursors found) · amounts computed on this page (2 to the power of the value)', 'qt-b2');
 }
 
