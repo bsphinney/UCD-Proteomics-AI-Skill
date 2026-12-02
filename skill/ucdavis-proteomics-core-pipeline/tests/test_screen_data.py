@@ -851,6 +851,54 @@ class ScreenData(unittest.TestCase):
         self.assertLess(self.record("P00051")["weights"]["df_residual"], w["df_residual"])
         self.assertEqual(self.record("P00051")["weights"]["df_residual"], self.df_residual["P00051"])
 
+    @unittest.skipIf(np is None, "needs numpy")
+    def test_weights_context_summarises_the_delivered_weights(self):
+        # manifest weights_context: inferred (n.observations 0) against found weights, over every value and
+        # within each protein's group holding both kinds -- from set_test_inputs.rds weights$independent
+        nj = json.loads(rscript(f'''s <- readRDS("{self.tables}/DE-LIMP_session.rds"); n <- s$y_protein$other$n.observations
+          cat(jsonlite::toJSON(lapply(setNames(seq_len(nrow(n)), rownames(s$y_protein$E)), function(i) unname(n[i, ])),
+              auto_unbox = TRUE))'''))
+        inf_w, fnd_w, cells, both = [], [], [], set()
+        for pg, w in self.vooma_weights.items():
+            n = nj[pg]
+            for g in sorted(set(self.groups)):
+                a = [w[j] for j, gg in enumerate(self.groups) if gg == g and n[j] == 0]
+                b = [w[j] for j, gg in enumerate(self.groups) if gg == g and n[j] > 0]
+                inf_w += a; fnd_w += b
+                if a and b:
+                    cells.append(float(np.median(a)) / float(np.median(b))); both.add(pg)
+        c = self.manifest["weights_context"]
+        self.assertEqual(c["n_values"], len(inf_w) + len(fnd_w))
+        self.assertEqual(c["n_inferred"], len(inf_w))
+        self.assertGreater(c["n_inferred"], 0)                 # the fixture has inferred values (P00051)
+        self.assertAlmostEqual(c["inferred_over_found"], float(np.median(inf_w)) / float(np.median(fnd_w)), places=3)
+        wg = c["within_group"]
+        if cells:
+            self.assertEqual((wg["n_proteins"], wg["n_groups"]), (len(both), len(cells)))
+            self.assertAlmostEqual(wg["median"], float(np.median(cells)), places=3)
+            self.assertAlmostEqual(wg["p05"], float(np.quantile(cells, 0.05)), places=3)    # R's type 7 = numpy's default
+            self.assertAlmostEqual(wg["p95"], float(np.quantile(cells, 0.95)), places=3)
+        else:
+            self.assertIsNone(wg)
+
+    def test_weights_context_within_a_group_of_both_kinds(self):
+        # the fixture has no group holding both kinds; mark one found value of P00001 (first sample, group A)
+        # as inferred in a copy (n.observations is read only for this summary and the record's n_obs)
+        d = os.path.join(self.tmp, "mixedgroup")
+        self.copy_to(d)
+        f = os.path.join(d, "output", "tables", "DE-LIMP_session.rds")
+        rscript(f'x <- readRDS("{f}"); x$y_protein$other$n.observations["P00001", 1] <- 0; saveRDS(x, "{f}")')
+        p = run_screen_data(d, proteins="P00001")
+        self.assertEqual(p.returncode, 0, p.stderr[-1500:])
+        with open(os.path.join(p.out, "manifest.json")) as fh:
+            wg = json.load(fh)["weights_context"]["within_group"]
+        w = self.vooma_weights["P00001"]
+        a = [w[j] for j, g in enumerate(self.groups) if g == "A"]
+        self.assertEqual((wg["n_proteins"], wg["n_groups"]), (1, 1))
+        expect = a[0] / sorted(a[1:])[len(a[1:]) // 2] if len(a[1:]) % 2 else a[0] / (sum(a[1:]) / 2)
+        for k in ("median", "p05", "p95"):
+            self.assertAlmostEqual(wg[k], expect, places=3)
+
     def test_weights_absent_is_skipped(self):
         # a set_test_inputs.rds without the fit's weights: weights are null, with the reason in
         # manifest.skipped -- never refitted
@@ -862,9 +910,12 @@ class ScreenData(unittest.TestCase):
         self.assertEqual(p.returncode, 0, p.stderr[-1500:])
         self.assertIsNone(read_record(p.out, "P00001")["weights"])
         with open(os.path.join(p.out, "manifest.json")) as fh:
-            sk = {s["block"]: s["reason"] for s in json.load(fh)["skipped"]}
+            m = json.load(fh)
+        sk = {s["block"]: s["reason"] for s in m["skipped"]}
         self.assertIn("weights", sk)
         self.assertIn("weights$independent", sk["weights"])
+        self.assertIn("weights_context", m)                    # recorded, as null: no weights to summarise
+        self.assertIsNone(m["weights_context"])
 
 
 # The derivative at a realistic detection curve. The fixture's DPC slope (~1e-4) leaves the detection

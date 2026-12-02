@@ -412,6 +412,26 @@ class TestPageData(unittest.TestCase):
         self.assertNotIn("shares", D["missing"])
         self.assertNotIn("detection", D["missing"])
 
+    def test_the_whole_analysis_weights_ride_along(self):
+        # manifest weights_context (make_screen_data.R): the page's one line of whole-analysis context
+        D = self.D()
+        self.assertEqual(D["weights_context"], MAN["weights_context"])
+        self.assertNotIn("weights_context", D["missing"])
+
+    def test_screen_data_from_before_the_weights_context_says_so(self):
+        # screen data written before make_screen_data.R recorded weights_context: the page still builds,
+        # without the line, and says why (rebuild to add it)
+        old = {k: v for k, v in MAN.items() if k != "weights_context"}
+        D = page_data(old, REC["P10001"], "B-A", None, index_rows=IDX)
+        self.assertIsNone(D["weights_context"])
+        self.assertIn("made before", D["missing"]["weights_context"])
+        self.assertIn("rebuild", D["missing"]["weights_context"])
+        self.assertIn("P10001", D["routes"])          # the protein's own weights are still there
+        # a manifest that records it as null (no weights in the analysis) says that instead
+        D = page_data(dict(MAN, weights_context=None), REC["P10001"], "B-A", None, index_rows=IDX)
+        self.assertIsNone(D["weights_context"])
+        self.assertNotIn("made before", D["missing"]["weights_context"])
+
     def test_page_data_for_the_template(self):
         """What the page reads beyond Task 4's D: the comparison's cutoff, limma's prior df, the shared
         peptides (from the report rows, so an offline page has them too), how the shares were made, and

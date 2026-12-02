@@ -383,6 +383,14 @@ def page_data(manifest, record, contrast, uniprot, index_rows=None, verified=Non
                       "df_prior": w.get("df_prior")}
     elif "weights" not in missing:
         missing["weights"] = "this protein's weights are not in the screen data"
+    # The whole analysis's weights, inferred against found (one line on the weights block). Screen data
+    # written before make_screen_data.R recorded it has no such key: the page renders without the line
+    # and says why.
+    wctx = manifest.get("weights_context")
+    if not isinstance(wctx, dict) and "weights_context" not in missing:
+        missing["weights_context"] = ("this screen data was made before make_screen_data.R recorded it; "
+                                      "rebuild the screen data to add it" if "weights_context" not in manifest
+                                      else "the screen data holds no weights")
     info, facts_no_uniprot = {}, {}
     if uniprot is not None:
         info[pg] = _info(pg, record, uniprot, index_rows)
@@ -413,6 +421,7 @@ def page_data(manifest, record, contrast, uniprot, index_rows=None, verified=Non
         "contrast": {"name": cname, "num": c.get("numerator"), "den": c.get("denominator"), "adjp": c.get("adjp"),
                      "default": by_default},
         "proteins": proteins, "rows": rows, "contrib": contrib, "detprob": detprob, "routes": routes,
+        "weights_context": wctx if isinstance(wctx, dict) else None,
         "stats": manifest.get("run_stats") or {}, "info": info, "facts_no_uniprot": facts_no_uniprot, "xic": {}, "byrow": {},
         "files": files, "analysis": manifest.get("analysis"), "missing": missing,
         "shared": {pg: _shared(pg, record, index_rows)}, "share_method": _share_method(manifest),

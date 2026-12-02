@@ -37,7 +37,8 @@
 # Weights (design section 5.4): limma's precision weights of the delivered fit, as run_de.R kept them
 # (set_test_inputs.rds weights$independent), each sample's share of its group's weight, and the
 # protein's residual and limma's prior degrees of freedom (DE-LIMP_session.rds fit). Never refitted:
-# when they are not there, weights are null and manifest$skipped says why.
+# when they are not there, weights are null and manifest$skipped says why. manifest$weights_context
+# summarises the same weights over the whole analysis (inferred against found values).
 #
 # Usage:
 #   Rscript make_screen_data.R --session <dir> [--out <dir>] [--cpus N] [--proteins PG1,PG2]
@@ -407,6 +408,39 @@ wts <- optional("weights", {
 if (!is.null(wts) && any(is.infinite(wts$df_prior)))
   note_skip("weights.df_prior", paste("limma's prior degrees of freedom is infinite (its empirical Bayes step",
     "found no spread in the proteins' variances beyond chance); JSON has no infinity, so df_prior is null"))
+
+# The same weights across the whole analysis: one line of context on the page's weights block. How the
+# weights of inferred values (n.observations 0) compare with those of found values, over every value,
+# and within each protein's group that holds both kinds (the comparison the page makes for one
+# protein): the ratio of the two kinds' median weights. Summaries of the delivered weights, never
+# refitted; null when there are no weights (manifest$skipped says why).
+weights_context <- if (is.null(wts)) NULL else optional("weights_context", {
+  w <- wts$w[rownames(y$E), samples, drop = FALSE]
+  inf <- y$other$n.observations == 0
+  if (!identical(dim(inf), dim(w)))
+    stop("y_protein's n.observations is not one row per protein group and one column per sample")
+  ok <- is.finite(w)
+  rat <- matrix(vapply(unique(groups), function(g) {
+    j <- which(groups == g)
+    vapply(seq_len(nrow(w)), function(r) {
+      a <- w[r, j][inf[r, j] & ok[r, j]]; b <- w[r, j][!inf[r, j] & ok[r, j]]
+      if (length(a) && length(b)) stats::median(a) / stats::median(b) else NA_real_
+    }, NA_real_)
+  }, numeric(nrow(w))), nrow = nrow(w))
+  cell <- rat[is.finite(rat)]
+  s4 <- function(x) signif(as.numeric(x), 4)
+  list(
+    method = paste("limma's weights of the delivered fit (set_test_inputs.rds weights$independent); inferred =",
+                   "n.observations 0. inferred_over_found: the median weight of every inferred value over that of",
+                   "every found value. within_group: per protein and group holding both kinds, the median weight",
+                   "of its inferred values over that of its found values; the median and 5th/95th percentiles of",
+                   "that ratio"),
+    n_values = sum(ok), n_inferred = sum(inf & ok),
+    inferred_over_found = if (any(inf & ok) && any(!inf & ok)) s4(stats::median(w[inf & ok]) / stats::median(w[!inf & ok])),
+    within_group = if (length(cell))
+      list(n_proteins = sum(rowSums(is.finite(rat)) > 0), n_groups = length(cell), median = s4(stats::median(cell)),
+           p05 = s4(stats::quantile(cell, 0.05, names = FALSE)), p95 = s4(stats::quantile(cell, 0.95, names = FALSE))))
+})
 
 # ---- the protein record ------------------------------------------------------------
 r4 <- function(x) round(as.numeric(x), 4)
@@ -821,6 +855,7 @@ manifest <- list(
                 "value: dpcQuant runs no Newton polish"),
     dpc = arr(as.numeric(y$dpc)), quadrature_points = 16L, objective_tolerance = DETECT_TOL,
     objective_max_diff = objective_max_diff, withheld = detection_withheld),
+  weights_context = weights_context,
   elapsed_s = list(total = round(as.numeric(difftime(Sys.time(), t_start, units = "secs")), 1),
                    read = round(t_read, 1), shares = round(t_shares, 1), records = round(t_records, 1),
                    write = round(t_write, 1)),

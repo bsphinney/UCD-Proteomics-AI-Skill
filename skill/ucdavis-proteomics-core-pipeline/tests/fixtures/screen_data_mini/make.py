@@ -145,6 +145,10 @@ def main():
                                    "max_diff": 4e-10, "tolerance": 1e-4, "passed": True, "elapsed_s": 0.1},
                    "limpa_version": "1.4.0"},
         "detection": {"withheld": [{"pg": "P10004", "reason": "refit differs from the delivered value by 5.15e-05"}]},
+        "weights_context": {"method": "hand-made fixture", "n_values": 24, "n_inferred": 4,
+                            "inferred_over_found": 0.65,
+                            "within_group": {"n_proteins": 2, "n_groups": 3, "median": 0.87, "p05": 0.74,
+                                             "p95": 0.96}},
         "elapsed_s": {"total": 1.0, "read": 0.1, "shares": 0.1, "records": 0.1, "write": 0.1},
         "compute": {"de": "zen4", "here": "zen4"}}
     with open(os.path.join(HERE, "manifest.json"), "w") as fh:
