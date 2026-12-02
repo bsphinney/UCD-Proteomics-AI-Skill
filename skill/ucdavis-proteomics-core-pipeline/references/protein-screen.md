@@ -66,6 +66,21 @@ with its reason; do not work round it. It also refuses a contrast that is not on
 
 ## Which analyses part 1 covers
 
+**A Spectronaut search.** Convert Spectronaut's long-format ("Normal") report first, then run the DE on the
+result as on any precursor report:
+
+```
+python3 scripts/spectronaut_report.py --report "<name>_Report_BGS Factory Report (Normal).tsv" \
+    --out <session>/output/search/report.parquet
+```
+
+It keeps Spectronaut's `ExperimentSetupOverview` file's settings (version, MS level, normalisation,
+imputation) in the report's declaration, leaves out decoys, imputed values and rows without a positive
+quantity (counted), and writes no `PG.MaxLFQ`: Spectronaut's protein quantity stays `PG.Quantity`. The page
+then names Spectronaut and its columns from that declaration (`manifest.json` `report_origin`,
+`report_declared`, `row_columns`). Screen data made before `report_origin` existed is refused by
+`make_protein_screen.py`: rebuild it.
+
 One decision, `screen_support()` in `make_screen_data.R`, read from what the analysis says it is (repo
 rule 1): `de_provenance.json` `pipeline_id`, named by its own `display_label` and `rollup_method`, and
 whether the report is DIA-NN's (an adapter's report declares its own quantity in the parquet metadata
@@ -80,9 +95,9 @@ DIA-NN's precursor rows.
 | route (`pipeline_id`) | engine and quantity | part 1 |
 |---|---|---|
 | `dpc` | DIA-NN report (native, or FragPipe's DIA route), limpa DPC-Quant + limma, plain group design | the whole page: DE, protein values, precursors and report rows, shares, detection chances, weights, run statistics |
-| `dpc` over a report that declares its own quantity | a Sage / FragPipe DDA / AlphaDIA / Radiant adapter's report, then limpa | refused: the precursor blocks would describe DIA-NN rows that are not there |
+| `dpc` over a report that declares its own quantity and whose rows are not precursors | a Sage / FragPipe DDA / AlphaDIA / Radiant adapter's report, then limpa | refused: there are no precursor rows to show |
 | `dpc` over a report that declares nothing and has no DIA-NN log or search record beside it | unknown (for example a report converted outside the skill) | refused: it would be described as DIA-NN's. Put DIA-NN's `report.log.txt` back beside the report, or convert a Spectronaut report with `scripts/spectronaut_report.py` and run the DE again |
-| `dpc` over a Spectronaut report converted with `scripts/spectronaut_report.py` | Spectronaut precursor quantities (`FG.Quantity`), declared as Spectronaut's, then limpa | refused for now, by name; its own page (Spectronaut's columns and wording) is being built |
+| `dpc` over a Spectronaut report converted with `scripts/spectronaut_report.py` | Spectronaut precursor quantities (`FG.Quantity`), declared as Spectronaut's, then limpa | the whole page, worded for Spectronaut: the row table shows `FG.Quantity` and Spectronaut's own columns (`EG.PEP`, `FG.MS2RawQuantity` ...), the checks carry Spectronaut's q-value names, and DIA-NN's notes (QuantUMS, quality score, normalisation factor) are left out. No run statistics (Spectronaut writes no `report.stats.tsv`) |
 | `dpc` with `--block` or a numeric covariate | DIA-NN, limpa, blocked or covariate design | refused (the reduced screen, part 5) |
 | `dpc`, every protein one precursor | limpa's `dpcQuantByRow` | refused (no protein model to show) |
 | `maxlfq` | DIA-NN `PG.MaxLFQ` + limma | refused (part 5) |

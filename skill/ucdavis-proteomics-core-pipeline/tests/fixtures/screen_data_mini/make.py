@@ -117,6 +117,7 @@ def main():
     manifest = {
         "schema": "screen_data/1", "written_by": "make_screen_data.R (hand-made fixture)",
         "written_at": "2026-10-28T00:00:00Z", "supported": True, "unsupported_reason": None, "partial": False,
+        "report_origin": {"engine": "DIA-NN", "source": "DIA-NN's log beside the report (report.log.txt)"},
         "analysis": {"pipeline_id": "dpc", "display_label": "DPC-Quant + limma (limpa)",
                      "normalisation": "DIA-NN's cross-run normalisation (Precursor.Normalised); limpa applies none of its own",
                      "quantities": "normalised", "q_columns": ["Q.Value", "Lib.Q.Value"], "q_cutoffs": [0.01, 0.01],

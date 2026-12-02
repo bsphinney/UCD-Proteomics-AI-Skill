@@ -292,6 +292,20 @@ const SIG = TESTED && isNum(P.adjP) && isNum(ADJP) && P.adjP < ADJP;
 const GENE = P.gene || (INFO && INFO.gene) || PG;
 const USED_PEPS = uniq(PREC.map(pepOf));
 const QTY = A.quantities === 'raw' ? 'Precursor.Quantity' : 'Precursor.Normalised';
+/* ---------- which program wrote the report: the screen data's own record (D.report, from manifest.json
+   report_origin and report_declared), never assumed to be DIA-NN. NATIVE = DIA-NN's own report, where DIA-NN's
+   columns and notes (QuantUMS, the normalisation factor, the quality score) apply. A declared report (an
+   adapter's, e.g. Spectronaut's) is described by what it declares, under the engine's own column names. ---------- */
+const REP = D.report || {}, DECL = REP.declared || {}, SRC = REP.columns || {};
+const NATIVE = REP.native === true;
+const ENGINE = REP.engine ? esc(REP.engine) : 'the search engine';
+const isPlaceholder = k => /^placeholder/.test(String(SRC[k] || ''));
+const srcOf = k => SRC[k] && !isPlaceholder(k) ? String(SRC[k]) : k;      // the engine's own name for a column
+const QTY_NAME = NATIVE ? QTY : srcOf(QTY);
+const OWN = Array.isArray(REP.row_columns) ? REP.row_columns : [];        // the engine's own columns the row table shows
+const removedTxt = () => { const r = DECL.rows_removed; if (!r || typeof r !== 'object') return '';
+  const parts = Object.keys(r).map(k => loc(r[k]) + ' ' + esc(k.replace(/^removed_/, '').replace(/_/g, ' ')));
+  return parts.length ? ' Rows left out when the report was read (' + esc(DECL.source || 'the engine’s report') + '): ' + parts.join(', ') + '.' : ''; };
 /* repo rule 2: a default that reaches the page is tagged. The quantity falls back to Precursor.Normalised when
    the analysis record names neither; the comparison is the first when nobody chose one (D.contrast.default). */
 const QTY_TAG = A.quantities === 'raw' || A.quantities === 'normalised' ? ''
@@ -315,11 +329,14 @@ const untestedWhy = () => {
 /* ---------- the analysis's confidence checks: its own q-value columns and cutoffs (de_provenance.json) ---------- */
 const QLAB = { 'Q.Value': 'run-level', 'Lib.Q.Value': 'library-level', 'Global.Q.Value': 'experiment-wide',
                'PG.Q.Value': 'protein run-level', 'Lib.PG.Q.Value': 'protein library-level', 'Global.PG.Q.Value': 'protein experiment-wide' };
-const qlab = k => QLAB[k] || k;
-const QCOLS = Array.isArray(A.q_columns) ? A.q_columns : [];
+const qlab = k => NATIVE ? (QLAB[k] || k) : srcOf(k);
+const QALL = Array.isArray(A.q_columns) ? A.q_columns : [];
 const CUT = {};
-QCOLS.forEach((k, j) => { const c = Array.isArray(A.q_cutoffs) ? A.q_cutoffs[j] : null; if (isNum(c)) CUT[k] = c; });
-const cutList = () => QCOLS.map(k => esc(k) + ' ' + pct(CUT[k])).join(', ');
+QALL.forEach((k, j) => { const c = Array.isArray(A.q_cutoffs) ? A.q_cutoffs[j] : null; if (isNum(c)) CUT[k] = c; });
+/* a q-column the report's adapter filled with a placeholder (the engine has no such value) is not a check */
+const QCOLS = QALL.filter(k => !isPlaceholder(k)), QPLACE = QALL.filter(isPlaceholder);
+const cutList = () => QCOLS.map(k => esc(NATIVE ? k : srcOf(k)) + ' ' + pct(CUT[k])).join(', ') +
+  (QPLACE.length ? ' (' + QPLACE.map(esc).join(', ') + ': ' + ENGINE + '’s report has no such value, so no check)' : '');
 const FILTERS = Array.isArray(A.filters_applied) ? A.filters_applied : null;
 const quantumsFilterTxt = () => {
   if (!FILTERS) return '';
@@ -478,10 +495,10 @@ function covSVG(I) {
 function sharedCardHTML() {
   if (!USED_PEPS.length) return '';
   const sh = SHARED_USED;
-  if (!sh.length) return '<p class="note">Every peptide used is unique to this protein group in the database this search used (DIA-NN’s Protein.Ids).</p>';
+  if (!sh.length) return '<p class="note">Every peptide used is unique to this protein group in the database this search used (' + ENGINE + '’s ' + esc(srcOf('Protein.Ids')) + ').</p>';
   const all = sh.length === USED_PEPS.length;
   return '<div class="qt-callout"><b>' + sh.length + ' of ' + plural(USED_PEPS.length, 'peptide') + ' used ' + (sh.length === 1 ? 'is' : 'are') + ' shared with other proteins.</b> ' +
-    sharedTxt(sh) + ' (DIA-NN’s Protein.Ids for this search). ' +
+    sharedTxt(sh) + ' (' + ENGINE + '’s ' + esc(srcOf('Protein.Ids')) + ' for this search). ' +
     (all ? 'All of ' + esc(GENE) + '’s value rests on shared peptides, so it may partly be those proteins’ signal.' : 'Those peptides’ signal may partly belong to the other proteins.') + '</div>' +
     (all ? missLine('library_uniqueness', 'Whether the search library holds a peptide unique to one of them') : '');
 }
@@ -522,7 +539,7 @@ function cardHTML() {
       '<div class="meta">' + [esc(I.acc), esc(I.id), esc(I.reviewed), I.organism ? '<i>' + esc(I.organism) + '</i>' : '', isNum(I.length) ? I.length + ' amino acids' : ''].filter(Boolean).join(' · ') + '</div></div>' +
       '<div class="links">' + ext('https://www.uniprot.org/uniprotkb/' + encodeURIComponent(I.acc) + '/entry', 'UniProt') + '</div>'
     : '<div><div class="gene">' + esc(GENE) + '</div><div class="pname">' + esc(P.name || '') + '</div>' +
-      '<div class="meta">Protein.Group ' + esc(PG) + ' · gene and name as DIA-NN reported them (Genes, Protein.Names)</div></div>';
+      '<div class="meta">Protein.Group ' + esc(PG) + ' · gene and name as ' + ENGINE + ' reported them (' + esc(uniq([srcOf('Genes'), srcOf('Protein.Names')]).join(', ')) + ')</div></div>';
   /* a group of several accessions: the builder looked up the first (D.lookup), and the card says so */
   const LK = D.lookup || {}, ACCS = Array.isArray(LK.accessions) ? LK.accessions : [];
   const uni = (I
@@ -537,7 +554,7 @@ function cardHTML() {
   } else exp = '<p><b>Not tested in this comparison</b> (' + esc(VS) + '): ' + untestedWhy() + '.</p>';
   const a = detOf(DEN), b = detOf(NUM);
   exp += '<p>Found in ' + a.k + ' of ' + a.n + ' ' + esc(DEN) + ' and ' + b.k + ' of ' + b.n + ' ' + esc(NUM) + ' samples. ' +
-    plural(PREC.length, 'precursor') + ' from ' + plural(USED_PEPS.length, 'peptide') + ' were used' + (nDrop ? '; ' + nDrop + ' more ' + (nDrop === 1 ? 'was' : 'were') + ' reported by DIA-NN but not used' : '') + '.</p>';
+    plural(PREC.length, 'precursor') + ' from ' + plural(USED_PEPS.length, 'peptide') + ' were used' + (nDrop ? '; ' + nDrop + ' more ' + (nDrop === 1 ? 'was' : 'were') + ' reported by ' + ENGINE + ' but not used' : '') + '.</p>';
   if (I && I.pos) exp += covSVG(I) + '<p class="note">The peptides used cover <b>' + (100 * I.cov.reduce((x, y) => x + y, 0) / I.length).toFixed(0) + '%</b> of the sequence. Click a peptide to follow it.</p>';
   else if (I && MISS.coverage) exp += missLine('coverage', 'Sequence coverage and peptide positions', 'Not shown');
   exp += sharedCardHTML();
@@ -557,7 +574,7 @@ function checksHTML() {
   const ninf = CMP.filter(inferred).length;
   chk(ninf ? 'warn' : 'ok', ninf ? ninf + ' of ' + CMP.length + ' samples inferred' : 'no inferred samples', 'samples of ' + VS + ' where none of its precursors was found');
   const sh = SHARED_USED.length;
-  if (USED_PEPS.length) chk(sh ? 'warn' : 'ok', sh ? (sh === USED_PEPS.length ? 'rests only on shared peptides' : plural(sh, 'shared peptide')) : 'unique peptides', 'in DIA-NN’s protein list for this search');
+  if (USED_PEPS.length) chk(sh ? 'warn' : 'ok', sh ? (sh === USED_PEPS.length ? 'rests only on shared peptides' : plural(sh, 'shared peptide')) : 'unique peptides', 'in ' + ENGINE + '’s protein list for this search');
   if (Object.keys(STATS).length) {
     const shaky = CMP.filter(i => STATS[S[i]] && isNum(STATS[S[i]]['Normalisation.Instability']) && STATS[S[i]]['Normalisation.Instability'] >= 0.3).map(i => esc(SHORT[i]));
     chk(shaky.length ? 'warn' : 'ok', shaky.length ? shaky.join(', ') + ': unstable normalisation' : 'stable normalisation', 'normalisation instability at or above 0.3 (the skill’s warning line), in report.stats.tsv');
@@ -599,7 +616,7 @@ function storyHTML() {
   const q = ROWS.filter(r => PREC.indexOf(r['Precursor.Id']) >= 0 && usedRow(r) && isNum(r['Quantity.Quality'])).map(r => r['Quantity.Quality']);
   let surp = 0;
   if (DP) PREC.forEach(id => ORD.forEach(si => { const x = DETP(id, si); if (x && x.kind === 'fit' && x.p >= 0.8) surp++; }));
-  if (q.length) out.push('DIA-NN’s quality scores for the precursor values limpa used have a median of ' + median(q).toFixed(2) +
+  if (NATIVE && q.length) out.push('DIA-NN’s quality scores for the precursor values limpa used have a median of ' + median(q).toFixed(2) +
     (surp ? '; ' + plural(surp, 'gap') + (surp > 1 ? ' were' : ' was') + ' surprising (limpa expected at least an 80% chance of finding ' + (surp > 1 ? 'them' : 'it') + ')' : '') + '.' + link('the precursor table', 'data-go="qt-s3"'));
   const left = [];
   if (!HAS_ROUTES) left.push('what the other routes to a fold change say');
@@ -612,10 +629,10 @@ function storyHTML() {
 /* ---------- how all of this works, in one paragraph ---------- */
 function howItWorksHTML() {
   const s = [];
-  s.push('Each sample goes through the mass spectrometer, and <b>DIA-NN</b> looks in it for the peptides of its spectral library.');
-  s.push('For each peptide at each charge state (a <i>precursor</i>) it records the signal of its fragment ions and of the intact peptide (MS1), and its QuantUMS step combines them into one number, giving the less noisy signals more weight.');
+  s.push('Each sample goes through the mass spectrometer, and <b>' + ENGINE + '</b> looks in it for the peptides of its spectral library.');
+  s.push('For each peptide at each charge state (a <i>precursor</i>) it records the signal of its fragment ions and of the intact peptide (MS1), and ' + (NATIVE ? 'its QuantUMS step combines them into one number, giving the less noisy signals more weight.' : 'reports one number for it' + (DECL.value ? ' (' + esc(DECL.value) + ').' : '.')));
   if (A.normalisation) s.push('Between-run normalisation, as this analysis records it: ' + esc(A.normalisation) + '.');
-  if (QCOLS.length) s.push('The analysis then applies ' + plural(QCOLS.length, 'confidence check') + ' (' + cutList() + '); a precursor is <i>found</i> in a sample only when DIA-NN reported a value for it there that passes them, and otherwise it is <i>not found</i>.');
+  if (QCOLS.length) s.push('The analysis then applies ' + plural(QCOLS.length, 'confidence check') + ' (' + cutList() + '); a precursor is <i>found</i> in a sample only when ' + ENGINE + ' reported a value for it there that passes them, and otherwise it is <i>not found</i>.');
   s.push('<b>limpa</b> then turns a protein’s precursors into one value per sample: on a log scale it treats each precursor’s value as the protein’s level plus that precursor’s own offset, counts every found value equally, ' +
     'and reads a precursor that wasn’t found as “probably low”, using a detection curve that says how often a precursor of a given intensity is found.');
   s.push('Where none of a protein’s precursors was found, its value in that sample is <i>inferred</i> and gets a wide error bar.');
@@ -637,8 +654,9 @@ function pathHTML() {
     (nobs === 0 ? 'inferred: 0 precursors found' : nobs + ' of ' + PREC.length + ' precursors found') + (INC(si) ? '' : ' · not in this comparison'), nobs === 0 ? 'inf' : '', 'qt-s2') + arr;
   h += node('Precursor in ' + esc(SHORT[si]), esc(clip(q.seq, 16)) + ' ' + esc(q.z) + '+',
     lv != null ? 'log2 value ' + f2(lv) : (r ? 'reported, but not used' : 'not found in this sample'), lv != null ? '' : 'na', 'qt-s3') + arr;
-  h += node('DIA-NN', r ? big(r['Precursor.Quantity']) + ' × ' + (isNum(r['Normalisation.Factor']) ? r['Normalisation.Factor'].toFixed(3) : '—') : 'no value',
-    r ? 'raw quantity × normalisation' : 'no value reported in this sample', r ? '' : 'na', 'qt-s3');
+  h += NATIVE ? node('DIA-NN', r ? big(r['Precursor.Quantity']) + ' × ' + (isNum(r['Normalisation.Factor']) ? r['Normalisation.Factor'].toFixed(3) : '—') : 'no value',
+    r ? 'raw quantity × normalisation' : 'no value reported in this sample', r ? '' : 'na', 'qt-s3')
+    : node(ENGINE, r ? big(r[QTY]) : 'no value', r ? 'its ' + esc(QTY_NAME) : 'no value reported in this sample', r ? '' : 'na', 'qt-s3');
   if (HAS_XIC) { const xx = xicFor(st.p, si), nf = xx ? Object.keys(xx).length - (xx.ms1 ? 1 : 0) : 0;
     h += arr + node('The peaks (XIC)', xx ? nf + ' fragments + MS1' : 'no trace', 'in ' + esc(SHORT[si]) + ', step 4', xx ? '' : 'na', 'qt-s4'); }
   else h += arr + node('The peaks (XIC)', 'not here', 'not in this version of the screen data', 'na', 'qt-s4');
@@ -808,7 +826,7 @@ function receiptHTML(si) {
   let rc = '<div class="qt-receipt"><div class="t" style="color:' + GTXT(G[si]) + '">' + esc(SHORT[si]) + (INC(si) ? '' : ' <span class="note">not in this comparison</span>') + '</div><div class="f">' + esc(S[si]) + '</div>' +
     '<div class="v">' + f2(P.prot[si]) + ' <span class="note">± ' + f2(P.se[si]) + ' (log2)</span></div>';
   if (nobs === 0) {
-    rc += '<div class="qt-callout"><b>Inferred.</b> None of ' + esc(GENE) + '’s ' + n + ' precursors was found in this sample: DIA-NN reported no value there that passed the analysis’s confidence checks. limpa doesn’t drop the sample or fill in a fixed low number. ' +
+    rc += '<div class="qt-callout"><b>Inferred.</b> None of ' + esc(GENE) + '’s ' + n + ' precursors was found in this sample: ' + ENGINE + ' reported no value there that passed the analysis’s confidence checks. limpa doesn’t drop the sample or fill in a fixed low number. ' +
       'It reads each gap through the detection curve below (a gap usually means “low”) and combines that with ' + esc(GENE) + '’s values in the other samples. ' +
       'Its best estimate is ' + f2(P.prot[si]) + ', with a wide error bar (±' + f2(P.se[si]) + ') because no precursor was found there.</div>';
   } else {
@@ -827,7 +845,7 @@ function step2HTML() {
     det('profile', 'precursor by precursor: lines, detection curve and the selected sample', () => lead + '<div class="qt-two"><div>' + profileSVG() + '</div><div>' + receiptHTML(si) + '<div style="margin-top:10px">' + dpcCap() + dpcSVG() + dpcTxt + '</div></div></div>') +
     det('sankey', CB ? 'the same shares as a flow diagram (Sankey), with intensity and count views' : 'every precursor value as a flow diagram (Sankey), by intensity or by count', sankeyBlock) +
     (Object.keys(STATS).length ? det('health', 'the ' + N + ' samples’ run quality', healthHTML) : missLine('run_stats', 'Each sample’s run quality', 'Not in this screen data'));
-  const foot = 'Read from <b>' + esc(FILES.session_rds) + '</b> → raw_data (precursor values: log2 of DIA-NN’s ' + QTY + QTY_TAG + '), y_protein (protein values, error bars, number found), dpc_fit (the curve: intercept ' + f2(B0) + ', slope ' + (isNum(B1) ? B1.toFixed(3) : '—') + ')' +
+  const foot = 'Read from <b>' + esc(FILES.session_rds) + '</b> → raw_data (precursor values: log2 of ' + ENGINE + '’s ' + esc(QTY_NAME) + QTY_TAG + '), y_protein (protein values, error bars, number found), dpc_fit (the curve: intercept ' + f2(B0) + ', slope ' + (isNum(B1) ? B1.toFixed(3) : '—') + ')' +
     ' · made by <b>' + esc(A.rollup_method || A.display_label || 'limpa') + '</b>' +
     ' · shares, our calculation with limpa: ' + (CB ? shareMethodText() : 'withheld for this protein (' + esc(MISS.shares || FALLBACK.shares) + ')') +
     ' · detection chances: ' + (DP ? 'our calculation with limpa’s own fit (make_screen_data.R)' : 'withheld (' + esc(MISS.detection || FALLBACK.detection) + ')');
@@ -880,7 +898,7 @@ function shareBarsBlock() {
     (over ? ', except where part of the value pulls the other way. A bar cannot draw that part, so there the slices add up to more than 100% (the dashed mark is 100%), and the bar says by how much' : '') +
     '. Each grey slice is one peptide found in that sample (its charge states added together). ' +
     'The light slice, drawn where that part is positive, comes from the same peptides found in other samples, and the amber slice, likewise, rests on peptides not found in this sample (limpa reads those gaps through the detection curve, plus its prior). A big slice means one peptide carries the number. ' +
-    '<i>Found</i> means DIA-NN reported a value for that peptide in that sample that passed the analysis’s confidence checks; <i>not found</i> means it reported no such value.</p>' +
+    '<i>Found</i> means ' + ENGINE + ' reported a value for that peptide in that sample that passed the analysis’s confidence checks; <i>not found</i> means it reported no such value.</p>' +
     h + '<p class="note">' + (top.pep ? 'Largest single peptide share for ' + esc(GENE) + ': <b>' + spc(top.share) + '</b> (' + esc(top.pep) + ' in ' + esc(SHORT[top.si]) + '). ' : '') +
     'A share is our calculation with limpa: ' + shareMethodText() + '. Click a slice to follow that peptide.</p>' + shareNoteHTML() + '</div>';
 }
@@ -889,10 +907,10 @@ function shareBarsBlock() {
 function shareNoteHTML() {
   const h = D.prior || {};
   return '<div class="qt-callout ok" style="margin-top:8px"><b>What decides a share</b> (read from limpa’s code, <span class="mono">peptides2ProteinBFGS</span>): ' +
-    'every found precursor value enters the fit with the same weight — limpa uses no intensity or QuantUMS quality weights (limpa paper: “all precursors, in fact all observations, are weighted equally by default”). Each precursor gets its own level, estimated from the samples where it was found. ' +
+    'every found precursor value enters the fit with the same weight — limpa uses no intensity or ' + (NATIVE ? 'QuantUMS quality' : 'search-engine score') + ' weights (limpa paper: “all precursors, in fact all observations, are weighted equally by default”). Each precursor gets its own level, estimated from the samples where it was found. ' +
     'A precursor that wasn’t found enters as its chance of being missed, read off the detection curve. The gaps carry far less information than found values (Li &amp; Smyth 2023).' +
     (isNum(h['prior.mean']) ? ' Two starting assumptions pull gently: a typical protein level of ' + f1(h['prior.mean']) + ' (±' + f1(h['prior.sd']) + ') and sample-to-sample changes of about ±' + f1(h['prior.logFC']) + ' log2.' : '') +
-    ' So a share depends on how many precursors were found in that sample and where else they were found, not on how intense they are. QuantUMS acts one step earlier: it makes each precursor’s value (step 3) but doesn’t set its share.</div>';
+    ' So a share depends on how many precursors were found in that sample and where else they were found, not on how intense they are. ' + (NATIVE ? 'QuantUMS' : ENGINE) + ' acts one step earlier: it makes each precursor’s value (step 3) but doesn’t set its share.</div>';
 }
 
 /* ---------- Sankey views ---------- */
@@ -1033,7 +1051,7 @@ function sankeyBlockCounts(tog, mode) {
   ids.forEach(id => ORD.forEach(si => n[slotStatus(id, si)]++));
   const keyh = Object.keys(SK).filter(k => n[k]).map(k => '<span class="qt-key"><i style="background:' + SK[k].col + ';opacity:' + Math.min(1, SK[k].op + 0.2) + '"></i>' + SK[k].lab + ' <b>' + n[k] + '</b></span>').join('');
   const how = byInt
-    ? 'Each band is one precursor in one sample, as wide as its intensity there (the quantity limpa read, ' + QTY + QTY_TAG + ', linear scale). Wide bands are where the signal is. Precursors not found there have no value, so they are thin amber lines.'
+    ? 'Each band is one precursor in one sample, as wide as its intensity there (the quantity limpa read, ' + esc(QTY_NAME) + QTY_TAG + ', linear scale). Wide bands are where the signal is. Precursors not found there have no value, so they are thin amber lines.'
     : 'Each band is one precursor in one sample, all the same width: ' + ids.length + ' precursors × ' + N + ' samples = <b>' + ids.length * N + '</b> bands.';
   return '<div class="qt-sankey"><h4>Where every precursor value went</h4>' + tog + '<p>' + how + ' Grey bands were found and used; amber ones were gaps limpa read through the detection curve.</p>' +
     '<div class="qt-keys">' + keyh + '</div><div class="qt-scroll">' + sankeySVG() + '</div>' +
@@ -1051,13 +1069,14 @@ function healthHTML() {
     return '<td><b style="color:' + GTXT(G[i]) + '">' + esc(SHORT[i]) + '</b>' + (INC(i) ? '' : ' <span class="note">not in this comparison</span>') + '<br>' + (out.length ? out.join('<br>') : 'no statistics for this run') + '</td>';
   }).join('');
   return '<div class="qt-health"><h4>The ' + N + ' samples</h4><div class="qt-tblwrap"><table class="qt-htbl"><tr>' + cells + '</tr></table></div>' +
-    '<p class="note">From DIA-NN’s ' + esc(FILES.stats) + '. ⚠ marks a normalisation instability at or above 0.3, the skill’s warning line (DIA-NN publishes no cutoff). MS1 error is the median before → after DIA-NN’s own mass correction.</p></div>';
+    (!NATIVE ? '<p class="note">' + ENGINE + '’s report came with no per-run statistics file this screen reads.</p></div>' :
+    '<p class="note">From DIA-NN’s ' + esc(FILES.stats) + '. ⚠ marks a normalisation instability at or above 0.3, the skill’s warning line (DIA-NN publishes no cutoff). MS1 error is the median before → after DIA-NN’s own mass correction.</p></div>');
 }
 
 /* ---------- step 3: DIA-NN precursor value ---------- */
 function sharedPepLine() {
   const pep = pepOf(st.p), w = sharedWith(pep);
-  return '<p class="note" style="margin:-6px 0 10px">' + (w.length ? '<b style="color:var(--inf)">Shared:</b> ' + esc(pep) + ' is also in ' + w.join(', ') + ' in the searched database.' : esc(pep) + ' is unique to this protein group in the searched database.') + ' (DIA-NN’s Protein.Ids)</p>';
+  return '<p class="note" style="margin:-6px 0 10px">' + (w.length ? '<b style="color:var(--inf)">Shared:</b> ' + esc(pep) + ' is also in ' + w.join(', ') + ' in the searched database.' : esc(pep) + ' is unique to this protein group in the searched database.') + ' (' + ENGINE + '’s ' + esc(srcOf('Protein.Ids')) + ')</p>';
 }
 function step3HTML() {
   const ids = allPrec();
@@ -1069,15 +1088,21 @@ function step3HTML() {
   let summary = '';
   if (!used) {
     const rs = ORD.map(si => rowFor(st.p, si)).filter(Boolean);
-    summary = '<div class="qt-callout"><b>Not used anywhere.</b> ' + (rs.length ? 'DIA-NN reported this precursor only in ' + list(rs.map(r => esc(SHORT[S.indexOf(rowSample(r))]))) +
+    summary = '<div class="qt-callout"><b>Not used anywhere.</b> ' + (rs.length ? ENGINE + ' reported this precursor only in ' + list(rs.map(r => esc(SHORT[S.indexOf(rowSample(r))]))) +
       (rs.some(r => fails(r).length) ? ', where it failed ' + rs.filter(r => fails(r).length).map(r => fails(r).map(k => 'the ' + esc(qlab(k)) + ' check (' + pct(r[k]) + ', cutoff ' + pct(CUT[k]) + ')').join(' and ')).join('; ') : '') +
-      (rs.some(r => r.contaminant) ? '; its protein group counts as a contaminant there' : '') + '.' : 'DIA-NN reported no value for it.') + '</div>';
+      (rs.some(r => r.contaminant) ? '; its protein group counts as a contaminant there' : '') + '.' : ENGINE + ' reported no value for it.') + '</div>';
   }
-  let t = '<div class="qt-tblwrap"><table class="qt-tbl"><thead><tr><th>Sample</th><th>DIA-NN quantity<br>(QuantUMS)</th><th>× normalisation</th><th>= normalised</th><th>log2 → limpa</th><th>Quality score<br>(QuantUMS, 0–1)</th><th>Detection chance<br>(limpa’s curve)</th><th>Confidence checks</th><th>Used?</th></tr></thead><tbody>';
+  /* a declared report: the quantity limpa read and the engine's own columns, under the engine's names */
+  const NVAL = NATIVE ? 5 : 2 + OWN.length;
+  let t = '<div class="qt-tblwrap"><table class="qt-tbl"><thead><tr><th>Sample</th>' + (NATIVE
+    ? '<th>DIA-NN quantity<br>(QuantUMS)</th><th>× normalisation</th><th>= normalised</th><th>log2 → limpa</th><th>Quality score<br>(QuantUMS, 0–1)</th>'
+    : '<th>' + ENGINE + ' quantity<br>(' + esc(QTY_NAME) + ')</th><th>log2 → limpa</th>' + OWN.map(k => '<th>' + esc(k) + '</th>').join('')) +
+    '<th>Detection chance<br>(limpa’s curve)</th><th>Confidence checks</th><th>Used?</th></tr></thead><tbody>';
+  const ownCell = v => isNum(v) ? (Math.abs(v) >= 1000 ? big(v) : Math.abs(v) < 0.001 && v !== 0 ? v.toExponential(1) : String(+v.toPrecision(4))) : '—';
   ORD.forEach(i => {
     const r = rowFor(st.p, i), sel = i === st.s ? ' sel' : '', lv = limpaVal(st.p, i);
     const lab = '<td style="color:' + GTXT(G[i]) + ';font-weight:600">' + esc(SHORT[i]) + (INC(i) ? '' : '<br><span class="note" style="font-weight:400">not in this comparison</span>') + '</td>';
-    if (!r) { t += '<tr class="click' + sel + '" data-s="' + i + '">' + lab + '<td colspan="5" class="gap">DIA-NN reported no value for it in this sample, so limpa sees a gap' + (xicFor(st.p, i) ? ' (its trace is in step 4)' : '') + '</td><td style="white-space:normal;min-width:150px">' + detCell(st.p, i) + '</td><td></td><td>—</td></tr>'; return; }
+    if (!r) { t += '<tr class="click' + sel + '" data-s="' + i + '">' + lab + '<td colspan="' + NVAL + '" class="gap">' + ENGINE + ' reported no value for it in this sample, so limpa sees a gap' + (xicFor(st.p, i) ? ' (its trace is in step 4)' : '') + '</td><td style="white-space:normal;min-width:150px">' + detCell(st.p, i) + '</td><td></td><td>—</td></tr>'; return; }
     const nf = r['Normalisation.Factor'], ch = isNum(nf) ? (nf - 1) * 100 : null, fail = fails(r), u = usedRow(r);
     const qs = QCOLS.filter(k => isNum(r[k]) && isNum(CUT[k]));
     const worst = qs.reduce((a, k) => a == null || r[k] / CUT[k] > r[a] / CUT[a] ? k : a, null);
@@ -1085,25 +1110,35 @@ function step3HTML() {
       : qs.length ? '<span class="yes">✓</span> all ' + qs.length + ' passed <span class="note">(closest to its cutoff: ' + esc(qlab(worst)) + ' ' + pct(r[worst]) + ')</span>'
       : '<span class="yes">✓</span> none failed';
     const l2 = isNum(lv) ? lv.toFixed(2) : isNum(r[QTY]) && r[QTY] > 0 ? '<s>' + Math.log2(r[QTY]).toFixed(2) + '</s>' : '—';
-    t += '<tr class="click' + sel + '" data-s="' + i + '">' + lab +
+    t += '<tr class="click' + sel + '" data-s="' + i + '">' + lab + (NATIVE ?
       '<td class="mono">' + big(r['Precursor.Quantity']) + '</td>' +
       '<td class="mono">× ' + (isNum(nf) ? nf.toFixed(3) + ' <span class="' + (ch >= 0 ? 'up' : 'dn') + '">(' + (ch >= 0 ? '+' : '−') + Math.abs(ch).toFixed(0) + '%)</span>' : '—') + '</td>' +
       '<td class="mono">' + big(r['Precursor.Normalised']) + '</td>' +
       '<td class="mono"><b>' + l2 + '</b></td>' +
-      '<td>' + (isNum(r['Quantity.Quality']) ? '<span class="qt-qbar"><i style="width:' + Math.round(r['Quantity.Quality'] * 100) + '%"></i></span>' + r['Quantity.Quality'].toFixed(2) : '—') + '</td>' +
+      '<td>' + (isNum(r['Quantity.Quality']) ? '<span class="qt-qbar"><i style="width:' + Math.round(r['Quantity.Quality'] * 100) + '%"></i></span>' + r['Quantity.Quality'].toFixed(2) : '—') + '</td>'
+      : '<td class="mono">' + big(r[QTY]) + '</td><td class="mono"><b>' + l2 + '</b></td>' +
+        OWN.map(k => '<td class="mono">' + ownCell(r[k]) + '</td>').join('')) +
       '<td style="white-space:normal;min-width:150px">' + detCell(st.p, i) + '</td>' +
       '<td style="white-space:normal;min-width:170px">' + conf + '</td>' +
       '<td>' + (u ? '<span class="yes">yes</span>' : '<span class="no">no</span>' + (r.contaminant ? ' <span class="note">contaminant</span>' : '')) + '</td></tr>';
   });
   t += '</tbody></table></div>';
-  const lead = '<p>Each precursor’s number starts as DIA-NN’s raw quantity, which QuantUMS builds from the precursor’s fragment and MS1 signals. DIA-NN then multiplies it by a normalisation factor; ' +
+  const leadOwn = '<p>Each precursor’s number is ' + ENGINE + '’s ' + esc(QTY_NAME) + ': ' + esc(DECL.value || 'what it carries is not recorded in the report') +
+    '. limpa uses its log2' + QTY_TAG + ', but only if the precursor passes ' + (QCOLS.length ? 'all ' + QCOLS.length + ' confidence checks' : 'the analysis’s confidence checks') + '.</p>' +
+    '<p class="note">' + (QCOLS.length ? 'This analysis’s cutoffs (tables/de_provenance.json), on ' + ENGINE + '’s own q-values: ' + cutList() + '. ' : 'This screen data does not record the analysis’s q-value cutoffs. ') +
+    (DECL.identification ? esc(DECL.identification) + '.' : '') + removedTxt() +
+    (OWN.length ? ' The columns ' + OWN.map(esc).join(', ') + ' are ' + ENGINE + '’s own, shown as reported; limpa does not read them.' : '') +
+    ' <b>Detection chance</b>: for a found value, the chance limpa’s detection curve gives a precursor at that intensity (descriptive only: limpa’s fit uses the curve just for gaps); for a gap, the chance of being found that limpa’s own fit used (from the level it expects for this precursor here). A high chance that came up empty pulls the protein value down. Click a precursor to switch.</p>' +
+    (DP ? '' : missLine('detection', 'Detection chances', 'Withheld for this protein'));
+  const lead = !NATIVE ? leadOwn : '<p>Each precursor’s number starts as DIA-NN’s raw quantity, which QuantUMS builds from the precursor’s fragment and MS1 signals. DIA-NN then multiplies it by a normalisation factor; ' +
     'the factor differs from precursor to precursor within a run. limpa uses the log2 of ' + (QTY === 'Precursor.Quantity' ? 'the raw quantity' : 'the result') + QTY_TAG + ', but only if the precursor passes ' + (QCOLS.length ? 'all ' + QCOLS.length + ' confidence checks' : 'the analysis’s confidence checks') + '.</p>' +
     '<p class="note">' + (QCOLS.length ? 'This analysis’s cutoffs (tables/de_provenance.json): ' + cutList() + '. ' : 'This screen data does not record the analysis’s q-value cutoffs. ') + quantumsFilterTxt() +
     ' The quality score is 1 / (1 + the estimated error SD) (DIA-NN README); DIA-NN recommends it for filtering, and limpa does not use it. ' +
     '<b>Detection chance</b>: for a found value, the chance limpa’s detection curve gives a precursor at that intensity (descriptive only: limpa’s fit uses the curve just for gaps); for a gap, the chance of being found that limpa’s own fit used (from the level it expects for this precursor here). A high chance that came up empty pulls the protein value down. Click a precursor to switch.</p>' +
     (DP ? '' : missLine('detection', 'Detection chances', 'Withheld for this protein'));
-  return step(3, 'Each precursor’s value', 'DIA-NN', lead + chips + sharedPepLine() + summary + t,
-    'Read from <b>' + esc(FILES.report) + '</b> → Precursor.Quantity, Normalisation.Factor, Precursor.Normalised, Quantity.Quality and ' + (QCOLS.length ? 'the ' + plural(QCOLS.length, 'q-value column') + ' · cutoffs from <b>tables/de_provenance.json</b>' : 'the q-value columns · the cutoffs are not in this screen data') +
+  return step(3, 'Each precursor’s value', NATIVE ? 'DIA-NN' : ENGINE, lead + chips + sharedPepLine() + summary + t,
+    'Read from <b>' + esc(FILES.report) + '</b> → ' + (NATIVE ? 'Precursor.Quantity, Normalisation.Factor, Precursor.Normalised, Quantity.Quality'
+      : esc(uniq([QTY_NAME].concat(OWN)).join(', ')) + ' (' + ENGINE + '’s columns; ' + esc(REP.source || 'the report’s own record') + ')') + ' and ' + (QCOLS.length ? 'the ' + plural(QCOLS.length, 'q-value column') + ' · cutoffs from <b>tables/de_provenance.json</b>' : 'the q-value columns · the cutoffs are not in this screen data') +
     (checksumTxt(FILES.report) ? ' · ' + checksumTxt(FILES.report) : ''), 'qt-s3');
 }
 
@@ -1141,13 +1176,13 @@ function xicPanel(pid, si, fmaxS, mmaxS) {
     body = s + '</svg>';
   }
   const nfr = x ? Object.keys(x).length - (x.ms1 ? 1 : 0) : 0;
-  const foot = r ? 'Quality ' + (isNum(r['Quantity.Quality']) ? r['Quantity.Quality'].toFixed(2) : '—') + (isNum(r.RT) ? ' · apex ' + r.RT.toFixed(2) + ' min' : '') + (x ? ' · ' + nfr + ' fragments' : '') : x ? nfr + ' fragments · no value reported' : ' ';
+  const foot = r ? (NATIVE ? 'Quality ' + (isNum(r['Quantity.Quality']) ? r['Quantity.Quality'].toFixed(2) : '—') : 'value reported') + (isNum(r.RT) ? ' · apex ' + r.RT.toFixed(2) + ' min' : '') + (x ? ' · ' + nfr + ' fragments' : '') : x ? nfr + ' fragments · no value reported' : ' ';
   return '<div class="qt-xpanel' + (si === st.s ? ' on' : '') + '" data-s="' + si + '"><div class="xh"><span style="color:' + GTXT(G[si]) + '">' + esc(SHORT[si]) + '</span>' + status + '</div>' + body + '<div class="xf">' + foot + (INC(si) ? '' : ' · not in this comparison') + '</div></div>';
 }
 function step4HTML() {
-  const title = 'The peaks behind each precursor’s number', tool = 'DIA-NN XICs';
+  const title = 'The peaks behind each precursor’s number', tool = (NATIVE ? 'DIA-NN' : ENGINE) + ' XICs';
   if (!HAS_XIC) return step(4, title, tool, missLine('xic', 'The peaks (XICs) for each sample'),
-    'Source, when present: excerpts of DIA-NN’s XIC files (--xic), written into screen_data/ by make_screen_data.R; this folder’s manifest.json lists the block as skipped', 'qt-s4', true);
+    'Source, when present: excerpts of ' + (NATIVE ? 'DIA-NN’s XIC files (--xic)' : ENGINE + '’s chromatograms') + ', written into screen_data/ by make_screen_data.R; this folder’s manifest.json lists the block as skipped', 'qt-s4', true);
   const pid = st.p, q = seqZ(pid);
   let fmax = 0, mmax = 0;
   ORD.forEach(si => { const x = xicFor(pid, si); if (!x) return;
@@ -1161,12 +1196,12 @@ function step4HTML() {
   const flow = '<div class="qt-flow"><div class="box"><div class="h">These traces</div>' + (xicFor(pid, st.s) ? 'The fragment and MS1 peaks above, in ' + esc(SHORT[st.s]) + '.' : 'No traces in ' + esc(SHORT[st.s]) + '.') + '</div>' +
     '<div class="ar">→</div><div class="box black"><div class="h">QuantUMS</div>Combines these signals into one number, weighting each by how noisy it looks (an error model learned from the data). DIA-NN reports the result and a quality score, not the per-signal weights.</div>' +
     '<div class="ar">→</div><div class="box"><div class="h">Raw quantity</div>' + (r ? '<b>' + big(r['Precursor.Quantity']) + '</b> in ' + esc(SHORT[st.s]) + ', the number in step 3.' : 'No row in the report for ' + esc(SHORT[st.s]) + '.') + '</div></div>';
-  const lead = '<p>The chromatograms DIA-NN extracted for <b>' + esc(q.seq) + ' ' + esc(q.z) + '+</b> in each sample: its fragment ions on top (solid y ions, dashed b ions; darker = taller) and its MS1 signal below. ' +
-    'Tall, smooth peaks that rise and fall together are what a trustworthy number looks like; ragged or flat traces are noise. The dashed vertical line is the apex DIA-NN reports.</p>' +
+  const lead = '<p>The chromatograms ' + ENGINE + ' extracted for <b>' + esc(q.seq) + ' ' + esc(q.z) + '+</b> in each sample: its fragment ions on top (solid y ions, dashed b ions; darker = taller) and its MS1 signal below. ' +
+    'Tall, smooth peaks that rise and fall together are what a trustworthy number looks like; ragged or flat traces are noise. The dashed vertical line is the apex ' + ENGINE + ' reports.</p>' +
     '<p class="note">With the same scale for all samples, a weak sample looks weak. Switch to each sample’s own scale to judge peak shape. Click a panel to follow that sample; hover a line for the fragment name.</p>';
-  const note = '<p class="note" style="margin-top:8px">A panel marked “trace, no value reported” shows peaks DIA-NN extracted but reported no value for; limpa saw a gap there. <b>Not shown:</b> DIA-NN’s own number for each fragment and QuantUMS’s weights.</p>';
-  return step(4, title, tool, lead + tog + grid + det('quantums', 'what QuantUMS does with these peaks, and what isn’t shown', () => flow + note),
-    'Read from the XIC excerpts in <b>screen_data/</b> (DIA-NN --xic) · quality score and apex from <b>' + esc(FILES.report) + '</b>', 'qt-s4');
+  const note = '<p class="note" style="margin-top:8px">A panel marked “trace, no value reported” shows peaks ' + ENGINE + ' extracted but reported no value for; limpa saw a gap there.' + (NATIVE ? ' <b>Not shown:</b> DIA-NN’s own number for each fragment and QuantUMS’s weights.' : '') + '</p>';
+  return step(4, title, tool, lead + tog + grid + (NATIVE ? det('quantums', 'what QuantUMS does with these peaks, and what isn’t shown', () => flow + note) : note),
+    'Read from the XIC excerpts in <b>screen_data/</b> (' + (NATIVE ? 'DIA-NN --xic' : ENGINE) + ') · ' + (NATIVE ? 'quality score and ' : '') + 'apex from <b>' + esc(FILES.report) + '</b>', 'qt-s4');
 }
 
 /* ---------- block 10: tracing a number in the report text ---------- */
@@ -1185,9 +1220,9 @@ function pictureHTML() {
     lines.map((l, i) => T(x0 + w / 2, y0 + h / 2 + (i - (lines.length - 1) / 2) * 14 + 4, l, { anchor: 'middle', fs: i ? 11 : 12, bold: !i && !(o && o.plain), op: i ? 0.75 : 1, fill: o && o.fill })).join('');
   const arrow = (x1, y1, x2, y2, lab, lx, ly, anchor) => '<line x1="' + x1 + '" y1="' + y1 + '" x2="' + x2 + '" y2="' + y2 + '" stroke="currentColor" stroke-opacity="0.6" stroke-width="1.3" marker-end="url(#qtArrow)"/>' +
     (lab ? T(lx, ly, lab, { fs: 10.5, anchor: anchor || 'start', op: 0.8 }) : '');
-  let s = '<svg class="qt-pic" viewBox="0 0 1000 352" role="img" aria-label="How ' + esc(GENE) + '’s number is made: DIA-NN reports precursors, limpa makes one value per sample, limma compares the groups.">' +
+  let s = '<svg class="qt-pic" viewBox="0 0 1000 352" role="img" aria-label="How ' + esc(GENE) + '’s number is made: ' + ENGINE + ' reports precursors, limpa makes one value per sample, limma compares the groups.">' +
     '<defs><marker id="qtArrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="currentColor" fill-opacity="0.6"/></marker></defs>';
-  [[10, '1  DIA-NN reports each precursor'], [345, '2  limpa makes one value per sample'], [680, '3  limma compares the groups']].forEach(p => {
+  [[10, '1  ' + (REP.engine || 'The search engine') + ' reports each precursor'], [345, '2  limpa makes one value per sample'], [680, '3  limma compares the groups']].forEach(p => {
     s += '<rect x="' + p[0] + '" y="30" width="310" height="300" rx="12" fill="none" stroke="currentColor" stroke-opacity="0.18"/>' + T(p[0] + 12, 22, p[1], { fs: 13, bold: true });
   });
   /* panel 1: one precursor in one sample */
@@ -1204,11 +1239,11 @@ function pictureHTML() {
   } else if (HAS_XIC) s += T(22, 130, 'no trace in this sample', { fs: 11, op: 0.7 });
   else s += T(22, 124, 'its peaks: not in this version', { fs: 11, op: 0.7 }) + T(22, 138, 'of the screen data', { fs: 11, op: 0.7 });
   const fl = fails(r);
-  s += box(186, 78, 128, 36, ['QuantUMS', 'weighs cleaner signals']);
+  s += box(186, 78, 128, 36, NATIVE ? ['QuantUMS', 'weighs cleaner signals'] : [REP.engine || 'search engine', 'turns peaks into a value']);
   s += arrow(176, 118, 184, 100, '', 0, 0);
-  s += box(186, 132, 128, 36, [r ? 'raw ' + big(r['Precursor.Quantity']) : 'no value', 'one number']);
+  s += box(186, 132, 128, 36, [r ? (NATIVE ? 'raw ' + big(r['Precursor.Quantity']) : big(r[QTY])) : 'no value', 'one number']);
   s += arrow(250, 114, 256, 130);
-  s += box(186, 186, 128, 36, [r && isNum(r['Normalisation.Factor']) ? '× ' + r['Normalisation.Factor'].toFixed(3) : '—', 'normalisation']);
+  s += box(186, 186, 128, 36, NATIVE ? [r && isNum(r['Normalisation.Factor']) ? '× ' + r['Normalisation.Factor'].toFixed(3) : '—', 'normalisation'] : [clip(QTY_NAME, 18), 'as reported']);
   s += arrow(250, 168, 256, 184);
   s += box(186, 240, 128, 36, [QCOLS.length ? plural(QCOLS.length, 'check') : 'checks', r ? (fl.length ? 'failed: ' + fl.length : usedRow(r) ? 'all passed' : 'not used') : 'no row']);
   s += arrow(250, 222, 256, 238);
@@ -1263,7 +1298,7 @@ function pictureHTML() {
   s += arrow(640, 272, 702, 196, CMP.length + ' values', 662, 264);
   s += T(12, 346, 'Drawn with ' + esc(GENE) + '’s own values; the left panel follows the selected precursor in the selected sample. Click elsewhere on the page to change either.', { fs: 10.5, op: 0.7 });
   s += '</svg>';
-  return '<figure class="qt-fig">' + s + '<figcaption>The chain behind ' + esc(GENE) + '’s number, left to right: DIA-NN turns each precursor’s peaks into a value, limpa turns a protein’s precursors into one value per sample, and limma compares the groups. ' +
+  return '<figure class="qt-fig">' + s + '<figcaption>The chain behind ' + esc(GENE) + '’s number, left to right: ' + ENGINE + ' turns each precursor’s peaks into a value, limpa turns a protein’s precursors into one value per sample, and limma compares the groups. ' +
     'Every number in the picture comes from this project’s files.</figcaption></figure>' + (HAS_ROUTES ? '' : missLine('check_routes', 'The check routes that would run along the bottom of this picture'));
 }
 
@@ -1273,16 +1308,18 @@ function explainHTML() {
   const grp = (title, items) => '<h4>' + title + '</h4><dl class="grid">' + items.filter(Boolean).join('') + '</dl>';
   const files = uniq([FILES.report, FILES.stats, FILES.session_rds, FILES.de_table, 'tables/de_provenance.json', 'tables/set_test_inputs.rds', 'screen_data/manifest.json'].filter(Boolean)).map(esc).join(', ');
   return '<div class="qt-explain" id="qt-explain"><h3>How to read this page</h3>' +
-    '<p>Every term on this page, in plain words, with where it comes from. A protein’s number is made in three stages: DIA-NN reports precursors in each sample, limpa turns them into one protein value per sample, and limma compares the groups.</p>' +
-    grp('1. The search (DIA-NN)', [
-      item('Peptide and precursor', 'A peptide is an amino-acid sequence. A precursor is that peptide at one charge state (2+, 3+); DIA-NN quantifies precursors, so one peptide can give two or three.', 'DIA-NN report'),
-      item('Found / not found', '<i>Found</i>: DIA-NN reported a value for the precursor in that sample that passed the analysis’s confidence checks. <i>Not found</i>: it reported no such value. Only protein values are ever called <i>inferred</i>.', 'wording agreed for this screen'),
-      item('Match-between-runs', 'When a search uses it, DIA-NN looks for every precursor of one shared library in every sample, so <i>not found</i> means it looked and nothing passed. The skill’s DIA-NN searches build that library from all the samples. This screen data does not record the search’s settings; the search’s own record (search/search_provenance.json) does.', 'DIA-NN README; the skill’s search (diann_parallel.py)'),
-      QCOLS.length ? item('Confidence checks (q-values)', 'Each check is an estimated false-discovery rate. This analysis applied ' + QCOLS.length + ': ' + QCOLS.map(k => esc(k) + ' (' + esc(qlab(k)) + ') at ' + pct(CUT[k])).join(', ') + '. A precursor value over any cutoff is not used.', 'DIA-NN README; this project’s de_provenance.json') : '',
-      item('QuantUMS', 'DIA-NN’s method for turning a precursor’s fragment-ion signals and its MS1 signal into one number. It weights each signal by how noisy it looks, using an error model learned from the data. The weights are not reported.', 'Grossmann, Kistner … Demichev, Nat Biotechnol 2026, Supplement pp. 8–11'),
-      item('Quality score', 'QuantUMS’s confidence in a precursor’s number: 1 / (1 + its estimated error SD), from 0 to 1. DIA-NN recommends it for filtering. limpa does not use it. ' + quantumsFilterTxt(), 'DIA-NN README; this project’s de_provenance.json (filters_applied)'),
-      item('Normalisation factor', 'DIA-NN multiplies each precursor’s raw quantity by a factor to even out loading between runs: normalised = factor × raw. The factor differs from precursor to precursor within a run.' + (A.normalisation ? ' This analysis: ' + esc(A.normalisation) + '.' : ''), 'DIA-NN README; this project’s de_provenance.json'),
-      HAS_XIC ? item('XIC (chromatogram)', 'The signal of each fragment ion and of the MS1 precursor over retention time, around the peak. Tall, smooth peaks that rise and fall together are what a trustworthy value looks like.', 'DIA-NN --xic files') : ''
+    '<p>Every term on this page, in plain words, with where it comes from. A protein’s number is made in three stages: ' + ENGINE + ' reports precursors in each sample, limpa turns them into one protein value per sample, and limma compares the groups.</p>' +
+    grp('1. The search (' + ENGINE + ')', [
+      item('Peptide and precursor', 'A peptide is an amino-acid sequence. A precursor is that peptide at one charge state (2+, 3+); ' + ENGINE + ' quantifies precursors, so one peptide can give two or three.', ENGINE + ' report'),
+      item('Found / not found', '<i>Found</i>: ' + ENGINE + ' reported a value for the precursor in that sample that passed the analysis’s confidence checks. <i>Not found</i>: it reported no such value. Only protein values are ever called <i>inferred</i>.', 'wording agreed for this screen'),
+      NATIVE && item('Match-between-runs', 'When a search uses it, DIA-NN looks for every precursor of one shared library in every sample, so <i>not found</i> means it looked and nothing passed. The skill’s DIA-NN searches build that library from all the samples. This screen data does not record the search’s settings; the search’s own record (search/search_provenance.json) does.', 'DIA-NN README; the skill’s search (diann_parallel.py)'),
+      QCOLS.length ? item('Confidence checks (q-values)', 'Each check is an estimated false-discovery rate. This analysis applied ' + QCOLS.length + ': ' + QCOLS.map(k => esc(k) + ' (' + esc(qlab(k)) + ') at ' + pct(CUT[k])).join(', ') + '. A precursor value over any cutoff is not used.' + (NATIVE ? '' : (DECL.identification ? ' ' + esc(DECL.identification) + '.' : '') + (DECL.q_columns ? ' ' + esc(DECL.q_columns) + '.' : '')),
+        (NATIVE ? 'DIA-NN README' : ENGINE + '’s report, as it declares itself') + '; this project’s de_provenance.json') : '',
+      !NATIVE && item('Quantity', ENGINE + '’s ' + esc(QTY_NAME) + ': ' + esc(DECL.value || 'what it carries is not recorded in the report') + '.' + (A.normalisation ? ' This analysis: ' + esc(A.normalisation) + '.' : '') + removedTxt(), esc(REP.source || 'the report’s own record') + '; this project’s de_provenance.json'),
+      NATIVE && item('QuantUMS', 'DIA-NN’s method for turning a precursor’s fragment-ion signals and its MS1 signal into one number. It weights each signal by how noisy it looks, using an error model learned from the data. The weights are not reported.', 'Grossmann, Kistner … Demichev, Nat Biotechnol 2026, Supplement pp. 8–11'),
+      NATIVE && item('Quality score', 'QuantUMS’s confidence in a precursor’s number: 1 / (1 + its estimated error SD), from 0 to 1. DIA-NN recommends it for filtering. limpa does not use it. ' + quantumsFilterTxt(), 'DIA-NN README; this project’s de_provenance.json (filters_applied)'),
+      NATIVE && item('Normalisation factor', 'DIA-NN multiplies each precursor’s raw quantity by a factor to even out loading between runs: normalised = factor × raw. The factor differs from precursor to precursor within a run.' + (A.normalisation ? ' This analysis: ' + esc(A.normalisation) + '.' : ''), 'DIA-NN README; this project’s de_provenance.json'),
+      HAS_XIC ? item('XIC (chromatogram)', 'The signal of each fragment ion and of the MS1 precursor over retention time, around the peak. Tall, smooth peaks that rise and fall together are what a trustworthy value looks like.', NATIVE ? 'DIA-NN --xic files' : ENGINE + '’s chromatograms') : ''
     ]) +
     grp('2. From precursors to a protein value (limpa)', [
       item('DPC-Quant', 'limpa’s method. On the log scale, each precursor value is modelled as the protein’s level in that sample plus the precursor’s own offset. Every found value counts equally: “all precursors, in fact all observations, are weighted equally by default”.', 'limpa paper (Li, Cobbold &amp; Smyth, bioRxiv 2025) p.17; limpa 1.4.0 code, peptides2ProteinBFGS'),
@@ -1301,12 +1338,13 @@ function explainHTML() {
     ]) +
     grp('4. Checks and flags', [
       item('⚠ Look closer', 'The value rests on inferred samples, a peptide used is shared with other proteins, or a sample’s normalisation was unstable. These flags stay on this screen. A flag says the answer depends on the method or the data, not that it is wrong.', 'this screen'),
-      item('Shared peptide', 'A peptide that DIA-NN also assigns to other proteins in the searched database. Its signal may partly belong to them.', 'DIA-NN report (Protein.Ids, Proteotypic)'),
+      item('Shared peptide', 'A peptide that ' + ENGINE + ' also assigns to other proteins in the searched database. Its signal may partly belong to them.', ENGINE + ' report (' + esc(uniq([srcOf('Protein.Ids'), srcOf('Proteotypic')]).join(', ')) + ')'),
       Object.keys(STATS).length ? item('Sample health', 'Per run: precursors and proteins identified; normalisation instability (a DIA-NN stats-file measure the README does not define; the skill warns at 0.3); and MS1 mass error before → after DIA-NN’s own correction.', 'DIA-NN ' + esc(FILES.stats)) : ''
     ]) +
     '<h4>Sources</h4><ul class="refs">' +
-    '<li>DIA-NN README, github.com/vdemichev/DiaNN (report column definitions, QuantUMS, match-between-runs)</li>' +
-    '<li>Grossmann JL, Kistner F, … Demichev V. Accurate quantification in proteomics with QuantUMS. Nat Biotechnol 2026. doi:10.1038/s41587-026-03131-2</li>' +
+    (NATIVE ? '<li>DIA-NN README, github.com/vdemichev/DiaNN (report column definitions, QuantUMS, match-between-runs)</li>' +
+    '<li>Grossmann JL, Kistner F, … Demichev V. Accurate quantification in proteomics with QuantUMS. Nat Biotechnol 2026. doi:10.1038/s41587-026-03131-2</li>'
+      : DECL.citation ? '<li>' + esc(DECL.citation) + '</li>' : '') +
     '<li>Li M, Cobbold SA, Smyth GK. bioRxiv 2025. doi:10.1101/2025.04.28.651125 (limpa and DPC-Quant)</li>' +
     '<li>Li M, Smyth GK. Bioinformatics 2023;39(5):btad200, PMC10174703 (the detection probability curve)</li>' +
     '<li>limpa source code (dpcQuant, peptides2ProteinBFGS, dpcDE); limma (voomaLmFitWithImputation)</li>' +

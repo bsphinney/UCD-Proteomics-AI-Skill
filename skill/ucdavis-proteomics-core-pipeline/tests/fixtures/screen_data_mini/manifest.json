@@ -5,6 +5,10 @@
   "supported": true,
   "unsupported_reason": null,
   "partial": false,
+  "report_origin": {
+    "engine": "DIA-NN",
+    "source": "DIA-NN's log beside the report (report.log.txt)"
+  },
   "analysis": {
     "pipeline_id": "dpc",
     "display_label": "DPC-Quant + limma (limpa)",

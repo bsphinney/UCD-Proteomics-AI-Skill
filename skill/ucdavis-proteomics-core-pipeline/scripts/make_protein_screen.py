@@ -14,7 +14,8 @@ when a checksum does not match, looks the protein up in UniProt, NCBI, HGNC, Ens
 Atlas (protein_facts.py is the only code that talks to them), and builds `D`, the object the page template renders. Exit 0 = written; exit 2 = refused, the reason
 on stderr (unknown or ambiguous protein, a changed file, supported: false, no manifest.json).
 
-`peptide_of` is the one place a DIA-NN precursor id becomes a peptide sequence; import it, don't copy it.
+`peptide_map` is the one place a precursor id becomes a peptide sequence (the report's own Stripped.Sequence
+when the rows carry it, else `peptide_of`, which reads a DIA-NN precursor id); import them, don't copy them.
 Standard library only; must run on Python 3.9.
 """
 import argparse
@@ -49,6 +50,35 @@ class Refused(Exception):
 def peptide_of(precursor_id):
     """DIA-NN Precursor.Id -> peptide sequence: drop `(UniMod:n)` and the trailing charge digits."""
     return re.sub(r"\d+$", "", re.sub(r"\(UniMod:\d+\)", "", precursor_id))
+
+
+def peptide_map(record):
+    """{precursor id: peptide sequence} for every precursor and report row of a record.
+
+    A declared report's rows carry the engine's own Stripped.Sequence (its precursor ids hold the engine's
+    modification names, e.g. Spectronaut's "C[Carbamidomethyl (C)]", which peptide_of does not read); a
+    DIA-NN id is read by peptide_of."""
+    out = {}
+    for r in record.get("rows", []):
+        seq = r.get("Stripped.Sequence")
+        out[r["Precursor.Id"]] = seq if isinstance(seq, str) and seq else peptide_of(r["Precursor.Id"])
+    for p in record.get("precursors", []):
+        out.setdefault(p["id"], peptide_of(p["id"]))
+    return out
+
+
+def report_block(manifest):
+    """The page's `report`: which program wrote the report and the record that says so (manifest
+    report_origin), whether DIA-NN's own columns and notes apply (`native`), and, for a declared report,
+    what it declares, the engine's own name for each column and the own columns the row table shows."""
+    o = manifest.get("report_origin") or {}
+    d = manifest.get("report_declared") if isinstance(manifest.get("report_declared"), dict) else {}
+    cols = d.get("columns") if isinstance(d.get("columns"), dict) else {}
+    return {"engine": o.get("engine"), "source": o.get("source"), "native": o.get("engine") == "DIA-NN" and not d,
+            "declared": {k: d.get(k) for k in ("value", "identification", "q_columns", "version", "rows_removed",
+                                               "row_level", "source", "citation") if d.get(k) is not None},
+            "columns": {k: v for k, v in cols.items() if isinstance(v, str)},
+            "row_columns": [c for c in manifest.get("row_columns") or [] if isinstance(c, str)]}
 
 
 # ---- the folder ----------------------------------------------------------------------------
@@ -104,6 +134,10 @@ def load_manifest(screen_dir):
         raise Refused("the protein screen does not cover this analysis: %s.%s No page was made; say so, and "
                       "do not describe the protein's data another way." %
                       ((m.get("unsupported_reason") or "no reason recorded").rstrip("."), route))
+    if not isinstance((m.get("report_origin") or {}).get("engine"), str):
+        raise Refused("%s does not record which program wrote the report (report_origin): this screen data was made "
+                      "by an older version of the skill, whose pages described every report as DIA-NN's. Rebuild it "
+                      "with make_screen_data.R (step 8g)." % path)
     return m
 
 
@@ -198,9 +232,9 @@ def _shared(pg, record, index_rows):
         for n, a in enumerate(accs):
             gene_of[a] = genes[n] if len(genes) == len(accs) else (r.get("Genes") or None)
     own = set(pg.split(";"))
-    shared = {}
+    shared, pep = {}, peptide_map(record)
     for r in record.get("rows", []):
-        s = shared.setdefault(peptide_of(r["Precursor.Id"]),
+        s = shared.setdefault(pep[r["Precursor.Id"]],
                               {"proteotypic": r.get("Proteotypic"), "others": []})
         for a in (r.get("Protein.Ids") or "").split(";"):
             if a and a not in own and all(o["acc"] != a for o in s["others"]):
@@ -227,10 +261,11 @@ def _info(pg, record, uniprot, index_rows):
     """The card's UniProt block. Coverage and positions are None when the group's accession is an isoform."""
     cov, pos = None, None
     if _isoform_reason(pg) is None:
-        pep_order = list(dict.fromkeys([peptide_of(p["id"]) for p in record["precursors"]]
-                                       + [peptide_of(r["Precursor.Id"]) for r in record.get("rows", [])]))
+        pmap = peptide_map(record)
+        pep_order = list(dict.fromkeys([pmap[p["id"]] for p in record["precursors"]]
+                                       + [pmap[r["Precursor.Id"]] for r in record.get("rows", [])]))
         seq = uniprot["sequence"]
-        used = {peptide_of(p["id"]) for p in record["precursors"]}
+        used = {pmap[p["id"]] for p in record["precursors"]}
         cov, pos = [0] * len(seq), {}
         for pep in pep_order:
             i = seq.find(pep)
@@ -346,7 +381,7 @@ def page_data(manifest, record, contrast, uniprot, index_rows=None, verified=Non
         "files": files, "analysis": manifest.get("analysis"), "missing": missing,
         "shared": {pg: _shared(pg, record, index_rows)}, "share_method": _share_method(manifest),
         "lookup": {"accession": lookup_accession(pg), "accessions": pg.split(";")},
-        "peptides": {pid: peptide_of(pid) for pid in ids + [r["Precursor.Id"] for r in record.get("rows", [])]},
+        "peptides": peptide_map(record), "report": report_block(manifest),
         "provenance": {"written_by": manifest.get("written_by"), "written_at": manifest.get("written_at"),
                        "verified": list(verified or []), "not_checked": list(not_checked or [])}}
 
