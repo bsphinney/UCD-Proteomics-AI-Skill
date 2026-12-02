@@ -40,8 +40,14 @@
 # when they are not there, weights are null and manifest$skipped says why. manifest$weights_context
 # summarises the same weights over the whole analysis (inferred against found values).
 #
+# XICs (design section 5.9): the peak traces of each protein's precursors in every run, read by screen_xic.py
+# (the one XIC reader: DIA-NN's --xic parquet files or Spectronaut's .xic.db databases, chosen by which program
+# the report's own record says wrote it) into xic/part-NNNN.json.gz beside each part, listed in manifest$parts
+# with their sha256 and described in manifest$xic. The files are looked for beside the report, or in --xic <dir>;
+# when there are none, the block is skipped with the reason (manifest$skipped), never filled in.
+#
 # Usage:
-#   Rscript make_screen_data.R --session <dir> [--out <dir>] [--cpus N] [--proteins PG1,PG2]
+#   Rscript make_screen_data.R --session <dir> [--out <dir>] [--cpus N] [--proteins PG1,PG2] [--xic <dir>]
 # Exit 0 = written; exit 2 = refused (the reason on stderr and in manifest.json: supported false, with
 # the analysis's own description in `analysis`, so the page builder can name the route it cannot show).
 # Which analyses part 1 covers is decided in one place, screen_support(), from what the analysis says
@@ -88,6 +94,7 @@ out_dir <- getarg("--out", file.path(output, "screen_data"))
 cpus    <- suppressWarnings(as.integer(getarg("--cpus", Sys.getenv("SLURM_CPUS_PER_TASK", "1"))))
 if (is.na(cpus) || cpus < 1L) cpus <- 1L
 only_pgs <- getarg("--proteins"); if (!is.null(only_pgs)) only_pgs <- trimws(strsplit(only_pgs, ",")[[1]])
+xic_dir <- getarg("--xic")         # the folder of the engine's XIC files (default: beside the report)
 t_start <- Sys.time()
 
 .script_dir <- local({
@@ -820,8 +827,70 @@ for (co in contrasts) {
 utils::write.table(index, file.path(out_dir, "index.tsv"), sep = "\t", quote = FALSE, row.names = FALSE, na = "")
 parts[["index.tsv"]] <- file_sha256(file.path(out_dir, "index.tsv"))   # the index is read too: hashed like a part
 
+# ---- XICs (design section 5.9) ------------------------------------------------------------
+# Each protein's precursors -- those limpa used (raw_data) and every report row's -- in every run, read by
+# screen_xic.py from the engine's own XIC files into xic/<part name>, one per part. The engine is the
+# report's own record (origin$engine), and the key into the files is the precursor id (DIA-NN) or the
+# report's FG.XICDBID (Spectronaut). Not built -> manifest$skipped says why; the parts are listed in `parts`.
+t_xic <- Sys.time()
+xic <- optional("xic", {
+  unlink(file.path(out_dir, "xic"), recursive = TRUE)
+  key_col <- if (identical(origin$engine, "Spectronaut")) "FG.XICDBID" else "Precursor.Id"
+  if (!key_col %in% names(rep)) stop(sprintf("the report has no %s column, which is how %s's XIC files name a precursor",
+                                             key_col, origin$engine))
+  # The peak's start and stop as the report records them (DIA-NN: RT.Start / RT.Stop; Spectronaut's own
+  # EG.StartRT / EG.EndRT, when its report kept them), read beside rep: same file, same rows.
+  win_cols <- Filter(function(w) all(w %in% have), list(c("RT.Start", "RT.Stop"), c("EG.StartRT", "EG.EndRT")))
+  win <- if (length(win_cols)) as.data.frame(nanoparquet::read_parquet(report_f, col_select = win_cols[[1]])) else NULL
+  if (!is.null(win) && nrow(win) != nrow(rep)) win <- NULL
+  num_or_null <- function(v) if (is.null(v) || is.na(v)) NULL else round(as.numeric(v), 4)
+  job <- list(samples = arr(samples), parts = lapply(seq_along(chunks), function(ci) list(
+    name = sprintf("part-%04d.json.gz", ci),
+    proteins = setNames(lapply(chunks[[ci]], function(pg) {
+      ri <- rep_idx[[pg]]
+      ids <- unique(c(raw_ids[raw_idx[[pg]]], rep$Precursor.Id[ri]))
+      keys <- vapply(ids, function(id) {
+        k <- unique(as.character(rep[[key_col]][ri][rep$Precursor.Id[ri] == id]))
+        k <- k[!is.na(k) & nzchar(k)]
+        if (length(k) == 1L) k else ""          # none, or two (which one is meant is not recorded): no trace
+      }, "")
+      lapply(seq_along(ids), function(j) {
+        # the report's row in each run where it has one: apex, start, stop (null where not recorded)
+        rj <- ri[rep$Precursor.Id[ri] == ids[j]]
+        rows <- setNames(lapply(rj, function(r) list(num_or_null(rep$RT[r]),
+                           if (is.null(win)) NULL else num_or_null(win[[1]][r]),
+                           if (is.null(win)) NULL else num_or_null(win[[2]][r]))), as.character(rep$Run[rj]))
+        list(ids[j], keys[[j]], if (length(rows)) rows else structure(list(), names = character()))
+      })
+    }), chunks[[ci]]))))
+  job_f <- file.path(out_dir, "xic_job.json")
+  writeLines(as.character(to_json(job)), job_f, useBytes = TRUE)
+  py <- Sys.which("python3")
+  if (!nzchar(py)) stop("python3 is not on PATH to read the XIC files")
+  xargs <- c(file.path(.script_dir, "screen_xic.py"), "--engine", origin$engine, "--report", report_f,
+             if (!is.null(xic_dir)) c("--xic", xic_dir), "--job", job_f, "--out-dir", out_dir)
+  log_f <- file.path(out_dir, "xic_reader.log")
+  out <- suppressWarnings(system2(py, shQuote(xargs), stdout = TRUE, stderr = log_f))
+  unlink(job_f)
+  res <- tryCatch(fromJSON(paste(out, collapse = "\n"), simplifyVector = FALSE), error = function(e) NULL)
+  if (is.null(res))
+    stop("screen_xic.py gave no answer (exit status ", attr(out, "status") %||% 0, "): ",
+         paste(utils::tail(readLines(log_f, warn = FALSE), 3), collapse = " "))
+  unlink(log_f)
+  if (!isTRUE(res$built)) stop(res$reason %||% "screen_xic.py did not say why")
+  res
+})
+if (!is.null(xic)) {
+  for (k in names(xic$parts)) parts[[k]] <- xic$parts[[k]]
+  xic$parts <- NULL
+  xic$elapsed_s <- round(as.numeric(difftime(Sys.time(), t_xic, units = "secs")), 1)
+  message(sprintf("[make_screen_data] XICs: %d precursor-run traces from %s (%d runs without a file), %.1f MB, %.1f s",
+                  as.integer(xic$precursor_samples_traced), xic$engine, length(xic$runs_without_file),
+                  xic$bytes / 1e6, xic$elapsed_s))
+}
+
 # ---- manifest (last) --------------------------------------------------------------------
-for (b in c("xic", "library_uniqueness", "check_routes", "fran", "report_text")) note_skip(b, NO_LATER)
+for (b in c("library_uniqueness", "check_routes", "fran", "report_text")) note_skip(b, NO_LATER)
 srcs <- unique(sources)
 manifest <- list(
   schema = SCHEMA, written_by = WRITTEN_BY, written_at = iso_now(), supported = TRUE,
@@ -839,6 +908,7 @@ manifest <- list(
   n_precursors = nrow(raw$E), run_stats = run_stats,
   sources = setNames(lapply(srcs, function(r) file_sha256(file.path(output, r))), srcs),
   parts = parts, index = "index.tsv", skipped = skipped,
+  xic = xic,      # screen_xic.py's summary (NULL when not built: manifest$skipped says why)
   shares = c(list(method = "derivative",
                   derivative = paste("exact derivative of limpa's protein values at its optimum, from limpa's",
                                      "own Hessian (implicit-function theorem): the limit of nudging a value"),

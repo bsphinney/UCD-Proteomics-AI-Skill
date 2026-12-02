@@ -326,15 +326,39 @@ class MiniPageVariants(unittest.TestCase):
         self.assertNotIn("protein group holds", visible_text(page_from_D(self.group_D("P10001"))))
 
     def test_xic_block_draws_when_present(self):
+        # screen_xic.py's layout: per precursor and run, time groups and traces [label, MS level, group, values]
         D = mini_D()
         D["missing"].pop("xic", None)
-        pid = D["proteins"]["P10001"]["prec_ids"][0]
-        trace = {"rt": [12.40, 12.45, 12.50, 12.55, 12.60], "v": [10, 300, 900, 280, 12]}
-        D["xic"] = {pid: {s: {"y7": trace, "b3": trace, "ms1": trace} for s in D["samples"]}}
+        v = [10, 300, 900, 280, 12]
+        cell = {"rt": [[12.40, 12.45, 12.50, 12.55, 12.60], [12.41, 12.46, 12.51, 12.56, 12.61]],
+                "tr": [["y7^1", 2, 0, v], ["b3^1", 2, 0, v], ["ms1", 1, 1, v]]}
+        ids = D["proteins"]["P10001"]["prec_ids"]
+        cell = dict(cell, found=1, apex=12.5, win=[12.45, 12.55], apex_in=1)
+        D["xic"] = {p: dict({s: cell for s in D["samples"][1:]},               # no trace in the first sample:
+                            **{D["samples"][0]: {"none": "not in file", "found": 1, "apex": 12.5}}) for p in ids}
+        D["xic_meta"] = {"engine": "DIA-NN", "source": "DIA-NN’s XIC files (--xic), one .xic.parquet per run",
+                         "values": "intensities as DIA-NN stored them, to 4 significant digits", "runs_without_file": []}
+        second = D["samples"][1]                                           # traces, but no report row and no value
+        D["rows"] = [r for r in D["rows"] if r.get("sample", r["Run"]) != second]
+        for k in range(len(ids)):
+            D["proteins"]["P10001"]["prec"][k][1] = None
         dom = page_from_D(D)
         self.assertIn('data-render="ok"', dom, render_state(dom))
         self.assertNotIn('data-missing="xic"', rendered(dom))
         self.assertEqual(len(re.findall(r'<div class="qt-xpanel', rendered(dom))), 6)
+        text = visible_text(dom)
+        self.assertIn("This run’s XIC file holds no trace of this precursor.", text)
+        self.assertIn("trace, no row in the report", text)
+        self.assertIn("2 fragments + MS1", text)                           # the path strip
+        self.assertIn("to 4 significant digits", text)
+
+    def test_xic_block_built_without_this_proteins_traces_says_so(self):
+        D = mini_D()
+        D["missing"]["xic"] = "no trace of this protein’s precursors in the XIC files, in any run of this analysis"
+        D["xic_meta"] = {"engine": "DIA-NN", "source": "DIA-NN’s XIC files (--xic), one .xic.parquet per run"}
+        text = visible_text(page_from_D(D))
+        self.assertIn("The peaks (XICs) for each sample. Not shown: no trace of this protein’s precursors", text)
+        self.assertNotIn("Not in this version of the screen data: no trace", text)
 
     def test_the_weights_matter_cut_off_is_stated(self):
         # GENEA: a plain average of A and B gives +0.20; limma's answer is +0.50

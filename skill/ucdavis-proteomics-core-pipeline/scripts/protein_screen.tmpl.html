@@ -254,7 +254,7 @@ const RT = (D.routes || {})[PG] || null;
 const SHR = (D.shared || {})[PG] || (INFO && INFO.shared) || {};
 const PEP = D.peptides || {};
 const STATS = D.stats || {};
-const XIC = D.xic || {};
+const XIC = D.xic || {}, XM = D.xic_meta || {};
 const HAS_XIC = !MISS.xic && Object.keys(XIC).length > 0;
 const HAS_ROUTES = !!(RT && (RT.ml || RT.mo)) && !MISS.check_routes;
 const ROWS = D.rows || [];
@@ -831,7 +831,13 @@ function howItWorksHTML() {
 }
 
 /* ---------- path overview ---------- */
-function xicFor(pid, si) { const x = XIC[pid]; return x ? x[S[si]] || null : null; }
+function xicCell(pid, si) { const x = XIC[pid]; return x ? x[S[si]] || null : null; }
+function xicFor(pid, si) { const c = xicCell(pid, si); return c && c.tr ? c : null; }
+const XIC_WHY = { 'no file': 'No XIC file was read for this run.', 'unreadable': 'This run’s XIC file could not be read.', 'two files': 'Two XIC files name this run, so neither is used.', 'not in file': 'This run’s XIC file holds no trace of this precursor.', 'no key': 'The report gives no single XIC key for this precursor, so no trace is matched.' };
+/* one precursor in one run (screen_xic.py): rt groups and traces [label, MS level, rt group, values] -> fragment (MS2) and MS1 traces */
+function xicTr(x) { const o = { ms2: [], ms1: [] }; ((x && x.tr) || []).forEach(t => (t[1] === 1 ? o.ms1 : o.ms2).push({ f: String(t[0]), rt: (x.rt || [])[t[2]] || [], v: t[3] || [] })); return o; }
+const xicMax = ts => ts.reduce((m, t) => Math.max(m, t.v.reduce((a, b) => Math.max(a, b), 0)), 0);
+const noFile = si => (XM.runs_without_file || []).indexOf(S[si]) >= 0;
 function pathHTML() {
   const si = st.s, nobs = NOBS[si], lv = limpaVal(st.p, si), r = rowFor(st.p, si), q = seqZ(st.p);
   const node = (t, v, s, cls, tgt) => '<div class="qt-node ' + (cls || '') + '" data-go="' + tgt + '"><div class="t">' + t + '</div><div class="v">' + v + '</div><div class="s">' + s + '</div></div>';
@@ -845,9 +851,9 @@ function pathHTML() {
   h += NATIVE ? node('DIA-NN', r ? big(r['Precursor.Quantity']) + ' × ' + (isNum(r['Normalisation.Factor']) ? r['Normalisation.Factor'].toFixed(3) : '—') : 'no value',
     r ? 'raw quantity × normalisation' : 'no value reported in this sample', r ? '' : 'na', 'qt-s3')
     : node(ENGINE, r ? big(r[QTY]) : 'no value', r ? 'its ' + esc(QTY_NAME) : 'no value reported in this sample', r ? '' : 'na', 'qt-s3');
-  if (HAS_XIC) { const xx = xicFor(st.p, si), nf = xx ? Object.keys(xx).length - (xx.ms1 ? 1 : 0) : 0;
-    h += arr + node('The peaks (XIC)', xx ? nf + ' fragments + MS1' : 'no trace', 'in ' + esc(SHORT[si]) + ', step 4', xx ? '' : 'na', 'qt-s4'); }
-  else h += arr + node('The peaks (XIC)', 'not here', 'not in this version of the screen data', 'na', 'qt-s4');
+  if (HAS_XIC) { const xx = xicFor(st.p, si), tr = xicTr(xx);
+    h += arr + node('The peaks (XIC)', xx ? plural(tr.ms2.length, 'fragment') + (tr.ms1.length ? ' + MS1' : '') : 'no trace', 'in ' + esc(SHORT[si]) + ', step 4', xx ? '' : 'na', 'qt-s4'); }
+  else h += arr + node('The peaks (XIC)', 'not here', XM.source ? 'no trace of this protein' : 'not in this version of the screen data', 'na', 'qt-s4');
   return h + '</div>';
 }
 
@@ -1347,65 +1353,67 @@ function step3HTML() {
 }
 
 /* ---------- step 4: the XICs ---------- */
-const arr = a => Array.isArray(a) ? a : [a];
 function xicPanel(pid, si, fmaxS, mmaxS) {
-  const x = xicFor(pid, si), r = rowFor(pid, si), lv = limpaVal(pid, si);
+  const x = xicFor(pid, si), r = rowFor(pid, si), lv = limpaVal(pid, si), tr = xicTr(x);
   const status = isNum(lv) ? '<span class="yes">used</span> <span class="note">log2 ' + lv.toFixed(2) + '</span>'
     : r && !usedRow(r) ? '<span class="no">reported, not used</span>'
-    : x ? '<span style="color:var(--inf);font-weight:700">trace, no value reported</span>'
+    : x ? '<span style="color:var(--inf);font-weight:700">trace, no row in the report</span>'
     : '<span class="note">no trace</span>';
   let body;
-  if (!x) body = '<div class="qt-xempty">No traces were extracted for this precursor in this run.</div>';
+  if (!x) { const c = xicCell(pid, si); body = '<div class="qt-xempty">' + (c && XIC_WHY[c.none] ? XIC_WHY[c.none] : noFile(si) ? XIC_WHY['no file'] : XIC_WHY['not in file']) + '</div>'; }
   else {
     const W = 300, Hf = 118, Hm = 38, L = 38, R = 8, T = 8, gp = 16, B = 16, H = T + Hf + gp + Hm + B;
-    const feats = Object.keys(x).filter(f => f !== 'ms1'), pk = f => Math.max.apply(null, arr(x[f].v));
-    const allrt = [].concat.apply([], Object.keys(x).map(f => arr(x[f].rt))), r0 = Math.min.apply(null, allrt), r1 = Math.max.apply(null, allrt);
-    const fmax = fmaxS || Math.max.apply(null, [1].concat(feats.map(pk))), mmax = mmaxS || (x.ms1 ? Math.max(1, pk('ms1')) : 1);
+    const pk = t => t.v.reduce((m, y) => Math.max(m, y), 0);
+    const allrt = [].concat.apply([], tr.ms2.concat(tr.ms1).map(t => t.rt)), r0 = Math.min.apply(null, allrt), r1 = Math.max.apply(null, allrt);
+    const fmax = fmaxS || Math.max(1, xicMax(tr.ms2)), mmax = mmaxS || Math.max(1, xicMax(tr.ms1));
     const X = t => L + (W - L - R) * (t - r0) / ((r1 - r0) || 1);
     const Yf = v => T + Hf * (1 - v / fmax), Ym = v => T + Hf + gp + Hm * (1 - v / mmax);
+    const line = (t, Y) => t.rt.map((u, k) => (k ? 'L' : 'M') + X(u).toFixed(1) + ' ' + Y(t.v[k]).toFixed(1)).join(' ');
     let s = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="XIC in ' + esc(SHORT[si]) + '">';
     s += '<line class="qt-ax" x1="' + L + '" x2="' + (W - R) + '" y1="' + Yf(0) + '" y2="' + Yf(0) + '"/><line class="qt-ax" x1="' + L + '" x2="' + (W - R) + '" y1="' + Ym(0) + '" y2="' + Ym(0) + '"/>';
-    s += '<text class="qt-lab" x="' + (L - 4) + '" y="' + (Yf(fmax) + 9) + '" text-anchor="end">' + big(Math.round(fmax)) + '</text><text class="qt-lab" x="' + (L - 4) + '" y="' + Yf(0) + '" text-anchor="end">0</text>';
-    s += '<text class="qt-lab" x="' + (L - 4) + '" y="' + (Ym(mmax) + 9) + '" text-anchor="end">' + big(Math.round(mmax)) + '</text>';
+    s += '<text class="qt-lab" x="' + (L - 4) + '" y="' + (Yf(fmax) + 9) + '" text-anchor="end">' + big(fmax) + '</text><text class="qt-lab" x="' + (L - 4) + '" y="' + Yf(0) + '" text-anchor="end">0</text>';
+    s += '<text class="qt-lab" x="' + (L - 4) + '" y="' + (Ym(mmax) + 9) + '" text-anchor="end">' + big(mmax) + '</text>';
     s += '<text class="qt-lab" x="' + (L + 4) + '" y="' + (T + 10) + '">fragments</text><text class="qt-lab" x="' + (L + 4) + '" y="' + (Ym(mmax) + 9) + '">MS1</text>';
-    s += '<text class="qt-lab" x="' + L + '" y="' + (H - 2) + '">' + r0.toFixed(2) + '</text><text class="qt-lab" x="' + (W - R) + '" y="' + (H - 2) + '" text-anchor="end">' + r1.toFixed(2) + ' min</text>';
-    if (r && isNum(r.RT)) s += '<line x1="' + X(r.RT) + '" x2="' + X(r.RT) + '" y1="' + T + '" y2="' + Ym(0) + '" stroke="var(--text-secondary)" stroke-dasharray="3 3"/>';
-    feats.sort((a, b) => pk(a) - pk(b)).forEach((f, j) => {
-      const z = x[f], rt = arr(z.rt), v = arr(z.v);
-      const d = rt.map((t, k) => (k ? 'L' : 'M') + X(t).toFixed(1) + ' ' + Yf(v[k]).toFixed(1)).join(' ');
-      s += '<path class="qt-frag" d="' + d + '" fill="none" stroke="var(--sel)" stroke-width="1.7" opacity="' + (0.3 + 0.7 * (j + 1) / feats.length).toFixed(2) + '"' + (f[0] === 'b' ? ' stroke-dasharray="4 2"' : '') + '><title>' + esc(f) + ': tallest point ' + big(Math.round(pk(f))) + '</title></path>';
+    if (allrt.length) s += '<text class="qt-lab" x="' + L + '" y="' + (H - 2) + '">' + r0.toFixed(2) + '</text><text class="qt-lab" x="' + (W - R) + '" y="' + (H - 2) + '" text-anchor="end">' + r1.toFixed(2) + ' min</text>';
+    if (r && isNum(r.RT) && r.RT >= r0 && r.RT <= r1) s += '<line x1="' + X(r.RT) + '" x2="' + X(r.RT) + '" y1="' + T + '" y2="' + Ym(0) + '" stroke="var(--text-secondary)" stroke-dasharray="3 3"/>';
+    tr.ms2.slice().sort((a, b) => pk(a) - pk(b)).forEach((t, j) => {
+      s += '<path class="qt-frag" d="' + line(t, Yf) + '" fill="none" stroke="var(--sel)" stroke-width="1.7" opacity="' + (0.3 + 0.7 * (j + 1) / tr.ms2.length).toFixed(2) + '"' + (t.f[0] === 'b' ? ' stroke-dasharray="4 2"' : '') + '><title>' + esc(t.f) + ': tallest point ' + big(pk(t)) + '</title></path>';
     });
-    if (x.ms1) { const rt = arr(x.ms1.rt), v = arr(x.ms1.v);
-      s += '<path d="' + rt.map((t, k) => (k ? 'L' : 'M') + X(t).toFixed(1) + ' ' + Ym(v[k]).toFixed(1)).join(' ') + '" fill="none" stroke="var(--text-secondary)" stroke-width="2"><title>MS1: tallest point ' + big(Math.round(pk('ms1'))) + '</title></path>'; }
+    tr.ms1.slice().sort((a, b) => pk(a) - pk(b)).forEach((t, j) => {
+      s += '<path d="' + line(t, Ym) + '" fill="none" stroke="var(--text-secondary)" stroke-width="2" opacity="' + (0.35 + 0.65 * (j + 1) / tr.ms1.length).toFixed(2) + '"><title>MS1 ' + esc(t.f) + ': tallest point ' + big(pk(t)) + '</title></path>';
+    });
     body = s + '</svg>';
   }
-  const nfr = x ? Object.keys(x).length - (x.ms1 ? 1 : 0) : 0;
-  const foot = r ? (NATIVE ? 'Quality ' + (isNum(r['Quantity.Quality']) ? r['Quantity.Quality'].toFixed(2) : '—') : 'value reported') + (isNum(r.RT) ? ' · apex ' + r.RT.toFixed(2) + ' min' : '') + (x ? ' · ' + nfr + ' fragments' : '') : x ? nfr + ' fragments · no value reported' : ' ';
+  const nfr = tr.ms2.length;
+  const foot = r ? (NATIVE ? 'Quality ' + (isNum(r['Quantity.Quality']) ? r['Quantity.Quality'].toFixed(2) : '—') : 'value reported') + (isNum(r.RT) ? ' · apex ' + r.RT.toFixed(2) + ' min' : '') + (x ? ' · ' + plural(nfr, 'fragment') : '') : x ? plural(nfr, 'fragment') + ' · no row in the report' : ' ';
   return '<div class="qt-xpanel' + (si === st.s ? ' on' : '') + '" data-s="' + si + '"><div class="xh"><span style="color:' + GTXT(G[si]) + '">' + esc(SHORT[si]) + '</span>' + status + '</div>' + body + '<div class="xf">' + foot + (INC(si) ? '' : ' · not in this comparison') + '</div></div>';
 }
 function step4HTML() {
   const title = 'The peaks behind each precursor’s number', tool = (NATIVE ? 'DIA-NN' : ENGINE) + ' XICs';
-  if (!HAS_XIC) return step(4, title, tool, missLine('xic', 'The peaks (XICs) for each sample'),
-    'Source, when present: excerpts of ' + (NATIVE ? 'DIA-NN’s XIC files (--xic)' : ENGINE + '’s chromatograms') + ', written into screen_data/ by make_screen_data.R; this folder’s manifest.json lists the block as skipped', 'qt-s4', true);
+  if (!HAS_XIC) return step(4, title, tool, missLine('xic', 'The peaks (XICs) for each sample', XM.source || (MISS.xic && !/later part/.test(MISS.xic)) ? 'Not shown' : null),
+    XM.source ? 'Source: ' + esc(XM.source) + ', read into <b>screen_data/xic/</b> by make_screen_data.R (screen_xic.py)'
+      : 'Source, when present: excerpts of ' + (NATIVE ? 'DIA-NN’s XIC files (--xic)' : ENGINE + '’s chromatograms') + ', written into screen_data/ by make_screen_data.R; this folder’s manifest.json lists the block as skipped', 'qt-s4', true);
   const pid = st.p, q = seqZ(pid);
-  let fmax = 0, mmax = 0;
-  ORD.forEach(si => { const x = xicFor(pid, si); if (!x) return;
-    Object.keys(x).forEach(f => { const m = Math.max.apply(null, arr(x[f].v)); if (f === 'ms1') mmax = Math.max(mmax, m); else fmax = Math.max(fmax, m); }); });
+  let fmax = 0, mmax = 0, nms1 = 0;
+  ORD.forEach(si => { const tr = xicTr(xicFor(pid, si)); fmax = Math.max(fmax, xicMax(tr.ms2)); mmax = Math.max(mmax, xicMax(tr.ms1)); nms1 = Math.max(nms1, tr.ms1.length); });
   const tog = '<div class="qt-pills" style="margin:6px 0 10px"><button class="' + (st.xshared ? 'on' : '') + '" data-act="xshared">Same scale for all ' + N + ' samples</button>' +
     '<button class="' + (!st.xshared ? 'on' : '') + '" data-act="xown">Each sample scaled to its own peak</button></div>';
   let grid = '<div class="qt-xgrid">';
-  ORD.forEach(si => grid += xicPanel(pid, si, st.xshared ? fmax : null, st.xshared ? mmax : null));
+  ORD.forEach(si => grid += xicPanel(pid, si, st.xshared ? Math.max(1, fmax) : null, st.xshared ? Math.max(1, mmax) : null));
   grid += '</div>';
   const r = rowFor(pid, st.s);
   const flow = '<div class="qt-flow"><div class="box"><div class="h">These traces</div>' + (xicFor(pid, st.s) ? 'The fragment and MS1 peaks above, in ' + esc(SHORT[st.s]) + '.' : 'No traces in ' + esc(SHORT[st.s]) + '.') + '</div>' +
     '<div class="ar">→</div><div class="box black"><div class="h">QuantUMS</div>Combines these signals into one number, weighting each by how noisy it looks (an error model learned from the data). DIA-NN reports the result and a quality score, not the per-signal weights.</div>' +
     '<div class="ar">→</div><div class="box"><div class="h">Raw quantity</div>' + (r ? '<b>' + big(r['Precursor.Quantity']) + '</b> in ' + esc(SHORT[st.s]) + ', the number in step 3.' : 'No row in the report for ' + esc(SHORT[st.s]) + '.') + '</div></div>';
-  const lead = '<p>The chromatograms ' + ENGINE + ' extracted for <b>' + esc(q.seq) + ' ' + esc(q.z) + '+</b> in each sample: its fragment ions on top (solid y ions, dashed b ions; darker = taller) and its MS1 signal below. ' +
+  const lead = '<p>The chromatograms ' + ENGINE + ' extracted for <b>' + esc(q.seq) + ' ' + esc(q.z) + '+</b> in each sample: its fragment ions on top (solid y ions, dashed b ions; darker = taller) and its MS1 signal below' + (nms1 > 1 ? ' (one line per isotope ' + ENGINE + ' traced)' : '') + '. ' +
     'Tall, smooth peaks that rise and fall together are what a trustworthy number looks like; ragged or flat traces are noise. The dashed vertical line is the apex ' + ENGINE + ' reports.</p>' +
     '<p class="note">With the same scale for all samples, a weak sample looks weak. Switch to each sample’s own scale to judge peak shape. Click a panel to follow that sample; hover a line for the fragment name.</p>';
-  const note = '<p class="note" style="margin-top:8px">A panel marked “trace, no value reported” shows peaks ' + ENGINE + ' extracted but reported no value for; limpa saw a gap there.' + (NATIVE ? ' <b>Not shown:</b> DIA-NN’s own number for each fragment and QuantUMS’s weights.' : '') + '</p>';
+  const nofile = (XM.runs_without_file || []).length, unread = Object.keys(XM.unreadable || {});
+  const note = '<p class="note" style="margin-top:8px">A panel marked “trace, no row in the report” shows peaks ' + ENGINE + ' extracted where the report this analysis read has no row for the precursor in that sample; limpa saw a gap there. ' +
+    (nofile ? ' No XIC file was read for ' + plural(nofile, 'run') + ' of this analysis' + (unread.length ? ' (' + plural(unread.length, 'file') + ' could not be read: ' + esc(unread.join(', ')) + ')' : '') + '.' : '') +
+    (NATIVE ? ' <b>Not shown:</b> DIA-NN’s own number for each fragment and QuantUMS’s weights.' : '') + '</p>';
   return step(4, title, tool, lead + tog + grid + (NATIVE ? det('quantums', 'what QuantUMS does with these peaks, and what isn’t shown', () => flow + note) : note),
-    'Read from the XIC excerpts in <b>screen_data/</b> (' + (NATIVE ? 'DIA-NN --xic' : ENGINE) + ') · ' + (NATIVE ? 'quality score and ' : '') + 'apex from <b>' + esc(FILES.report) + '</b>', 'qt-s4');
+    'Read from the XIC excerpts in <b>screen_data/xic/</b>: ' + esc(XM.source || (NATIVE ? 'DIA-NN --xic' : ENGINE)) + (XM.values ? '; ' + esc(XM.values) : '') + ' · ' + (NATIVE ? 'quality score and ' : '') + 'apex from <b>' + esc(FILES.report) + '</b>', 'qt-s4');
 }
 
 /* ---------- block 10: tracing a number in the report text ---------- */
