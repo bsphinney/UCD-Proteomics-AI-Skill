@@ -17,6 +17,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import urllib.parse
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPTS = os.path.join(os.path.dirname(HERE), "scripts")
@@ -326,38 +327,64 @@ class MiniPageVariants(unittest.TestCase):
         self.assertNotIn("protein group holds", visible_text(page_from_D(self.group_D("P10001"))))
 
     def test_xic_block_draws_when_present(self):
-        # screen_xic.py's layout: per precursor and run, time groups and traces [label, MS level, group, values]
+        # screen_xic.py's layout: a cell per precursor and run; traces [label, MS level, time group, values]
         D = mini_D()
         D["missing"].pop("xic", None)
         v = [10, 300, 900, 280, 12]
         cell = {"rt": [[12.40, 12.45, 12.50, 12.55, 12.60], [12.41, 12.46, 12.51, 12.56, 12.61]],
-                "tr": [["y7^1", 2, 0, v], ["b3^1", 2, 0, v], ["ms1", 1, 1, v]]}
+                "tr": [["y7^1", 2, 0, v], ["b3^1", 2, 0, v], ["ms1", 1, 1, v]],
+                "found": 1, "apex": 12.5, "win": [12.45, 12.55], "apex_in": 1}
         ids = D["proteins"]["P10001"]["prec_ids"]
-        cell = dict(cell, found=1, apex=12.5, win=[12.45, 12.55], apex_in=1)
-        D["xic"] = {p: dict({s: cell for s in D["samples"][1:]},               # no trace in the first sample:
-                            **{D["samples"][0]: {"none": "not in file", "found": 1, "apex": 12.5}}) for p in ids}
+        S = D["samples"]
+        D["xic"] = {p: dict({s: cell for s in S[2:]},
+                            **{S[0]: {"none": "not in file", "found": 1, "apex": 12.5},   # no trace in the first sample
+                               S[1]: dict(cell, found=0)}) for p in ids}                # a trace, no report row
         D["xic_meta"] = {"engine": "DIA-NN", "source": "DIA-NN’s XIC files (--xic), one .xic.parquet per run",
                          "values": "intensities as DIA-NN stored them, to 4 significant digits", "runs_without_file": []}
-        second = D["samples"][1]                                           # traces, but no report row and no value
-        D["rows"] = [r for r in D["rows"] if r.get("sample", r["Run"]) != second]
+        D["rows"] = [r for r in D["rows"] if r.get("sample", r["Run"]) != S[1]]
         for k in range(len(ids)):
             D["proteins"]["P10001"]["prec"][k][1] = None
+        con = D["contrast"]
+        cmp_n = sum(1 for g in D["groups"] if g in (con["num"], con["den"]))
+        rows = min(len(ids), 10)
         dom = page_from_D(D)
         self.assertIn('data-render="ok"', dom, render_state(dom))
-        self.assertNotIn('data-missing="xic"', rendered(dom))
-        self.assertEqual(len(re.findall(r'<div class="qt-xpanel', rendered(dom))), 6)
+        r = rendered(dom)
+        self.assertLess(r.index('id="qt-b2"'), r.index('id="qt-bx"'))             # directly under the grid
+        self.assertLess(r.index('id="qt-bx"'), r.index('id="qt-b3"'))
+        self.assertEqual(len(re.findall(r'<td class="qt-xth', r)), rows * cmp_n)  # laid out like the grid
+        self.assertEqual(len(re.findall(r'<td class="qt-xth[^"]* none"', r)), rows)    # stated, not drawn
+        self.assertEqual(len(re.findall(r'<td class="qt-xth nf"', r)), rows)          # drawn, marked not found
+        self.assertNotIn('class="qt-xpanel', r)                                       # the full trace opens on click
+        text = visible_text(dom)
+        later = visible_text(re.search(r'<p class="qt-later".*?</p>', r, re.S).group(0))
+        self.assertNotIn("the peaks (XICs)", later)                                  # on the page now
+        self.assertIn("every stored point", text)
+        self.assertIn("the shaded band the peak’s start to stop as the report records them", text)
+        self.assertIn("nothing is drawn or filled in for it", text)
+        self.assertIn("to 4 significant digits", text)
+        for word in ("good", "bad", "poor", "trustworthy"):
+            self.assertNotIn(word, visible_text(re.search(r'id="qt-bx".*?id="qt-b3"', r, re.S).group(0)).lower())
+        # a click opens one full trace: the trace where the report has no row, its window, no quality numbers
+        dom = page_from_D(D, "#p=%s&s=1&xc=1" % urllib.parse.quote(ids[0], safe=""))
+        text = visible_text(dom)
+        self.assertEqual(len(re.findall(r'<div class="qt-xpanel', rendered(dom))), 1)
+        self.assertIn("trace, no row in the report", text)
+        self.assertIn("Peak start to stop as the report records them: 12.45–12.55 min", text)
+        self.assertIn("so there are no quality numbers for it", text)
+        dom = page_from_D(D, "#p=%s&s=0&xc=1" % urllib.parse.quote(ids[0], safe=""))
         text = visible_text(dom)
         self.assertIn("This run’s XIC file holds no trace of this precursor.", text)
-        self.assertIn("trace, no row in the report", text)
-        self.assertIn("2 fragments + MS1", text)                           # the path strip
-        self.assertIn("to 4 significant digits", text)
+        self.assertIn("the report records no peak start or stop, so no window is drawn", text)
 
     def test_xic_block_built_without_this_proteins_traces_says_so(self):
         D = mini_D()
         D["missing"]["xic"] = "no trace of this protein’s precursors in the XIC files, in any run of this analysis"
         D["xic_meta"] = {"engine": "DIA-NN", "source": "DIA-NN’s XIC files (--xic), one .xic.parquet per run"}
         text = visible_text(page_from_D(D))
-        self.assertIn("The peaks (XICs) for each sample. Not shown: no trace of this protein’s precursors", text)
+        self.assertIn("The peaks behind the values", text)                 # the block on screen says it in one line
+        self.assertIn("Not shown: no trace of this protein’s precursors", text)
+        self.assertNotIn("Not on this page yet. No trace", text)
         self.assertNotIn("Not in this version of the screen data: no trace", text)
 
     def test_the_weights_matter_cut_off_is_stated(self):

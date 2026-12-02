@@ -346,30 +346,49 @@ class EndToEnd(unittest.TestCase):
         self.assertEqual(D["xic_meta"]["engine"], "DIA-NN")
         self.assertNotIn("xic", D["missing"])
 
-    def test_pages_draw_a_panel_per_sample_and_name_the_engine(self):
+    def test_pages_draw_the_peaks_under_the_grid_and_name_the_engine(self):
+        import urllib.parse
         import test_protein_screen_page as page
         if not page.BROWSER:
             self.skipTest("no Chrome, Chromium or Edge")
         self.assertEqual(self.dn_p.returncode, 0, self.dn_p.stderr[-2000:])
         self.assertEqual(self.sn_p.returncode, 0, self.sn_p.stderr[-2000:])
-        out, _ = self.page(self.dn, "P00006")
+
+        def layout(D):
+            con = D["contrast"]
+            cmp_ = [x for x, g in zip(D["samples"], D["groups"]) if g in (con["num"], con["den"])]
+            return cmp_, min(10, len(D["proteins"]["P00006"]["prec_ids"]))
+
+        def opened(out, D, sample):
+            pid = D["proteins"]["P00006"]["prec_ids"][0]
+            return page.dump_dom(out, "#p=%s&s=%d&xc=1" % (urllib.parse.quote(pid, safe=""), D["samples"].index(sample)))
+
+        out, D = self.page(self.dn, "P00006")
+        cmp_, rows = layout(D)
         dom = page.dump_dom(out)
         self.assertIn('data-render="ok"', dom)
-        self.assertEqual(len(re.findall(r'<div class="qt-xpanel', page.rendered(dom))), 9)
+        r = page.rendered(dom)
+        self.assertEqual(len(re.findall(r'<td class="qt-xth', r)), rows * len(cmp_))
+        self.assertEqual(len(re.findall(r'<td class="qt-xth[^"]* none"', r)), rows * cmp_.count("S-09.a"))
         text = visible_text(dom)
-        self.assertEqual(text.count("No XIC file was read for this run."), 1)       # S-09.a
         self.assertIn("DIA-NN’s XIC files (--xic)", text)
         self.assertIn("not smoothed and no point filled in here", text)
-        out, _ = self.page(self.sn, "P00006")
+        text = visible_text(opened(out, D, "S-09.a"))                       # no file for S-09.a: said, not drawn
+        self.assertIn("No XIC file was read for this run.", text)
+
+        out, D = self.page(self.sn, "P00006")
+        cmp_, rows = layout(D)
         dom = page.dump_dom(out)
         self.assertIn('data-render="ok"', dom)
-        self.assertEqual(len(re.findall(r'<div class="qt-xpanel', page.rendered(dom))), 9)
-        for view in ("", "#open=explain"):
-            text = visible_text(page.dump_dom(out, view))
+        self.assertEqual(len(re.findall(r'<td class="qt-xth', page.rendered(dom))), rows * len(cmp_))
+        traced = next(x for x in cmp_ if "tr" in D["xic"][D["proteins"]["P00006"]["prec_ids"][0]].get(x, {}))
+        for view in ("", "#open=explain", None):
+            d = opened(out, D, traced) if view is None else page.dump_dom(out, view)
+            text = visible_text(d)
             self.assertEqual(re.findall(r".{0,60}(?:DIA-NN|QuantUMS|undefined|NaN|\[object).{0,40}", text), [], view)
             self.assertIn("Spectronaut’s XIC databases", text)
-            self.assertIn("one line per isotope Spectronaut traced", text)
-
+        self.assertIn("one line per isotope Spectronaut traced", text)       # the opened full trace
+        self.assertIn("the report records no peak start or stop", text)
 
 if __name__ == "__main__":
     unittest.main()

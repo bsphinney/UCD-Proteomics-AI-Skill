@@ -188,6 +188,11 @@
   .qt-xpanel .xh { display:flex; justify-content:space-between; gap:8px; font-size:12.5px; font-weight:700; margin-bottom:2px; }
   .qt-xpanel .xh .note { font-weight:400; }
   .qt-xpanel .xf { font-size:11px; color:var(--text-secondary); }
+  .qt-xt td.qt-xth { padding:2px 3px; cursor:pointer; text-align:center; font-size:10.5px; color:var(--text-secondary); }
+  .qt-xt td.qt-xth.nf { box-shadow:inset 0 2px 0 var(--inf); }
+  .qt-xt td.qt-xth.on { outline:2px solid var(--accent); outline-offset:-2px; }
+  .qt-xdet { border:1px solid var(--border); border-radius:10px; padding:8px 10px; margin-top:8px; }
+  .qt-xdet .hd { display:flex; justify-content:space-between; align-items:center; margin-bottom:4px; }
   .qt-xempty { height:150px; display:flex; align-items:center; justify-content:center; text-align:center; color:var(--text-secondary); font-size:12px; border:1px dashed var(--border); border-radius:8px; margin:4px 0; padding:8px; }
   .qt-frag:hover { stroke-width:3.5; opacity:1; }
   /* the three blocks on screen, and the folds under them */
@@ -316,7 +321,7 @@ function missLine(block, what, lead, tag) {
     (lead ? esc(lead) + ': ' + esc(why) + '.' : LATER + '.') + '</' + (tag || 'p') + '>';
 }
 function laterHTML() {
-  const parts = [['xic', 'the peaks (XICs) for each sample', () => HAS_XIC],
+  const parts = [['xic', 'the peaks (XICs) for each sample', () => HAS_XIC || !!XM.source],
     ['library_uniqueness', 'whether the search library holds a peptide unique to one protein', () => false],
     ['check_routes', 'other routes to a fold change and the checks against them', () => HAS_ROUTES],
     ['fran', 'facts from FRAN (the Core’s database of past searches)', () => false],
@@ -1375,6 +1380,8 @@ function xicPanel(pid, si, fmaxS, mmaxS) {
     s += '<text class="qt-lab" x="' + (L - 4) + '" y="' + (Ym(mmax) + 9) + '" text-anchor="end">' + big(mmax) + '</text>';
     s += '<text class="qt-lab" x="' + (L + 4) + '" y="' + (T + 10) + '">fragments</text><text class="qt-lab" x="' + (L + 4) + '" y="' + (Ym(mmax) + 9) + '">MS1</text>';
     if (allrt.length) s += '<text class="qt-lab" x="' + L + '" y="' + (H - 2) + '">' + r0.toFixed(2) + '</text><text class="qt-lab" x="' + (W - R) + '" y="' + (H - 2) + '" text-anchor="end">' + r1.toFixed(2) + ' min</text>';
+    const cw = xicCell(pid, si);
+    if (cw && cw.win && cw.win[1] >= r0 && cw.win[0] <= r1) s += '<rect x="' + X(Math.max(r0, cw.win[0])).toFixed(1) + '" y="' + T + '" width="' + Math.max(1, X(Math.min(r1, cw.win[1])) - X(Math.max(r0, cw.win[0]))).toFixed(1) + '" height="' + (Ym(0) - T) + '" fill="var(--selected-bg)"/>';
     if (r && isNum(r.RT) && r.RT >= r0 && r.RT <= r1) s += '<line x1="' + X(r.RT) + '" x2="' + X(r.RT) + '" y1="' + T + '" y2="' + Ym(0) + '" stroke="var(--text-secondary)" stroke-dasharray="3 3"/>';
     tr.ms2.slice().sort((a, b) => pk(a) - pk(b)).forEach((t, j) => {
       s += '<path class="qt-frag" d="' + line(t, Yf) + '" fill="none" stroke="var(--sel)" stroke-width="1.7" opacity="' + (0.3 + 0.7 * (j + 1) / tr.ms2.length).toFixed(2) + '"' + (t.f[0] === 'b' ? ' stroke-dasharray="4 2"' : '') + '><title>' + esc(t.f) + ': tallest point ' + big(pk(t)) + '</title></path>';
@@ -1390,30 +1397,10 @@ function xicPanel(pid, si, fmaxS, mmaxS) {
 }
 function step4HTML() {
   const title = 'The peaks behind each precursor’s number', tool = (NATIVE ? 'DIA-NN' : ENGINE) + ' XICs';
-  if (!HAS_XIC) return step(4, title, tool, missLine('xic', 'The peaks (XICs) for each sample', XM.source || (MISS.xic && !/later part/.test(MISS.xic)) ? 'Not shown' : null),
+  if (!HAS_XIC) return step(4, title, tool, missLine('xic', 'The peaks (XICs) for each sample', XM.source ? 'Not shown' : null),
     XM.source ? 'Source: ' + esc(XM.source) + ', read into <b>screen_data/xic/</b> by make_screen_data.R (screen_xic.py)'
       : 'Source, when present: excerpts of ' + (NATIVE ? 'DIA-NN’s XIC files (--xic)' : ENGINE + '’s chromatograms') + ', written into screen_data/ by make_screen_data.R; this folder’s manifest.json lists the block as skipped', 'qt-s4', true);
-  const pid = st.p, q = seqZ(pid);
-  let fmax = 0, mmax = 0, nms1 = 0;
-  ORD.forEach(si => { const tr = xicTr(xicFor(pid, si)); fmax = Math.max(fmax, xicMax(tr.ms2)); mmax = Math.max(mmax, xicMax(tr.ms1)); nms1 = Math.max(nms1, tr.ms1.length); });
-  const tog = '<div class="qt-pills" style="margin:6px 0 10px"><button class="' + (st.xshared ? 'on' : '') + '" data-act="xshared">Same scale for all ' + N + ' samples</button>' +
-    '<button class="' + (!st.xshared ? 'on' : '') + '" data-act="xown">Each sample scaled to its own peak</button></div>';
-  let grid = '<div class="qt-xgrid">';
-  ORD.forEach(si => grid += xicPanel(pid, si, st.xshared ? Math.max(1, fmax) : null, st.xshared ? Math.max(1, mmax) : null));
-  grid += '</div>';
-  const r = rowFor(pid, st.s);
-  const flow = '<div class="qt-flow"><div class="box"><div class="h">These traces</div>' + (xicFor(pid, st.s) ? 'The fragment and MS1 peaks above, in ' + esc(SHORT[st.s]) + '.' : 'No traces in ' + esc(SHORT[st.s]) + '.') + '</div>' +
-    '<div class="ar">→</div><div class="box black"><div class="h">QuantUMS</div>Combines these signals into one number, weighting each by how noisy it looks (an error model learned from the data). DIA-NN reports the result and a quality score, not the per-signal weights.</div>' +
-    '<div class="ar">→</div><div class="box"><div class="h">Raw quantity</div>' + (r ? '<b>' + big(r['Precursor.Quantity']) + '</b> in ' + esc(SHORT[st.s]) + ', the number in step 3.' : 'No row in the report for ' + esc(SHORT[st.s]) + '.') + '</div></div>';
-  const lead = '<p>The chromatograms ' + ENGINE + ' extracted for <b>' + esc(q.seq) + ' ' + esc(q.z) + '+</b> in each sample: its fragment ions on top (solid y ions, dashed b ions; darker = taller) and its MS1 signal below' + (nms1 > 1 ? ' (one line per isotope ' + ENGINE + ' traced)' : '') + '. ' +
-    'Tall, smooth peaks that rise and fall together are what a trustworthy number looks like; ragged or flat traces are noise. The dashed vertical line is the apex ' + ENGINE + ' reports.</p>' +
-    '<p class="note">With the same scale for all samples, a weak sample looks weak. Switch to each sample’s own scale to judge peak shape. Click a panel to follow that sample; hover a line for the fragment name.</p>';
-  const nofile = (XM.runs_without_file || []).length, unread = Object.keys(XM.unreadable || {});
-  const note = '<p class="note" style="margin-top:8px">A panel marked “trace, no row in the report” shows peaks ' + ENGINE + ' extracted where the report this analysis read has no row for the precursor in that sample; limpa saw a gap there. ' +
-    (nofile ? ' No XIC file was read for ' + plural(nofile, 'run') + ' of this analysis' + (unread.length ? ' (' + plural(unread.length, 'file') + ' could not be read: ' + esc(unread.join(', ')) + ')' : '') + '.' : '') +
-    (NATIVE ? ' <b>Not shown:</b> DIA-NN’s own number for each fragment and QuantUMS’s weights.' : '') + '</p>';
-  return step(4, title, tool, lead + tog + grid + (NATIVE ? det('quantums', 'what QuantUMS does with these peaks, and what isn’t shown', () => flow + note) : note),
-    'Read from the XIC excerpts in <b>screen_data/xic/</b>: ' + esc(XM.source || (NATIVE ? 'DIA-NN --xic' : ENGINE)) + (XM.values ? '; ' + esc(XM.values) : '') + ' · ' + (NATIVE ? 'quality score and ' : '') + 'apex from <b>' + esc(FILES.report) + '</b>', 'qt-s4');
+  return step(4, title, tool, '<p>Shown on screen, under the values: <a href="#qt-bx" data-go="qt-bx">the peaks behind the values</a> (click a picture there for its full trace).</p>', '', 'qt-s4');
 }
 
 /* ---------- block 10: tracing a number in the report text ---------- */
@@ -1698,12 +1685,69 @@ function block2HTML() {
     'Read from <b>' + esc(FILES.session_rds) + '</b> → raw_data (the precursor values), y_protein (protein values, error bars, precursors found) · amounts computed on this page (2 to the power of the value)', 'qt-b2');
 }
 
-/* ---------- XIC SLOT: the block "The peaks behind the values" goes here, directly under block 2 ----------
+/* ---------- XIC SLOT: the block "The peaks behind the values", directly under block 2 ----------
    The one place the XIC block (proposed, not approved: thumbnails laid out like block 2's grid, rows gridRows(),
-   columns CMP) is drawn on screen. Its data is D.xic (make_protein_screen.py page_data, marked there the same way). Until it is
-   built this returns nothing; the line "Not on this page yet" at the top says the peaks are not on the page. */
+   columns CMP) is drawn on screen. Its data is D.xic (make_protein_screen.py page_data, marked there the same way): a cell
+   per precursor and sample (screen_xic.py). When the screen data has no XICs this returns nothing and the line "Not on
+   this page yet" at the top says why; when it has XICs but none of this protein's, the block says so in one line. */
 function xicBlockHTML() {
-  return '';
+  if (!HAS_XIC) {
+    if (!XM.source) return '';                    // not built: the line at the top of the page says so
+    return blk('▸', 'The peaks behind the values', missLine('xic', '', 'Not shown'),
+      'Source: ' + esc(XM.source) + ', read into <b>screen_data/xic/</b> by make_screen_data.R (screen_xic.py)', 'qt-bx');
+  }
+  const rows = gridRows(), n = PREC.length, TW = 66, TH = 30;
+  /* one time axis per precursor (its row), and by default one intensity scale per row */
+  const rowAx = rows.map(r => {
+    let r0 = Infinity, r1 = -Infinity, fmax = 0;
+    CMP.forEach(i => { const tr = xicTr(xicFor(r.id, i)); tr.ms2.forEach(t => { t.rt.forEach(u => { if (u < r0) r0 = u; if (u > r1) r1 = u; }); }); fmax = Math.max(fmax, xicMax(tr.ms2)); });
+    return { r0, r1, fmax: Math.max(fmax, 1e-9) };
+  });
+  const thumb = (r, ax, i) => {
+    const c = xicCell(r.id, i), x = xicFor(r.id, i), tr = xicTr(x), sel = r.id === st.p && i === st.s && st.xc;
+    const nf = c && c.found === 0, cls = 'qt-xth' + (nf ? ' nf' : '') + (sel ? ' on' : '');
+    if (!x) return '<td class="' + cls + ' none" data-act="xc:' + r.k + ':' + i + '" title="' + esc(SHORT[i]) + ': ' + esc(XIC_WHY[c && c.none] || XIC_WHY['not in file']) + '">no trace</td>';
+    const fm = st.xshared ? ax.fmax : Math.max(xicMax(tr.ms2), 1e-9);
+    const X = u => (2 + (TW - 4) * (u - ax.r0) / ((ax.r1 - ax.r0) || 1)).toFixed(1), Y = v => (TH - 2 - (TH - 4) * v / fm).toFixed(1);
+    let g = '<svg width="' + TW + '" height="' + TH + '" viewBox="0 0 ' + TW + ' ' + TH + '" aria-hidden="true">';
+    if (c.win) g += '<rect x="' + X(c.win[0]) + '" y="0" width="' + Math.max(1, X(c.win[1]) - X(c.win[0])).toFixed(1) + '" height="' + TH + '" fill="var(--selected-bg)"/>';
+    if (isNum(c.apex) && c.apex >= ax.r0 && c.apex <= ax.r1) g += '<line x1="' + X(c.apex) + '" x2="' + X(c.apex) + '" y1="0" y2="' + TH + '" stroke="var(--text-secondary)" stroke-dasharray="2 2"/>';
+    tr.ms2.forEach(t => { g += '<polyline fill="none" stroke="' + (nf ? 'var(--inf)' : 'var(--sel)') + '" stroke-width="1" opacity="0.75" points="' + t.rt.map((u, k) => X(u) + ',' + Y(t.v[k])).join(' ') + '"/>'; });
+    g += '</svg>';
+    return '<td class="' + cls + '" data-act="xc:' + r.k + ':' + i + '" title="' + esc(SHORT[i]) + (nf ? ': not found here (no row in the report); the trace ' + ENGINE + ' extracted' : '') + ' · click for the full trace">' + g + '</td>';
+  };
+  const th = CMP.map(i => '<th title="' + esc(S[i]) + '" style="border-bottom:3px solid ' + GCOL(G[i]) + '">' + esc(SHORT[i]) + '</th>').join('');
+  let t = '<div class="qt-tblwrap"><table class="qt-vg qt-xt"><thead><tr><th></th>' + th + '</tr></thead><tbody>';
+  rows.forEach((r, j) => { t += '<tr><td>' + pname(r.id) + '<div class="note">' + (isFinite(rowAx[j].r0) ? rowAx[j].r0.toFixed(2) + '–' + rowAx[j].r1.toFixed(2) + ' min' : 'no trace') + '</div></td>' + CMP.map(i => thumb(r, rowAx[j], i)).join('') + '</tr>'; });
+  t += '</tbody></table></div>';
+  const tog = '<div class="qt-pills" style="margin:6px 0 6px"><button class="' + (st.xshared ? 'on' : '') + '" data-act="xshared">Same scale along each row</button>' +
+    '<button class="' + (!st.xshared ? 'on' : '') + '" data-act="xown">Each picture scaled to its own peak</button></div>';
+  const anyWin = rows.some(r => CMP.some(i => { const c = xicCell(r.id, i); return c && c.win; }));
+  const lead = '<p>Each picture is one precursor (row, as in the table above) in one sample (column): the fragment traces ' + ENGINE + ' stored in its XIC files, every stored point, on one time axis per row' +
+    (st.xshared ? ' and one intensity scale per row, so a weak sample looks weak' : ', each picture scaled to its own tallest point') + '. ' +
+    'The dashed line is the apex the report records' + (anyWin ? ', the shaded band the peak’s start to stop as the report records them' : '; the report records no peak start or stop, so only the apex is marked') + '. ' +
+    'An amber picture is a sample where the precursor was not found (no row in the report): what ' + ENGINE + ' extracted there anyway. “no trace” means its XIC file holds none; nothing is drawn or filled in for it. Click a picture for the full trace.</p>';
+  const more = n > GRID_MAX ? '<p class="note">The same ' + rows.length + ' of ' + n + ' precursors as the table above (' + (st.open.allprec ? 'all shown' : '“show all” there shows the rest') + ').</p>' : '';
+  return blk('▸', 'The peaks behind the values', lead + tog + t + more + (st.xc ? xicDetailHTML() : ''),
+    'Read from the XIC excerpts in <b>screen_data/xic/</b>: ' + esc(XM.source || ENGINE) + (XM.values ? '; ' + esc(XM.values) : '') + ' · apex' + (anyWin ? ', start and stop' : '') + ' from <b>' + esc(FILES.report) + '</b>', 'qt-bx');
+}
+/* the full trace of the clicked picture: every fragment and MS1 trace, raw, the report's apex and window, and that
+   cell's numbers from the report. No verdict: the numbers are shown as the report has them. */
+function xicDetailHTML() {
+  const pid = st.p, si = st.s, c = xicCell(pid, si), r = rowFor(pid, si), q = seqZ(pid);
+  const fmt = v => !isNum(v) ? '—' : Math.abs(v) >= 1000 ? big(v) : Math.abs(v) < 0.01 && v !== 0 ? v.toExponential(2) : (+v.toPrecision(3)).toString();
+  const cols = QCOLS.concat(NATIVE ? ['Quantity.Quality', 'Empirical.Quality'] : OWN).filter((k, j, a) => a.indexOf(k) === j && r && r[k] != null);
+  const nums = r ? '<p class="note">' + cols.map(k => esc(k) + ' ' + fmt(r[k])).join(' · ') + (fails(r).length ? ' · failed: ' + fails(r).map(esc).join(', ') : '') + '</p>'
+    : '<p class="note">The report has no row for this precursor in ' + esc(SHORT[si]) + ', so there are no quality numbers for it.</p>';
+  const win = c && c.win ? 'Peak start to stop as the report records them: ' + c.win[0].toFixed(2) + '–' + c.win[1].toFixed(2) + ' min (shaded); apex ' + (isNum(c.apex) ? c.apex.toFixed(2) + ' min' : '—') + '.'
+    : c && isNum(c.apex) ? 'Apex ' + c.apex.toFixed(2) + ' min as the report records it; the report records no peak start or stop, so no window is drawn.'
+    : 'The report records no apex here' + (c && c.found === 0 ? ' (no row in this sample)' : '') + '.';
+  const out = c && isNum(c.apex) && c.apex_in === 0 ? ' The apex falls outside this trace’s time range.' : '';
+  const tr = xicTr(xicFor(pid, si));
+  const what = tr.ms2.length ? 'Every stored point of ' + plural(tr.ms2.length, 'fragment trace') + ' (solid y ions, dashed b ions; darker = taller) and, below, the MS1 signal' +
+    (tr.ms1.length > 1 ? ' (one line per isotope ' + ENGINE + ' traced)' : '') + ', each on its own scale. Hover a line for its name.' : '';
+  return '<div class="qt-xdet" id="qt-xdet"><div class="hd"><b>' + esc(q.seq) + ' ' + esc(q.z) + '+ in ' + esc(SHORT[si]) + '</b> <button class="qt-mini" data-act="xclose">close</button></div>' +
+    (what ? '<p class="note">' + what + '</p>' : '') + '<div style="max-width:460px">' + xicPanel(pid, si, null, null) + '</div><p class="note">' + win + out + '</p>' + nums + '</div>';
 }
 
 /* ---------- block 3: from those values to the fold change ---------- */
@@ -1839,6 +1883,8 @@ document.getElementById('qt').addEventListener('click', e => {
   const act = t.dataset.act;
   if (act && act.indexOf('det:') === 0) { const k = act.slice(4); st.open[k] = !st.open[k]; }
   else if (act && act.indexOf('open:') === 0) { const k = act.slice(5); st.open[k] = true; render(); reveal('det-' + k); return; }
+  else if (act && act.indexOf('xc:') === 0) { const a = act.slice(3).split(':'); st.p = PREC[+a[0]] || st.p; st.s = +a[1]; st.xc = true; }
+  else if (act === 'xclose') st.xc = false;
   else if (act === 'xshared') st.xshared = true;
   else if (act === 'xown') st.xshared = false;
   else if (act === 'skw-share') st.skw = 'share';
@@ -1854,6 +1900,7 @@ try {
   if (hp.get('s') != null && hp.get('s') !== '') { const v = +hp.get('s'); if (v >= 0 && v < N) st.s = v; }
   if (hp.get('p') && allPrec().indexOf(hp.get('p')) >= 0) st.p = hp.get('p');
   (hp.get('open') || '').split(',').filter(Boolean).forEach(k => { st.open[k] = true; });
+  if (hp.get('xc') === '1') st.xc = true;            // the full trace of precursor p in sample s, open
   if (hp.get('theme') === 'dark' || hp.get('theme') === 'light') document.documentElement.dataset.theme = hp.get('theme');
 } catch (e) { /* a malformed #hash keeps the defaults */ }
 render();
