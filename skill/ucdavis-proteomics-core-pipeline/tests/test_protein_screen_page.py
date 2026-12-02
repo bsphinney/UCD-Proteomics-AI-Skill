@@ -154,12 +154,18 @@ class PageChecks:
         r = rendered(self.dom)
         self.assertLess(r.index('id="qt-later"'), r.index('id="qt-b1"'))
         later = visible_text(re.search(r'<p class="qt-later".*?</p>', r, re.S).group(0)).strip()
-        # the mini fixture records the same reason for every part it skipped: one sentence, every part named
-        self.assertEqual(later, "Not on this page yet. Added in a later part (design section 12): the peaks (XICs) for "
-                                "each sample; whether the search library holds a peptide unique to one protein; other "
-                                "routes to a fold change and the checks against them; facts from FRAN (the Core’s "
-                                "database of past searches); each number in the analysis report traced to its file, "
-                                "rule and step.")
+        # the mini fixture records the same reason for every part it skipped: one sentence, every part named.
+        # Screen data written since the XIC block was built, for a session without XIC files, gives its own reason first.
+        rest = ("whether the search library holds a peptide unique to one protein; other routes to a fold change and "
+                "the checks against them; facts from FRAN (the Core’s database of past searches); each number in the "
+                "analysis report traced to its file, rule and step.")
+        if "No XIC files found" in later:
+            self.assertRegex(later, r"^Not on this page yet\. No XIC files found: looked for [^:]+ in search/report_xic; give "
+                                    r"make_screen_data\.R --xic (<|&lt;)folder(>|&gt;): the peaks \(XICs\) for each sample\. Added in a "
+                                    r"later part \(design section 12\): " + re.escape(rest) + "$")
+        else:
+            self.assertEqual(later, "Not on this page yet. Added in a later part (design section 12): the peaks (XICs) "
+                                    "for each sample; " + rest)
         self.assertEqual(visible_text(self.dom).count("design section 12"), 1)
 
     def test_three_groups_render(self):
