@@ -189,6 +189,12 @@ From limpa's code (`dpcDE` → `voomaLmFitWithImputation`, limpa 1.4.0):
   the same" means within 10%. The short answer, step 1's sentence and the glossary's "Weights" use the same
   generated words. One line of whole-analysis context comes from `manifest.weights_context`
   (`make_screen_data.R`).
+- The change among found samples only (2026-12-02, suggested, separate commit): when the comparison has inferred
+  values, step 1 and the short answer set a plain average over the samples where the protein was found beside
+  limma's estimate from all the values; a group with no found sample is said to have none. A neutral description,
+  not a second estimate or test: never the "more honest" number, and no "this much of the change comes from samples
+  where the protein was not found" (the known-answer benchmark in the request note found the found-only figure the
+  worse estimate; its numbers stay off the page until cleared).
 
 ### 5.5 The check routes: MaxLFQ + limma, and the Moschem et al. workflow
 - Run on every analysis as an internal comparison (section 10, decision 3). Use the skill's own `run_de.R --method maxlfq` (2.14.0 `build_maxlfq.R`: same confidence filters and

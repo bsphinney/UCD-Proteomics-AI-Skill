@@ -516,6 +516,27 @@ const WX = (function () {
 })();
 /* limma's rule for a group whose fit rests on inferred values only, as it applies to this protein (every group of the design) */
 const ALL_INF_GROUPS = GROUPS.filter(g => ORD.some(i => G[i] === g) && ORD.filter(i => G[i] === g).every(inferred));
+/* ---------- the change among found samples only, beside limma's ----------
+   A neutral description computed on this page from the protein values, like step 1's plain average (the screen
+   covers plain group designs only): the plain-average change over the samples where the protein was found, set
+   beside limma's estimate from all the values. Never worded as the truer or more honest number, nor the inferred
+   values as suspect: it only leaves information out. null when no value of the comparison is inferred or the
+   protein is not tested. */
+const FOUND_ONLY = (function () {
+  if (!TESTED) return null;
+  const vals = (g, keep) => CMP.filter(i => G[i] === g && isNum(P.prot[i]) && keep(i)).map(i => P.prot[i]);
+  const found = i => !inferred(i);
+  const infC = CMP.filter(i => inferred(i) && isNum(P.prot[i]));
+  if (!infC.length) return null;
+  const k = infC.length, nAll = CMP.filter(i => isNum(P.prot[i])).length, vv = k === 1 ? 'value' : 'values';
+  const fit = 'limma’s estimate, from all ' + nAll + ' values, is ' + sgn(P.logFC);
+  const none = [DEN, NUM].filter(g => !vals(g, found).length);
+  const t = none.length
+    ? 'Every value of ' + list(none.map(esc)) + ' is one limpa inferred, so there is no change among found samples only to set beside limma’s; ' + fit + '.'
+    : 'Among the ' + (nAll - k) + ' samples where the protein was found (leaving out the inferred ' + vv + ' in ' + list(infC.map(i => esc(SHORT[i]))) + '), a plain average gives ' +
+      sgn(mean(vals(NUM, found)) - mean(vals(DEN, found))) + '; ' + fit + '.';
+  return { short: t, step1: t + ' A description of the values, not a second estimate or test: the found-only figure simply leaves out what the inferred ' + vv + (k === 1 ? ' carries.' : ' carry.') };
+})();
 /* the whole analysis's weights, inferred against found (manifest weights_context, make_screen_data.R) */
 function weightsContextHTML() {
   const c = D.weights_context;
@@ -721,6 +742,7 @@ function storyHTML() {
   }
   out.push(b + link(CB ? 'per-peptide shares' : 'each sample’s value', 'data-go="qt-s2"'));
   if (WX) out.push(WX.short + link('weights', 'data-act="open:weights"'));
+  if (FOUND_ONLY) out.push(FOUND_ONLY.short + link('the values', 'data-go="qt-s1"'));
   const q = ROWS.filter(r => PREC.indexOf(r['Precursor.Id']) >= 0 && usedRow(r) && isNum(r['Quantity.Quality'])).map(r => r['Quantity.Quality']);
   let surp = 0;
   if (DP) PREC.forEach(id => ORD.forEach(si => { const x = DETP(id, si); if (x && x.kind === 'fit' && x.p >= 0.8) surp++; }));
@@ -818,6 +840,7 @@ function step1HTML() {
         (WX && WX.why ? ' (' + WX.why + ')' : '') + '.' + (SIG ? '' : ' Adjusted p ' + fmtP(P.adjP) + ' is not below the ' + ADJP + ' cutoff, so it is not called changed.') + '</div>'
       : '<div class="qt-callout ok">Here the weights barely matter (the plain average and limma’s answer are within ' + WEIGHTS_TOL + ' log2): a plain average of the ' + CMP.length + ' values gives ' + (plain >= 0 ? '+' : '−') + Math.abs(plain).toFixed(3) + ', limma ' + (P.logFC >= 0 ? '+' : '−') + Math.abs(P.logFC).toFixed(3) + '.' +
         (infC.length ? '' : ' All ' + CMP.length + ' values rest on precursors found in that sample.') + '</div>';
+    if (FOUND_ONLY) t += '<p><b>Among found samples only.</b> ' + FOUND_ONLY.step1 + '</p>';
   } else {
     t = '<div class="qt-big">not tested <small>in ' + esc(VS) + '</small></div><p>' + untestedWhy().replace(/^./, c => c.toUpperCase()) + '. The values limpa gave each sample are on the right.</p>';
   }

@@ -481,6 +481,46 @@ class WeightsExplained(unittest.TestCase):
         self.assertIn("B’s values carry 1.6 times the weight of A’s", b)      # the protein's own weights still are
 
 
+@unittest.skipUnless(BROWSER, "no Chrome, Chromium or Edge found")
+class FoundOnly(unittest.TestCase):
+    """Step 1 and the short answer set the change among found samples only beside limma's estimate, as a neutral
+    description: never as the truer number, never with the inferred values as suspect. Synthetic values (B-A:
+    A 1, A 2 against B 1, B 2), limma's estimate set to +1.90."""
+
+    def page(self, prot, nobs):
+        D = weights_D([1.0, 1.0, 1.0, 1.0, 1.0, 1.0], nobs=nobs)
+        D["proteins"]["P10001"]["prot"] = prot
+        D["proteins"]["P10001"]["logFC"] = 1.9
+        dom = page_from_D(D)
+        self.assertIn('data-render="ok"', dom, render_state(dom))
+        return dom
+
+    def assert_neutral(self, text):
+        for bad in ("comes from the inferred", "% of the plain-average change", "honest", "truer", "true change",
+                    "How much rests", "comes from samples where"):
+            self.assertNotIn(bad, text)
+
+    def test_the_found_only_change_beside_limmas(self):
+        dom = self.page([7.6, 10.4, 11.5, 11.4, 20.4, 20.5], [0, 2, 2, 2, 2, 2])
+        said = ("Among the 3 samples where the protein was found (leaving out the inferred value in A 1), a plain "
+                "average gives +1.05; limma’s estimate, from all 4 values, is +1.90.")
+        self.assertIn("Among found samples only. " + said + " A description of the values, not a second estimate or "
+                      "test: the found-only figure simply leaves out what the inferred value carries.", visible_text(dom))
+        self.assertIn(said, story(dom))
+        self.assert_neutral(visible_text(dom))
+
+    def test_a_group_with_no_found_value(self):
+        dom = self.page([7.6, 7.6, 11.5, 11.4, 20.4, 20.5], [0, 0, 2, 2, 2, 2])
+        self.assertIn("Every value of A is one limpa inferred, so there is no change among found samples only to set "
+                      "beside limma’s; limma’s estimate, from all 4 values, is +1.90.", story(dom))
+        self.assert_neutral(visible_text(dom))
+
+    def test_nothing_is_said_when_no_value_is_inferred(self):
+        dom = self.page([10.4, 10.5, 11.5, 11.4, 20.4, 20.5], [2, 2, 2, 2, 2, 2])
+        self.assertNotIn("Among found samples only", visible_text(dom))
+        self.assertNotIn("samples where the protein was found", story(dom))
+
+
 def share_D(other_b1=0.05, total_b1=0.95):
     """GENEA's page data with shares that add up: 40% + 50% own, 5% other samples, 5% limpa's prior and the gaps
     (c2, with one gap: 40% + 5% + 55%); in B 1 (sample 2) other `other_b1` and total `total_b1`."""
