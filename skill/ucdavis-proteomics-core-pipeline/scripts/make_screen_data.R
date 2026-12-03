@@ -352,9 +352,10 @@ for (cn in contrast_names) {
 
 # ---- the report: only the columns a record uses ----------------------------------
 q_cols <- unlist(prov$q_columns); q_cuts <- as.numeric(unlist(prov$q_cutoffs))
+MZ_COLS <- c("Precursor.Mz", "FG.PrecMz")
 REPORT_COLS <- c("Run", "Precursor.Id", "Protein.Group", "Protein.Ids", "Proteotypic", "Precursor.Quantity",
                  "Normalisation.Factor", "Precursor.Normalised", "Quantity.Quality", "Empirical.Quality",
-                 "Ms1.Area", "RT", q_cols, "PG.MaxLFQ", "PG.MaxLFQ.Quality")
+                 "Ms1.Area", "RT", q_cols, "PG.MaxLFQ", "PG.MaxLFQ.Quality", "Precursor.Mz")
 have <- local({ sch <- nanoparquet::read_parquet_schema(report_f); sch$name[!is.na(sch$type)] })   # the columns, not the root
 # A declared report: also the engine's OWN columns (those its adapter kept under the engine's names, e.g.
 # Spectronaut's EG.PEP, FG.MS2RawQuantity, FG.XICDBID), and Stripped.Sequence -- its precursor ids carry the
@@ -534,8 +535,11 @@ block_rows <- function(rec, pg, i, ctx) {
   if (ctx$declared) {      # a declared report: DIA-NN's own columns are not in it, the engine's are
     cols <- cols[vapply(names(cols), function(k) k %in% c("Run", "sample") || k %in% names(d), NA)]
     if ("Stripped.Sequence" %in% names(d)) cols$Stripped.Sequence <- d$Stripped.Sequence
-    for (k in ctx$own_cols) cols[[k]] <- if (is.numeric(d[[k]])) s6(d[[k]]) else as.character(d[[k]])
+    for (k in ctx$own_cols) cols[[k]] <- if (k %in% MZ_COLS) round(d[[k]], 4) else if (is.numeric(d[[k]])) s6(d[[k]]) else as.character(d[[k]])
   }
+  # the precursor m/z, to 4 decimals, where the report gives it (DIA-NN Precursor.Mz; Spectronaut FG.PrecMz above):
+  # the large XIC view's panel titles. Only when the report has the column, so other reports' rows do not grow.
+  if ("Precursor.Mz" %in% names(d)) cols$Precursor.Mz <- round(d$Precursor.Mz, 4)
   cols$failed <- failed
   cols$contaminant <- is_contaminant(col("Protein.Ids"))
   cols$used <- used

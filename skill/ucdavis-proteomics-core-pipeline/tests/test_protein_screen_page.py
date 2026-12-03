@@ -1228,7 +1228,7 @@ class XicView(unittest.TestCase):
         self.assertIn("Each intensity axis fits the tallest stored point within 0.05 min of the apex (× 1.2): the "
                       "report has no start or stop to fit to.", text)
         self.assertIn("Seen once: the engine's own window draws such traces at zero.", text)    # the observed note
-        self.assertIn("MS2 XIC · 512.250 m/z", text)                                         # titled with the m/z
+        self.assertIn("MS2 XIC · 512.25 m/z", text)                                         # titled with the m/z
         self.assertIn("Predicted retention time", re.findall(r'<div class="lg".*?</div>', r, re.S)[0])
         self.assertEqual(re.findall(r'class="xv-tr" data-lv="1" data-name="([^"]+)"', r), ms1)
         D, ids, cmp_, _, _ = xic_view_D("Spectronaut", before=True)

@@ -419,7 +419,7 @@ class EndToEnd(unittest.TestCase):
         self.assertIn("from EG.ApexRT in ", text)                             # each marker's column, Spectronaut's name
         self.assertIn("is peak start to stop", text)                          # the band, from EG.StartRT and EG.EndRT
         self.assertIn("from EG.StartRT and EG.EndRT in ", text)
-        self.assertRegex(text, r"MS2 XIC · \d+\.\d{3} m/z")                     # titled with FG.PrecMz
+        self.assertRegex(text, r"MS2 XIC · \d+\.\d+ m/z")                     # titled with FG.PrecMz
         # the synthetic XIC databases' traces lie away from the report's times: said so, and the axis fits what is shown
         self.assertIn("from EG.StartRT and EG.EndRT in search/report.parquet; outside the time shown", text)
         self.assertIn("Nothing above zero is stored inside the peak’s span in the time shown", text)

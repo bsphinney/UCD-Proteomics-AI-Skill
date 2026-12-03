@@ -1919,7 +1919,7 @@ function xicDetailHTML() {
       names[lv].map((n, j) => { const lk = xvLook(lv, n, names), off = !!xv.hide[xvKey(lv, n)], here = (x.tr || []).some(t => xvLevel(t) === lv && String(t[0]) === n);
         return '<button data-act="xv-hide:' + lv + ':' + j + '" aria-pressed="' + (off ? 'false' : 'true') + '"' + (here ? '' : ' disabled title="not stored in this run"') + '><svg width="22" height="8" aria-hidden="true"><line x1="0" x2="22" y1="4" y2="4" stroke="' + lk.col + '" stroke-width="2.5"' + (lk.dash ? ' stroke-dasharray="' + lk.dash + '"' : '') + '/></svg>' + esc(n) + '</button>'; }).join('') +
       marks.map(mkey).join('') + '</div>';
-    h += '<div class="pn"><div class="pt">' + (lv === 2 ? XV_STYLE.ms2 : XV_STYLE.ms1) + (mz ? ' <span class="note">· ' + mz.v.toFixed(3) + ' m/z</span>' : '') + '</div>' + lg + p.svg + '</div>';
+    h += '<div class="pn"><div class="pt">' + (lv === 2 ? XV_STYLE.ms2 : XV_STYLE.ms1) + (mz ? ' <span class="note">· ' + mz.v + ' m/z</span>' : '') + '</div>' + lg + p.svg + '</div>';
   });
   h += '<div class="ro" id="qt-xv-ro" aria-live="polite">Hover a plot to read the stored points.</div>';
   // what is drawn, where each marker is from, and how the intensity axis was set
@@ -1934,7 +1934,7 @@ function xicDetailHTML() {
     if (!has('pred')) says.push(XM.before ? 'No predicted retention time: this screen data predates it.' : 'No predicted retention time: the report' + ((XM.marks || {}).predicted ? ' records none for this row' : ' has no column for it') + '.');
     if (!has('apex')) says.push('The report records no apex here.');
   }
-  if (!mz) says.push('No m/z in the panel titles: the report rows here carry no precursor m/z.');
+  if (!mz) says.push('No m/z in the panel titles: this screen data holds no precursor m/z for it.');
   says.push('The legend names each trace as the XIC file does; it gives no fragment m/z, which the XIC file does not hold.');
   const p2 = panels[2] || panels[1], by = p2 ? p2.by : 'tall';
   if (xv.lock) says.push('One intensity scale for every run of the comparison: the largest of theirs, for the time shown.');
