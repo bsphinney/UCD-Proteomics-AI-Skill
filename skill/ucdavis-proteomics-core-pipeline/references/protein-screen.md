@@ -8,14 +8,14 @@ fact comes from: `protein-card-sources.md`.
 **Contents** (section: line)
 - 21: 8g. Screen data for "show me the data" (limpa analyses)
 - 69: XICs (the peaks behind the values)
-- 114: Which analyses part 1 covers
-- 166: Show me the data for <protein>
-- 211: What the folder holds
-- 224: The protein record
-- 241: What the page shows
-- 275: How the page is built
-- 295: What is not in part 1, and why
-- 305: The CPU-family rule
+- 139: Which analyses part 1 covers
+- 191: Show me the data for <protein>
+- 236: What the folder holds
+- 249: The protein record
+- 266: What the page shows
+- 300: How the page is built
+- 320: What is not in part 1, and why
+- 330: The CPU-family rule
 <!-- /contents -->
 
 ## 8g. Screen data for "show me the data" (limpa analyses)
@@ -79,8 +79,10 @@ report row's) in every run with `scripts/screen_xic.py`, the one XIC reader, and
 | Spectronaut (converted with `spectronaut_report.py`) | the XIC databases written during the search (`--setXICExportDirectory`), one SQLite `<run>.xic.db` per run, joined on the report's `FG.XICDBID` | a `*_XIC-DBs` folder beside the report, or `--xic <dir>`: give `--xic <results>/<name>_XIC-DBs`, since the converted report sits in `output/search/` |
 
 Spectronaut writes the databases during a search run with the XIC export; whether it can write them
-later from a saved `.sne` is not known. Intensities are written as the engine stored them, to 4 significant digits (retention
-times to 4 decimals of a minute); the screen never smooths them or fills a point in. What the engines themselves did to the
+later from a saved `.sne` is not known. Intensities and retention times are written as the engine stored them, unrounded
+(each number in the fewest digits that read back as the same stored float32); the screen never smooths them or fills a
+point in. Screen data written before this (`manifest.json` `xic.format` absent) holds intensities rounded to 4
+significant digits and no predicted retention time; its pages say so, and rebuilding the screen data fixes both. What the engines themselves did to the
 values before storing them is not documented in DIA-NN's README (it says only that its viewer shows "the exact
 measured signals") nor in Spectronaut's files; the retention times were checked to be minutes against each
 report's own apex times (2026-12-02). A run with no file is listed
@@ -92,16 +94,39 @@ of the page says it. Skyline's traces are not read yet.
 On the page the block "The peaks behind the values" sits directly under block 2 and is laid out like its
 grid: one small picture per precursor (the same rows, the same "at most 10, show all" rule) and sample of
 the comparison, every stored fragment point, one time axis and by default one intensity scale per row
-(a toggle scales each picture to its own peak). Nothing is downsampled. The report's apex is marked,
-and the peak's start and stop where the report records them; where it does not, the page says only the
-apex is marked. A click opens the full trace (fragments and MS1) with that cell's numbers from the report;
-`#p=<precursor>&s=<sample index>&xc=1` opens it from the address. The page uses no verdict words about
-a peak.
+(a toggle scales each picture to its own peak; another draws them larger). Nothing is downsampled. The
+report's apex is marked, and the peak's start and stop where the report records them; where it does not,
+the page says only the apex is marked. A click (or Enter on a focused picture) opens the large view over
+the page, laid out like Spectronaut's own XIC window (from its 21.3 screenshots) in the page's theme: an
+MS2 panel (one line per fragment ion, named as the engine names it) above an MS1 panel (the isotope traces),
+each titled with the precursor m/z where the report gives it (Spectronaut `FG.PrecMz`, DIA-NN
+`Precursor.Mz`) and with a boxed legend of its traces and markers above it, one time axis, every stored
+point joined by straight lines with a light fill to the baseline. The engine's XIC files hold no fragment
+m/z, so the legend gives none. In it: drag across a plot to zoom to that time, double-click (or `0`) to
+reset, `+`/`-` to zoom about the apex. By default the intensity axis fits 1.2 x the tallest stored point
+between the peak's start and stop, as Spectronaut's window does (where the report has no start or stop,
+within 0.05 min of its apex, and the view says which); "fit to the tallest" fits everything in view.
+Taller signal is cut at the top, each cut point marked with a triangle there and the traces named. (In
+Spectronaut's window some interfered ions are drawn off-scale even inside the window; which ones it leaves
+out is not in the factory report, so the view fits every ion and the legend can hide one.) A legend entry
+hides or shows its trace; hover reads out each trace's nearest stored point as stored; previous / next
+(or the arrow keys) step the same precursor through the comparison's runs, with an option to keep one
+intensity scale for all of them; Esc closes. The markers are the report's own, each named with the report
+column it comes from (`manifest.json` `xic.marks`): the apex, the peak's start and stop, the predicted
+retention time (DIA-NN `Predicted.RT`, Spectronaut `EG.RTPredicted`); a column the report lacks gives no
+marker and the view says so. `#p=<precursor>&s=<sample index>&xc=1` opens it from the address, with
+`xz=<from>-<to>`, `xfit=tall`, `xlock=1` and `xhide=<level>:<name>,...` for its settings. Colours and
+marker styles live in one place (`XV_STYLE` and the `--xv*` colours in the template), so the look of an
+engine's own XIC window can be matched there. Values below 1 are drawn as stored; for Spectronaut the view
+says in one line that its 21.3 window was seen to draw such traces at zero (`screen_xic.py` `OBSERVED`, an
+observation, carried as `manifest.json` `xic.observed`). The page uses no verdict words about a peak.
 
 Every precursor has a cell for every run, so a page can lay the traces out as precursors x samples
 without reading anything else. A cell carries `found` (1 when the report has a row there), the report's
-own apex (`apex`) and peak start and stop (`win`, from DIA-NN's `RT.Start`/`RT.Stop`; absent when the
-report does not record them, never made up) and, for a trace, `apex_in` (whether the apex falls inside
+own apex (`apex`), peak start and stop (`win`, from `RT.Start`/`RT.Stop`: DIA-NN's own, or Spectronaut's `EG.StartRT`/`EG.EndRT`,
+which `spectronaut_report.py` writes under those names when the report has both; the BGS Factory Report
+has neither, a report schema made in Spectronaut adds them) and predicted retention
+time (`pred`), each absent when the report does not record it, never made up, and, for a trace, `apex_in` (whether the apex falls inside
 the trace's time range). A cell without a trace says why in `none`: `no file`, `unreadable`, `two files`,
 `not in file` or `no key`. `manifest.json` `xic.cells` counts the cells by `found` and by what the files
 hold. Whether a trace exists where the report has no row depends on the engine's files, not on the

@@ -311,10 +311,15 @@ Read the run's XIC parquet for the protein's precursors. Show raw intensities; n
 for a sample with no trace says so. The mockup's shared-scale default is what makes weak samples look weak.
 Built (2026-12-02): `scripts/screen_xic.py`, one reader with a source per engine (DIA-NN `--xic` parquet, Spectronaut
 `.xic.db`), chosen by the report's own record; called by `make_screen_data.R`, written to `screen_data/xic/`.
-Intensities are kept to 4 significant digits for the page. Skyline's traces are a later source.
+Intensities and times are kept as stored, unrounded (from 2026-12-02; earlier screen data held 4 significant digits
+and says so on the page). Skyline's traces are a later source.
 On the three-block page (proposal, not yet approved): thumbnails under block 2, laid out like its grid (rows
 `gridRows()`, columns the comparison's samples), one time axis and intensity scale per row, not-found cells drawn
-when the file holds a trace and stated when not; a click opens the full trace with the cell's report numbers.
+when the file holds a trace and stated when not; a click opens a large view (asked for by Brett, 2026-12-02: readable
+at full size, zoomable, laid out like Spectronaut's own XIC window): MS2 above MS1 on one time axis, drag to zoom,
+by default the intensity axis fits 1.2 x the tallest point between the peak's start and stop (around the apex
+where there is none), as Spectronaut's window does, with cut traces marked; or fit to the tallest; legend toggles, hover readout of the stored values, previous / next
+run with an optional shared scale, the report's apex, peak window and predicted RT each named with its column.
 
 ## 6. Flags, and where they go
 
