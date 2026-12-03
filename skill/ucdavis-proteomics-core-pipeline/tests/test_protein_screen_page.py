@@ -7,6 +7,7 @@ installed, from the synthetic analysis that make_screen_data.R runs on (screen_f
 is loaded with --headless=new --virtual-time-budget=8000 --dump-dom, the browser found the way
 html_to_pdf.py finds it. Every test skips when there is no Chrome, Chromium or Edge.
 """
+import atexit
 import copy
 import html
 import json
@@ -43,6 +44,13 @@ UNIPROT = {"acc": "P10001", "id": "AAA_HUMAN", "reviewed": "UniProtKB reviewed (
            "uniprot_updated": "2026-09-02", "release": "2026_03", "fetched_at": "2026-10-28"}
 
 
+def _tmpdir(prefix):
+    """A temp folder removed when the test run ends."""
+    d = tempfile.mkdtemp(prefix=prefix)
+    atexit.register(shutil.rmtree, d, True)
+    return d
+
+
 def dump_dom(html_path, hash_=""):
     """The page's DOM after its scripts ran, from headless Chrome with a throwaway profile.
 
@@ -71,7 +79,7 @@ ALL_OPEN = "#open=weights,profile,sankey,health,picture"
 
 def make_page(*args, screen_data=FIXTURE):
     """make_protein_screen.py --offline -> the page's path."""
-    out = os.path.join(tempfile.mkdtemp(prefix="screen_page_"), "page.html")
+    out = os.path.join(_tmpdir("screen_page_"), "page.html")
     p = subprocess.run([sys.executable, SCRIPT, "--screen-data", screen_data, "--out", out, "--offline", *args],
                        capture_output=True, text=True)
     if p.returncode != 0:
@@ -91,10 +99,30 @@ def page_from_D(D, hash_=""):
     """Render D into the template directly (no CLI) -> dom."""
     with open(mps.TEMPLATE, encoding="utf-8") as fh:
         page = mps.render(fh.read(), D)
-    out = os.path.join(tempfile.mkdtemp(prefix="screen_page_"), "page.html")
+    out = os.path.join(_tmpdir("screen_page_"), "page.html")
     with open(out, "w", encoding="utf-8") as fh:
         fh.write(page)
     return dump_dom(out, hash_)
+
+
+def drive(D, hash_, js):
+    """Render D with `js` run after the page's own script (clicks, key presses, a pointer drag), -> dom.
+
+    `js` records what it sees in document.body.dataset (data-* attributes on <body> in the dumped DOM)."""
+    with open(mps.TEMPLATE, encoding="utf-8") as fh:
+        page = mps.render(fh.read(), D)
+    i = page.rindex("</body>")
+    page = page[:i] + "<script>\n(function () {\n" + js + "\n})();\n</script>\n" + page[i:]
+    out = os.path.join(_tmpdir("screen_page_"), "page.html")
+    with open(out, "w", encoding="utf-8") as fh:
+        fh.write(page)
+    return dump_dom(out, hash_)
+
+
+def body_data(dom):
+    """The data-* attributes of <body> (what a drive() script recorded)."""
+    m = re.search(r"<body([^>]*)>", dom)
+    return {k: html.unescape(v) for k, v in re.findall(r'data-([\w-]+)="([^"]*)"', m.group(1) if m else "")}
 
 
 def mini_D(protein="P10001", contrast=None, uniprot=None):
@@ -279,7 +307,7 @@ class MiniPageVariants(unittest.TestCase):
                                         r'refit differs from the delivered value by 5\.15e-05')
 
     def test_cutoffs_follow_the_manifest(self):
-        d = os.path.join(tempfile.mkdtemp(), "screen_data")
+        d = os.path.join(_tmpdir("screen_cut_"), "screen_data")
         shutil.copytree(FIXTURE, d, ignore=shutil.ignore_patterns("make.py", "__pycache__"))
         mp = os.path.join(d, "manifest.json")
         with open(mp) as fh:
@@ -361,7 +389,7 @@ class MiniPageVariants(unittest.TestCase):
         self.assertEqual(len(re.findall(r'<td class="qt-xth', r)), rows * cmp_n)  # laid out like the grid
         self.assertEqual(len(re.findall(r'<td class="qt-xth[^"]* none"', r)), rows)    # stated, not drawn
         self.assertEqual(len(re.findall(r'<td class="qt-xth nf"', r)), rows)          # drawn, marked not found
-        self.assertNotIn('class="qt-xpanel', r)                                       # the full trace opens on click
+        self.assertNotIn('id="qt-xv"', r)                                            # the full trace opens on click
         text = visible_text(dom)
         later = visible_text(re.search(r'<p class="qt-later".*?</p>', r, re.S).group(0))
         self.assertNotIn("the peaks (XICs)", later)                                  # on the page now
@@ -374,14 +402,14 @@ class MiniPageVariants(unittest.TestCase):
         # a click opens one full trace: the trace where the report has no row, its window, no quality numbers
         dom = page_from_D(D, "#p=%s&s=1&xc=1" % urllib.parse.quote(ids[0], safe=""))
         text = visible_text(dom)
-        self.assertEqual(len(re.findall(r'<div class="qt-xpanel', rendered(dom))), 1)
-        self.assertIn("trace, no row in the report", text)
-        self.assertIn("Peak start to stop as the report records them: 12.45–12.55 min", text)
+        self.assertEqual(len(re.findall(r'id="qt-xv"', rendered(dom))), 1)
+        self.assertIn("not found here", text)
+        self.assertIn("The shaded band between dashed lines is peak start to stop (12.450–12.550 min)", text)
         self.assertIn("so there are no quality numbers for it", text)
         dom = page_from_D(D, "#p=%s&s=0&xc=1" % urllib.parse.quote(ids[0], safe=""))
         text = visible_text(dom)
-        self.assertIn("This run’s XIC file holds no trace of this precursor.", text)
-        self.assertIn("the report records no peak start or stop, so no window is drawn", text)
+        self.assertIn("This run’s XIC file holds no trace of this precursor. Nothing is drawn for it.", text)
+        self.assertNotIn('data-xvplot', rendered(dom))
 
     def test_xic_block_built_without_this_proteins_traces_says_so(self):
         D = mini_D()
@@ -898,7 +926,7 @@ class RFixturePage(PageChecks, unittest.TestCase):
         import screen_fixture as fx
         if not fx.r_has(*fx.R_NEEDS):
             raise unittest.SkipTest("needs R with " + "/".join(fx.R_NEEDS))
-        tmp = tempfile.mkdtemp(prefix="screen_r_")
+        tmp = _tmpdir("screen_r_")
         s = fx.make_session(tmp)
         p = subprocess.run(["Rscript", os.path.join(SCRIPTS, "make_screen_data.R"), "--session", s["session"]],
                            capture_output=True, text=True)
@@ -914,7 +942,7 @@ class RFixturePage(PageChecks, unittest.TestCase):
 
 def build_list(*args, screen_data=FIXTURE):
     """make_protein_screen.py --top ... --offline -> (out dir, the list page's DOM)."""
-    out = os.path.join(tempfile.mkdtemp(prefix="screen_list_"), "top")
+    out = os.path.join(_tmpdir("screen_list_"), "top")
     p = subprocess.run([sys.executable, SCRIPT, "--screen-data", screen_data, "--out-dir", out, "--offline", *args],
                        capture_output=True, text=True)
     if p.returncode != 0:
@@ -961,7 +989,7 @@ class ListPage(unittest.TestCase):
     def test_an_adjusted_p_just_under_the_cutoff_does_not_print_as_the_cutoff(self):
         d = copy.deepcopy(mini_list_D())
         d["proteins"][0]["adjP"] = 0.04973
-        out = os.path.join(tempfile.mkdtemp(prefix="screen_list_"), "x.html")
+        out = os.path.join(_tmpdir("screen_list_"), "x.html")
         with open(mps.LIST_TEMPLATE, encoding="utf-8") as fh:
             open(out, "w", encoding="utf-8").write(mps.render(fh.read(), d))
         self.assertIn("0.0497", visible_text(dump_dom(out)))
@@ -984,7 +1012,7 @@ class ListPage(unittest.TestCase):
                              "url": "https://rest.uniprot.org/uniprotkb/%s.json" % r["pg"], "acc": "P12345"}
         if edit:
             edit(d)
-        out = os.path.join(tempfile.mkdtemp(prefix="screen_list_"), "x.html")
+        out = os.path.join(_tmpdir("screen_list_"), "x.html")
         with open(mps.LIST_TEMPLATE, encoding="utf-8") as fh:
             open(out, "w", encoding="utf-8").write(mps.render(fh.read(), d))
         return dump_dom(out)
@@ -1046,7 +1074,7 @@ class ListPage(unittest.TestCase):
         self.assertIn("Only 1 protein is called changed in B vs A", visible_text(dom))
         d = copy.deepcopy(mini_list_D())
         d["proteins"], d["called"] = [], 0
-        out = os.path.join(tempfile.mkdtemp(prefix="screen_list_"), "x.html")
+        out = os.path.join(_tmpdir("screen_list_"), "x.html")
         with open(mps.LIST_TEMPLATE, encoding="utf-8") as fh:
             open(out, "w", encoding="utf-8").write(mps.render(fh.read(), d))
         t = visible_text(dump_dom(out))
@@ -1057,7 +1085,7 @@ class ListPage(unittest.TestCase):
         d = copy.deepcopy(mini_list_D())
         d["proteins"][0]["names"] = "<img src=x onerror=alert(1)>"
         d["proteins"][0]["fact"] = "</script><b id=pwned>x</b>"
-        out = os.path.join(tempfile.mkdtemp(prefix="screen_list_"), "x.html")
+        out = os.path.join(_tmpdir("screen_list_"), "x.html")
         with open(mps.LIST_TEMPLATE, encoding="utf-8") as fh:
             open(out, "w", encoding="utf-8").write(mps.render(fh.read(), d))
         dom = dump_dom(out)
@@ -1069,13 +1097,256 @@ class ListPage(unittest.TestCase):
 def mini_list_D():
     import json as _json
     out, _ = None, None
-    tmp = os.path.join(tempfile.mkdtemp(prefix="screen_list_"), "top")
+    tmp = os.path.join(_tmpdir("screen_list_"), "top")
     subprocess.run([sys.executable, SCRIPT, "--screen-data", FIXTURE, "--out-dir", tmp, "--offline", "--top", "5"],
                    capture_output=True, text=True, check=True)
     with open(os.path.join(tmp, "index.html"), encoding="utf-8") as fh:
         m = re.search(r"const D = (\{.*?\});\nconst CT", fh.read(), re.S)
     return _json.loads(m.group(1))
 
+
+
+def xic_view_D(engine="DIA-NN", before=False):
+    """mini_D with a trace in every run of P10001's precursors: 21 points per trace, one peak at 12.50 min whose
+    height grows with the run's index, and in the first fragment a tall point at the first time (an interference).
+    DIA-NN's: fragment names as DIA-NN gives them, the report's peak start and stop; Spectronaut's: its names, the
+    predicted retention time, no start or stop, a fragment stored below 1 throughout, and the precursor m/z in the
+    rows. The first run of the comparison has no row in the report."""
+    import math
+    D = mini_D()
+    D["missing"].pop("xic", None)
+    S, ids = D["samples"], D["proteins"]["P10001"]["prec_ids"]
+    con = D["contrast"]
+    cmp_ = [i for i, g in enumerate(D["groups"]) if g in (con["num"], con["den"])]
+    rt = [12.30 + 0.02 * k for k in range(21)]
+    rt1 = [t + 0.0045 for t in rt]
+    sn = engine == "Spectronaut"
+    frags = ["y6+", "b3+", "y4+ -H2O"] if sn else ["y7^1", "b3^1", "y5^1"]
+    ms1 = ["mono-isotopic", "M+1"] if sn else ["ms1"]
+    D["xic"] = {}
+    for p in ids:
+        D["xic"][p] = {}
+        for j, smp in enumerate(S):
+            h = 1000.37 * (j + 1)
+            tr = [[f, 2, 0, [h * w * math.exp(-((k - 10) / 2.5) ** 2) for k in range(21)]]
+                  for f, w in zip(frags, (1, 0.6, 0.3))]
+            tr[0][3][0] = 9999.5 * (j + 1)
+            if sn:
+                tr[2][3] = [0.25 + 0.01 * k for k in range(21)]          # all below 1, as some Spectronaut traces are
+            tr += [[m, 1, 1, [h * 5 / (q + 1) * math.exp(-((k - 10) / 3) ** 2) for k in range(21)]] for q, m in enumerate(ms1)]
+            c = {"rt": [rt, rt1], "tr": tr, "found": 1, "apex": rt[10], "apex_in": 1}
+            if sn:
+                c["pred"] = 12.43
+            else:
+                c["win"] = [rt[7], rt[13]]
+            if j == cmp_[0]:
+                c = {"rt": [rt, rt1], "tr": tr, "found": 0}
+            D["xic"][p][smp] = c
+    D["xic_meta"] = {"engine": engine, "source": engine + "’s XIC files", "format": 2, "runs_without_file": [],
+                     "values": "intensities and times as %s stored them in its XIC files, unrounded" % engine,
+                     "marks": {"apex": "EG.ApexRT", "predicted": "EG.RTPredicted"} if sn
+                     else {"apex": "RT", "window": ["RT.Start", "RT.Stop"]}}
+    if sn:
+        D["xic_meta"]["observed"] = {"below_one": "Seen once: the engine's own window draws such traces at zero."}
+        for r in D["rows"]:
+            if r["Precursor.Id"] in ids:
+                r["FG.PrecMz"] = 512.25 + ids.index(r["Precursor.Id"])
+    if before:
+        D["xic_meta"].pop("format")
+        D["xic_meta"]["before"] = mps.XIC_BEFORE
+    return D, ids, cmp_, frags, ms1
+
+
+def xv_hash(pid, si, extra=""):
+    return "#p=%s&s=%d&xc=1%s" % (urllib.parse.quote(pid, safe=""), si, extra)
+
+
+# what a drive() script uses: the MS2 plot, its time range and the two panels' axis tops, a pointer event at a
+# share of its width
+XV_JS = """
+const plot = (lv) => document.querySelector('svg[data-xvplot][data-lv="' + (lv || 2) + '"]');
+const rec = (k) => { const p = plot(), q = plot(1); document.body.dataset[k] = p ? [p.dataset.t0, p.dataset.t1, p.dataset.top, q ? q.dataset.top : ''].join(' ') : 'none'; };
+const at = (type, share) => { const p = plot(), b = p.getBoundingClientRect();
+  p.dispatchEvent(new PointerEvent(type, { bubbles: true, clientX: b.left + b.width * share, clientY: b.top + b.height * 0.25, button: 0, pointerId: 1 })); };
+const head = () => { const h = document.getElementById('qt-xv-h'); return h ? h.textContent : 'closed'; };
+const key = (k) => document.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true }));
+"""
+
+
+@unittest.skipUnless(BROWSER, "no Chrome, Chromium or Edge found")
+class XicView(unittest.TestCase):
+    """The large XIC view a picture opens: drawn from the stored points, zoomable, and stepping through the runs."""
+
+    @staticmethod
+    def nums(v):
+        return [float(x) for x in v.split()]
+
+    def test_ms2_above_ms1_every_stored_point_and_the_records_markers(self):
+        D, ids, cmp_, frags, ms1 = xic_view_D("DIA-NN")
+        si = cmp_[1]
+        dom = page_from_D(D, xv_hash(ids[0], si))
+        self.assertIn('data-render="ok"', dom, render_state(dom))
+        r = rendered(dom)
+        self.assertEqual(len(re.findall(r'role="dialog"', r)), 1)
+        self.assertEqual(re.findall(r'class="xv-tr" data-lv="2" data-name="([^"]+)"', r), frags)   # names as given
+        self.assertEqual(re.findall(r'class="xv-tr" data-lv="1" data-name="([^"]+)"', r), ms1)
+        self.assertLess(r.index('data-lv="2"'), r.index('data-lv="1"'))                       # MS2 above MS1
+        self.assertEqual(len(re.findall(r"<circle ", re.search(r'data-name="y7\^1".*?</g></g>', r, re.S).group(0))), 21)
+        self.assertEqual(sorted(set(re.findall(r'data-mk="(\w+)"', r))), ["apex", "win"])        # no predicted RT here
+        text = visible_text(dom)
+        self.assertIn("joined by straight lines: nothing is smoothed, filled in or interpolated, and zooming only "
+                      "changes the axes", text)
+        self.assertIn("The dotted grey line is the apex (12.500 min), from RT in ", text)
+        self.assertIn("The shaded band between dashed lines is peak start to stop (12.440–12.560 min), from RT.Start "
+                      "and RT.Stop in ", text)
+        self.assertIn("No predicted retention time: the report has no column for it.", text)
+        self.assertIn("No m/z in the panel titles", text)
+        self.assertIn("it gives no fragment m/z, which the XIC file does not hold", text)
+        # the legend above each panel: its traces, then the markers drawn there
+        lg = re.findall(r'<div class="lg".*?</div>', r, re.S)
+        self.assertEqual(len(lg), 2)
+        self.assertEqual(re.findall(r'data-act="xv-hide:2:\d+"[^>]*>.*?</svg>([^<]+)</button>', lg[0]), frags)
+        self.assertIn("Peak start to stop", lg[0])
+        self.assertIn("Apex", lg[0])
+        view = visible_text(re.search(r'id="qt-xv".*?Esc close', r, re.S).group(0)).lower()
+        for word in ("good", "bad", "poor", "trustworthy", "reliable", "noisy"):
+            self.assertNotIn(word, view)
+        # the first run of the comparison has no report row: its trace, no apex or window
+        dom = page_from_D(D, xv_hash(ids[0], cmp_[0]))
+        self.assertEqual(re.findall(r'data-mk="(\w+)"', rendered(dom)), [])
+        self.assertIn("No peak start or stop, apex or predicted retention time: the report has no row for this "
+                      "precursor in this run.", visible_text(dom))
+
+    def test_spectronauts_markers_and_screen_data_from_before(self):
+        D, ids, cmp_, frags, ms1 = xic_view_D("Spectronaut")
+        dom = page_from_D(D, xv_hash(ids[0], cmp_[1]))
+        r, text = rendered(dom), visible_text(dom)
+        self.assertEqual(sorted(set(re.findall(r'data-mk="(\w+)"', r))), ["apex", "pred"])
+        self.assertIn("The dash-dot line is the predicted retention time (12.430 min), from EG.RTPredicted in ", text)
+        self.assertIn("The dotted grey line is the apex (12.500 min), from EG.ApexRT in ", text)
+        self.assertIn("No peak start or stop is drawn: the report has no column for them.", text)
+        self.assertIn("Each intensity axis fits the tallest stored point within 0.05 min of the apex (× 1.2): the "
+                      "report has no start or stop to fit to.", text)
+        self.assertIn("Seen once: the engine's own window draws such traces at zero.", text)    # the observed note
+        self.assertIn("MS2 XIC · 512.250 m/z", text)                                         # titled with the m/z
+        self.assertIn("Predicted retention time", re.findall(r'<div class="lg".*?</div>', r, re.S)[0])
+        self.assertEqual(re.findall(r'class="xv-tr" data-lv="1" data-name="([^"]+)"', r), ms1)
+        D, ids, cmp_, _, _ = xic_view_D("Spectronaut", before=True)
+        for c in D["xic"][ids[0]].values():
+            c.pop("pred", None)
+        text = visible_text(page_from_D(D, xv_hash(ids[0], cmp_[1])))
+        self.assertIn("its intensities are rounded to 4 significant digits", text)
+        self.assertIn("No predicted retention time: this screen data predates it.", text)
+
+    def test_screen_data_from_before_is_named_so_by_the_page_data(self):
+        man = mps.load_manifest(FIXTURE)
+        idx = mps.parse_index(os.path.join(FIXTURE, "index.tsv"))
+        rec = mps.read_record(FIXTURE, next(r for r in idx if r["Protein.Group"] == "P10001"), man)
+        man["xic"] = {"built": True, "engine": "DIA-NN", "values": "intensities as DIA-NN stored them, to 4 significant digits"}
+        xm = mps.page_data(man, rec, None, None, index_rows=idx, uniprot_reason="offline")["xic_meta"]
+        self.assertEqual(xm.get("before"), mps.XIC_BEFORE)
+        man["xic"].update(format=mps.XIC_FORMAT, marks={"apex": "RT"})
+        xm = mps.page_data(man, rec, None, None, index_rows=idx, uniprot_reason="offline")["xic_meta"]
+        self.assertNotIn("before", xm)
+        self.assertEqual(xm["marks"], {"apex": "RT"})
+
+    def test_drag_zooms_the_time_the_intensity_follows_and_double_click_resets(self):
+        D, ids, cmp_, _, _ = xic_view_D()
+        si = cmp_[1]
+        dom = drive(D, xv_hash(ids[0], si, "&xfit=tall"), XV_JS + """
+rec('full'); at('pointerdown', 0.4); at('pointermove', 0.6); at('pointerup', 0.6); rec('zoomed');
+plot().dispatchEvent(new MouseEvent('dblclick', { bubbles: true })); rec('reset');""")
+        d = body_data(dom)
+        full, zoomed, reset = self.nums(d["full"]), self.nums(d["zoomed"]), self.nums(d["reset"])
+        self.assertLess(full[0], zoomed[0])
+        self.assertLess(zoomed[1], full[1])
+        self.assertLess(zoomed[0], 12.50)
+        self.assertLess(12.50, zoomed[1])
+        self.assertAlmostEqual(full[2], 9999.5 * (si + 1) * 1.05, places=3)     # the tallest stored point: the interference
+        self.assertAlmostEqual(zoomed[2], 1000.37 * (si + 1) * 1.05, places=3)  # zoomed past it: the peak's own top
+        self.assertEqual(reset, full)
+
+    def test_fit_to_the_peak_by_default_cut_traces_marked_and_one_scale_for_every_run(self):
+        D, ids, cmp_, _, _ = xic_view_D()
+        si = cmp_[1]
+        h = 1000.37 * (si + 1)
+        dom = page_from_D(D, xv_hash(ids[0], si))
+        r, text = rendered(dom), visible_text(dom)
+        tops = [float(t) for t in re.findall(r'data-xvplot="1" data-lv="\d" data-t0="[^"]+" data-t1="[^"]+" data-top="([^"]+)"', r)]
+        self.assertAlmostEqual(tops[0], h * 1.2, places=3)                 # MS2: the tallest point inside the band
+        self.assertAlmostEqual(tops[1], h * 5 * 1.2, places=3)             # MS1: its own
+        self.assertIn("Each intensity axis fits the tallest stored point between the peak’s start and stop (× 1.2).", text)
+        self.assertIn("Cut at the top of the axis (each cut point marked with a triangle there): y7^1.", text)
+        self.assertEqual(re.findall(r'class="xv-cut" data-name="([^"]+)"', r), ["y7^1"])   # marked where it is cut
+        self.assertEqual(len(re.findall(r"<path ", re.search(r'class="xv-cut".*?</g>', r, re.S).group(0))), 1)
+        dom = page_from_D(D, xv_hash(ids[0], si, "&xlock=1"))
+        top = float(re.search(r'data-lv="2" data-t0="[^"]+" data-t1="[^"]+" data-top="([^"]+)"', dom).group(1))
+        # each run's own top, the largest kept: the run with no report row has no band, so its tallest point counts
+        own = [9999.5 * (j + 1) * 1.05 if j == cmp_[0] else 1000.37 * (j + 1) * 1.2 for j in cmp_]
+        self.assertAlmostEqual(top, max(own), places=3)
+        self.assertIn("One intensity scale for every run of the comparison", visible_text(dom))
+        dom = drive(D, xv_hash(ids[0], si), XV_JS + """
+rec('peak'); document.querySelector('[data-act="xv-fit-tall"]').click(); rec('tall');""")
+        d = body_data(dom)
+        self.assertAlmostEqual(self.nums(d["peak"])[2], h * 1.2, places=3)
+        self.assertAlmostEqual(self.nums(d["tall"])[2], 9999.5 * (si + 1) * 1.05, places=3)
+
+    def test_the_legend_hides_and_shows_a_fragment(self):
+        D, ids, cmp_, frags, _ = xic_view_D()
+        dom = drive(D, xv_hash(ids[0], cmp_[1]), XV_JS + """
+const n = () => document.querySelectorAll('g.xv-tr[data-lv="2"]').length + ' ' + document.querySelector('[data-act="xv-hide:2:0"]').getAttribute('aria-pressed');
+document.body.dataset.before = n();
+document.querySelector('[data-act="xv-hide:2:0"]').click(); document.body.dataset.hidden = n();
+document.body.dataset.names = [...document.querySelectorAll('g.xv-tr[data-lv="2"]')].map(g => g.dataset.name).join('|');
+document.body.dataset.focus = document.activeElement.dataset.act || '';
+document.querySelector('[data-act="xv-hide:2:0"]').click(); document.body.dataset.shown = n();""")
+        d = body_data(dom)
+        self.assertEqual((d["before"], d["hidden"], d["shown"]), ("3 true", "2 false", "3 true"))
+        self.assertEqual(d["names"], "|".join(frags[1:]))
+        self.assertEqual(d["focus"], "xv-hide:2:0")                          # the keyboard stays on the control
+
+    def test_previous_and_next_step_through_the_comparisons_runs_and_keys_work(self):
+        D, ids, cmp_, _, _ = xic_view_D()
+        dom = drive(D, xv_hash(ids[0], cmp_[1]), XV_JS + """
+document.body.dataset.h0 = head();
+document.querySelector('[data-act="xv-next"]').click(); document.body.dataset.h1 = head();
+document.querySelector('[data-act="xv-prev"]').click(); document.querySelector('[data-act="xv-prev"]').click();
+document.body.dataset.h2 = head();
+key('ArrowRight'); document.body.dataset.h3 = head();
+key('Escape'); document.body.dataset.h4 = head();
+document.body.dataset.focus = document.activeElement ? (document.activeElement.dataset.act || document.activeElement.tagName) : '';""")
+        d = body_data(dom)
+        k = len(cmp_)
+        self.assertIn(" in ", d["h0"])
+        names = [d["h0"], d["h1"], d["h2"], d["h3"]]
+        runs = [cmp_[1], cmp_[2 % k], cmp_[0], cmp_[1]]
+        for h, i in zip(names, runs):
+            self.assertIn("(" + D["groups"][i] + ")", h)
+        self.assertNotEqual(d["h0"], d["h1"])
+        self.assertEqual(d["h0"], d["h3"])
+        self.assertEqual(d["h4"], "closed")                                   # Esc closes
+        self.assertTrue(d["focus"].startswith("xc:"), d["focus"])            # back on a picture
+
+    def test_hover_reads_out_the_stored_values(self):
+        D, ids, cmp_, _, _ = xic_view_D()
+        si = cmp_[1]
+        v = D["xic"][ids[0]][D["samples"][si]]["tr"][0][3][10]
+        dom = drive(D, xv_hash(ids[0], si), XV_JS + """
+const p = plot(), t0 = +p.dataset.t0, t1 = +p.dataset.t1, m = p.getScreenCTM(), pt = p.createSVGPoint();
+pt.x = 78 + (1000 - 78 - 16) * (12.5 - t0) / (t1 - t0); pt.y = 100;
+const s = pt.matrixTransform(m);
+p.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: s.x, clientY: s.y, pointerId: 1 }));
+document.body.dataset.ro = document.getElementById('qt-xv-ro').textContent;""")
+        ro = body_data(dom)["ro"]
+        self.assertIn("y7^1 %s at 12.5 min" % repr(v).rstrip("0").rstrip("."), ro.replace("12.500000000000002", "12.5"))
+
+    def test_larger_pictures(self):
+        D, ids, cmp_, _, _ = xic_view_D()
+        dom = drive(D, "", """
+const w = () => document.querySelector('td.qt-xth svg').getAttribute('width');
+document.body.dataset.small = w(); document.querySelector('[data-act="xbig"]').click(); document.body.dataset.big = w();""")
+        d = body_data(dom)
+        self.assertEqual((d["small"], d["big"]), ("66", "124"))
 
 if __name__ == "__main__":
     unittest.main()

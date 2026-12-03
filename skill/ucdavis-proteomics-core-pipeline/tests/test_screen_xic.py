@@ -2,8 +2,8 @@
 """The protein screen's XICs (design section 5.9): one reader, screen_xic.py, for DIA-NN's and Spectronaut's files.
 
 Checked on made-up files in each engine's layout (xic_fixture.py): the right reader runs for the engine the
-report's record names; intensities are the stored ones (to 4 significant digits), never smoothed and never
-filled; a run without a file and a precursor without a trace are left out and listed; DIA-NN's "index" rows
+report's record names; intensities and times are the stored ones, unrounded, never smoothed and never
+filled; the report's apex, peak window and predicted retention time ride with each cell; a run without a file and a precursor without a trace are left out and listed; DIA-NN's "index" rows
 are not traces. Then end to end on the synthetic DIA-NN and Spectronaut sessions (make_screen_data.R ->
 make_protein_screen.py -> headless Chrome): the manifest describes the block and hashes its parts, the page
 draws one panel per sample, says which have no trace, and a Spectronaut page never says DIA-NN.
@@ -42,16 +42,32 @@ def read_part(out, name="part-0001.json.gz"):
         return json.load(fh)
 
 
-def as4(x):
-    return float("%.4g" % x)
+def f32(x):
+    """x as float32 (the type both engines store), back as a Python float."""
+    import struct
+    return struct.unpack("<f", struct.pack("<f", x))[0]
+
+
+def same32(got, want):
+    """Each written number reads back as the very float32 the file holds: nothing rounded."""
+    return len(got) == len(want) and all(f32(g) == f32(w) for g, w in zip(got, want))
 
 
 class Numbers(unittest.TestCase):
-    def test_intensity_text(self):
-        self.assertEqual([sx.num(x) for x in (0.0, 451.00876, 21015.0, 0.97000003, 9876.0, 1234567.0, 3.2e-05)],
-                         ["0", "451", "21020", "0.97", "9876", "1235000", "3.2e-05"])
-        for x in (0.0, 451.00876, 0.97000003, 1234567.0, 3.2e-05):
-            self.assertEqual(json.loads(sx.num(x)), as4(x))
+    def test_intensity_text_is_the_stored_value_unrounded(self):
+        xs = [f32(x) for x in (0.0, 451.00876, 21015.0, 0.9892, 9876.0, 1234567.0, 3.2e-05, 10633.452, 463187.5)]
+        self.assertEqual([sx.num(x) for x in xs],
+                         ["0", "451.00876", "21015", "0.9892", "9876", "1234567", "3.2e-05", "10633.452", "463187.5"])
+        for x in xs:
+            self.assertEqual(f32(json.loads(sx.num(x))), x)               # reads back as the same float32
+        self.assertEqual(sx.num(0.1 + 0.2, f32=False), "0.30000000000000004")   # a float64 column: written in full
+        self.assertEqual(sx.num(float("nan")), "null")                      # not a number: no value made up
+
+    def test_a_cell_carries_the_reports_predicted_retention_time(self):
+        self.assertEqual(json.loads("{" + sx.cell_extra(True, [12.5, 12.4, 12.6, 12.43], (12.2, 12.8))[1:] + "}"),
+                         {"found": 1, "apex": 12.5, "win": [12.4, 12.6], "pred": 12.43, "apex_in": 1})
+        self.assertEqual(json.loads("{" + sx.cell_extra(True, [12.5, None, None, None])[1:] + "}"),
+                         {"found": 1, "apex": 12.5})                         # not recorded: not made up
 
     def test_engine_names(self):
         self.assertEqual([sx.engine_of(e) for e in ("DIA-NN", "Spectronaut", "DIA-NN (FragPipe)", "Sage", None)],
@@ -124,8 +140,8 @@ class DiannReader(unittest.TestCase):
             for lab, (lvl, rt, v) in want.items():
                 self.assertEqual(got[lab][0], lvl)
                 self.assertEqual(len(got[lab][2]), len(v))       # not a point added or dropped
-                self.assertEqual(got[lab][2], [as4(y) for y in v])
-                self.assertEqual(got[lab][1], [round(t, 4) for t in rt])
+                self.assertTrue(same32(got[lab][2], v), lab)          # as stored, unrounded
+                self.assertTrue(same32(got[lab][1], rt), lab)
             self.assertEqual(len(cell["rt"]), 2)                 # the fragments share one time axis, MS1 has its own
         self.assertNotIn("index", json.dumps(part))
 
@@ -215,8 +231,8 @@ class SpectronautReader(unittest.TestCase):
         got = [(lab, lvl, cell["rt"][g], v) for lab, lvl, g, v in cell["tr"]]
         self.assertEqual([(g[0], g[1]) for g in got], [(w[0], w[1]) for w in want])   # MS1 isotopes, then by rank
         for g, w in zip(got, want):
-            self.assertEqual(g[2], [round(t, 4) for t in w[2]])                       # the axis slice, not the padding
-            self.assertEqual(g[3], [as4(y) for y in w[3]])
+            self.assertTrue(same32(g[2], w[2]))                                       # the axis slice, not the padding
+            self.assertTrue(same32(g[3], w[3]))                                       # as stored, unrounded
         self.assertEqual(len(cell["rt"]), 2)
 
     def test_found_beside_the_report(self):
@@ -267,7 +283,7 @@ class EndToEnd(unittest.TestCase):
                                    cls.dn["session"]], capture_output=True, text=True)
         # Spectronaut: the databases in their own folder (--xic), keyed by FG.XICDBID; all 9 runs
         os.makedirs(os.path.join(cls.tmp, "sn"))
-        cls.sn = snf.make_session(os.path.join(cls.tmp, "sn"))
+        cls.sn = snf.make_session(os.path.join(cls.tmp, "sn"), boundaries=True)     # with EG.StartRT / EG.EndRT
         rows = report_rows(cls.sn["report"], ["Run", "FG.XICDBID"])
         keys = sorted({r["FG.XICDBID"] for r in rows})
         cls.sn_dbs = os.path.join(cls.tmp, "sn", "results", "synthetic_XIC-DBs")
@@ -292,6 +308,9 @@ class EndToEnd(unittest.TestCase):
         x = m["xic"]
         self.assertEqual((x["built"], x["engine"], x["runs_without_file"]), (True, "DIA-NN", ["S-09.a"]))
         self.assertIn("not smoothed and no point filled in here", x["values"])
+        self.assertIn("unrounded", x["values"])
+        self.assertEqual(x["format"], sx.FORMAT)
+        self.assertEqual(x["marks"], {"apex": "RT"})            # this report has no RT.Start/RT.Stop and no Predicted.RT
         self.assertIn("xic/part-0001.json.gz", m["parts"])
         self.assertNotIn("parts", x)
         part = read_part(os.path.join(self.dn["output"], "screen_data"))
@@ -315,6 +334,15 @@ class EndToEnd(unittest.TestCase):
         part = read_part(os.path.join(self.sn["output"], "screen_data"))
         cell = next(iter(part["P00006"].values()))["S-01.a"]
         self.assertEqual([t[0] for t in cell["tr"] if t[1] == 1], ["mono-isotopic", "M+1", "M+2"])
+        # the markers' columns under Spectronaut's own names, and its predicted retention time in each found cell
+        self.assertEqual(x["marks"], {"apex": "EG.ApexRT", "predicted": "EG.RTPredicted",
+                                      "window": ["EG.StartRT", "EG.EndRT"]})
+        self.assertIn("flat at zero", x["observed"]["below_one"])
+        found = [c for p in part["P00006"].values() for c in p.values() if c["found"]]
+        self.assertTrue(found and all(abs(c["pred"] - (c["apex"] - 0.05)) < 1e-6 for c in found))
+        self.assertTrue(all(abs(c["win"][0] - (c["apex"] - 0.06)) < 1e-6 and abs(c["win"][1] - (c["apex"] + 0.06)) < 1e-6
+                            for c in found))
+        self.assertFalse(any("pred" in c for p in part["P00006"].values() for c in p.values() if not c["found"]))
 
     def test_dia_nn_without_xic_files_is_skipped_with_the_reason(self):
         d = tempfile.mkdtemp(dir=self.tmp)
@@ -387,8 +415,14 @@ class EndToEnd(unittest.TestCase):
             text = visible_text(d)
             self.assertEqual(re.findall(r".{0,60}(?:DIA-NN|QuantUMS|undefined|NaN|\[object).{0,40}", text), [], view)
             self.assertIn("Spectronaut’s XIC databases", text)
-        self.assertIn("one line per isotope Spectronaut traced", text)       # the opened full trace
-        self.assertIn("the report records no peak start or stop", text)
+        self.assertIn("MS1 XIC", text)                                        # the opened view: MS1 under MS2
+        self.assertIn("from EG.ApexRT in ", text)                             # each marker's column, Spectronaut's name
+        self.assertIn("is peak start to stop", text)                          # the band, from EG.StartRT and EG.EndRT
+        self.assertIn("from EG.StartRT and EG.EndRT in ", text)
+        self.assertRegex(text, r"MS2 XIC · \d+\.\d{3} m/z")                     # titled with FG.PrecMz
+        # the synthetic XIC databases' traces lie away from the report's times: said so, and the axis fits what is shown
+        self.assertIn("from EG.StartRT and EG.EndRT in search/report.parquet; outside the time shown", text)
+        self.assertIn("Nothing above zero is stored inside the peak’s span in the time shown", text)
 
 if __name__ == "__main__":
     unittest.main()
