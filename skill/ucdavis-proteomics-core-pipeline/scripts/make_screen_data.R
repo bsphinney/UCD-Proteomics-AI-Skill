@@ -359,7 +359,7 @@ have <- local({ sch <- nanoparquet::read_parquet_schema(report_f); sch$name[!is.
 # A declared report: also the engine's OWN columns (those its adapter kept under the engine's names, e.g.
 # Spectronaut's EG.PEP, FG.MS2RawQuantity, FG.XICDBID), and Stripped.Sequence -- its precursor ids carry the
 # engine's modification names, so the page takes each precursor's peptide from the report, not from the id.
-DE_NAMED <- c(REPORT_COLS, "Protein.Names", "Genes", "Stripped.Sequence", "Modified.Sequence", "Precursor.Charge",
+DE_NAMED <- c(REPORT_COLS, "RT.Start", "RT.Stop", "Protein.Names", "Genes", "Stripped.Sequence", "Modified.Sequence", "Precursor.Charge",
               "Lib.Q.Value", "Lib.PG.Q.Value", "Q.Value", "PG.Q.Value", "Global.Q.Value", "Global.PG.Q.Value")
 own_cols <- if (is.null(declared)) character() else setdiff(have, DE_NAMED)
 if (!is.null(declared)) REPORT_COLS <- c(REPORT_COLS, "Stripped.Sequence", own_cols)
@@ -838,11 +838,27 @@ xic <- optional("xic", {
   key_col <- if (identical(origin$engine, "Spectronaut")) "FG.XICDBID" else "Precursor.Id"
   if (!key_col %in% names(rep)) stop(sprintf("the report has no %s column, which is how %s's XIC files name a precursor",
                                              key_col, origin$engine))
-  # The peak's start and stop as the report records them (DIA-NN: RT.Start / RT.Stop; Spectronaut's own
-  # EG.StartRT / EG.EndRT, when its report kept them), read beside rep: same file, same rows.
-  win_cols <- Filter(function(w) all(w %in% have), list(c("RT.Start", "RT.Stop"), c("EG.StartRT", "EG.EndRT")))
+  # The markers the page draws on a trace, each from the report's own column when it has one, read beside rep
+  # (same file, same rows): the peak's start and stop (DIA-NN's RT.Start / RT.Stop; Spectronaut's EG.StartRT /
+  # EG.EndRT, which spectronaut_report.py writes under those names when the report has them) and the predicted
+  # retention time (DIA-NN: Predicted.RT; Spectronaut: EG.RTPredicted). A column the report lacks gives no
+  # marker, never a made-up one; the markers' columns are recorded under the engine's own names (engine_name).
+  WIN_COLS <- list(c("RT.Start", "RT.Stop"))
+  PRED_COLS <- c("Predicted.RT", "EG.RTPredicted")
+  win_cols <- Filter(function(w) all(w %in% have), WIN_COLS)
   win <- if (length(win_cols)) as.data.frame(nanoparquet::read_parquet(report_f, col_select = win_cols[[1]])) else NULL
   if (!is.null(win) && nrow(win) != nrow(rep)) win <- NULL
+  pred_col <- intersect(PRED_COLS, have)[1]
+  pred <- if (!is.na(pred_col)) nanoparquet::read_parquet(report_f, col_select = pred_col)[[1]] else NULL
+  if (!is.null(pred) && length(pred) != nrow(rep)) pred <- NULL
+  # a column as the engine names it: a declared report's own map (e.g. RT <- EG.ApexRT), else its own name
+  engine_name <- function(col) {
+    m <- report_declared$columns[[col]]
+    if (is.character(m) && length(m) == 1L && nzchar(m) && m != "placeholder") m else col
+  }
+  marks <- list(apex = engine_name("RT"),
+                window = if (!is.null(win)) unname(vapply(win_cols[[1]], engine_name, "")) else NULL,
+                predicted = if (!is.null(pred)) engine_name(pred_col) else NULL)
   num_or_null <- function(v) if (is.null(v) || is.na(v)) NULL else round(as.numeric(v), 4)
   job <- list(samples = arr(samples), parts = lapply(seq_along(chunks), function(ci) list(
     name = sprintf("part-%04d.json.gz", ci),
@@ -855,14 +871,15 @@ xic <- optional("xic", {
         if (length(k) == 1L) k else ""          # none, or two (which one is meant is not recorded): no trace
       }, "")
       lapply(seq_along(ids), function(j) {
-        # the report's row in each run where it has one: apex, start, stop (null where not recorded)
+        # the report's row in each run where it has one: apex, start, stop, predicted (null where not recorded)
         rj <- ri[rep$Precursor.Id[ri] == ids[j]]
         rows <- setNames(lapply(rj, function(r) list(num_or_null(rep$RT[r]),
                            if (is.null(win)) NULL else num_or_null(win[[1]][r]),
-                           if (is.null(win)) NULL else num_or_null(win[[2]][r]))), as.character(rep$Run[rj]))
+                           if (is.null(win)) NULL else num_or_null(win[[2]][r]),
+                           if (is.null(pred)) NULL else num_or_null(pred[r]))), as.character(rep$Run[rj]))
         list(ids[j], keys[[j]], if (length(rows)) rows else structure(list(), names = character()))
       })
-    }), chunks[[ci]]))))
+    }), chunks[[ci]]))), marks = marks)
   job_f <- file.path(out_dir, "xic_job.json")
   writeLines(as.character(to_json(job)), job_f, useBytes = TRUE)
   py <- Sys.which("python3")

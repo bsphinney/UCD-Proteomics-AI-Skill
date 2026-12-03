@@ -19,30 +19,40 @@ The one XIC reader behind the protein screen's step 4 (design section 5.9), with
                whose FGID is the report's FG.XICDBID.
 
 Which reader runs is the report's own record (--engine: make_screen_data.R passes manifest report_origin),
-never a guess from the files. Intensities are written as the engine stored them, rounded to 4 significant
-digits for the page (retention times to 4 decimals of a minute); this script never smooths them, never
-fills them, and adds nothing where a point is absent. What the engine did before storing them is its own.
+never a guess from the files. Intensities and times are written as the engine stored them: each number in the
+fewest digits that read back as the same stored value (float32 for both engines' files today; a float64
+column is written in full), never rounded further. This script never smooths them, never fills them, and
+adds nothing where a point is absent (a stored value that is not a number is written as null). What the
+engine did before storing them is its own.
 A run with no XIC file, and a precursor with no trace in a run, are left out and the page says so.
 
 --job (written by make_screen_data.R) names the runs and, per screen-data part, each protein group's
 precursors: {"samples": [run, ...], "parts": [{"name": "part-0001.json.gz",
-"proteins": {pg: [[precursor id, key, {run: [apex, start, stop]}], ...]}}]} (key: the precursor id for
-DIA-NN, FG.XICDBID for Spectronaut; the third item, the report's row in each run where the precursor has
-one: its apex retention time and, when the report records them, its peak's start and stop, null if not).
+"proteins": {pg: [[precursor id, key, {run: [apex, start, stop, predicted]}], ...]}}], "marks": {...}}
+(key: the precursor id for DIA-NN, FG.XICDBID for Spectronaut; the third item, the report's row in each run
+where the precursor has one: its apex retention time and, when the report records them, its peak's start
+and stop and its predicted retention time, null if not; "marks": the report column each of those came
+from, under the engine's own name, copied into the summary so the page can say where each marker is from).
 Writes <out-dir>/xic/<part name>: {pg: {precursor id: {run: cell}}}, one cell for EVERY run of the
 analysis, so a page can lay the traces out as precursors x samples without reading anything else:
   traced:     {"rt": [[minutes, ...], ...], "tr": [[label, ms level, rt index, [intensity, ...]], ...],
-               "found": 1|0, "apex": min, "win": [start, stop], "apex_in": 1|0}
-  not traced: {"none": why, "found": 1|0, "apex": min, "win": [start, stop]}
-"found" is whether the report has a row for the precursor in that run (1) or not (0); "apex" and "win"
-are the report's own, present only when the report records them; "apex_in" says whether the apex falls
-inside the trace's time range. "why" is one of: "no file" (no XIC file for the run), "unreadable" (its
-file could not be read), "two files" (two files claim the run), "not in file" (the run's file holds no
-trace of this precursor), "no key" (the report gives no single XIC key for the precursor).
+               "found": 1|0, "apex": min, "win": [start, stop], "pred": min, "apex_in": 1|0}
+  not traced: {"none": why, "found": 1|0, "apex": min, "win": [start, stop], "pred": min}
+"found" is whether the report has a row for the precursor in that run (1) or not (0); "apex", "win" and
+"pred" (the predicted retention time) are the report's own, present only when the report records them;
+"apex_in" says whether the apex falls inside the trace's time range. "why" is one of: "no file" (no XIC
+file for the run), "unreadable" (its file could not be read), "two files" (two files claim the run), "not
+in file" (the run's file holds no trace of this precursor), "no key" (the report gives no single XIC key
+for the precursor). The summary's "format" is FORMAT (2: values unrounded, "pred" carried); screen data
+written before it has no "format", intensities rounded to 4 significant digits and no "pred".
 Prints one JSON summary on stdout:
 built (true, or false with `reason`), the engine and source, each run's file with its sha256, the
 runs without a file, what was left out, the size per run, and the parts written with their sha256.
 Exit 0 = summary printed (built or not); 2 = wrong arguments.
+
+Observed, not documented: Spectronaut 21.3's own XIC window (its Windows GUI, 2026-12-02, one experiment of
+18 runs) drew a fragment trace whose stored values are all below 1 as a flat line at zero. The values are
+kept as stored here; the summary's "observed" lets the page say this in one line (OBSERVED).
 
 Needs pyarrow for DIA-NN's files (sqlite3, base64 and struct, from the standard library, for
 Spectronaut's). Must run on Python 3.9.
@@ -63,8 +73,14 @@ sys.path.insert(0, HERE)
 from check_report_runs import run_name  # noqa: E402  (THE run name of a raw file: no folder, no extension)
 from safe_write import sha256_file  # noqa: E402  (THE chunked sha256)
 
-DIGITS = 4          # significant digits of an intensity on the page
-RT_DECIMALS = 4     # decimals of a retention time (minutes)
+FORMAT = 2          # the xic/ layout: 2 = values as stored (unrounded) and "pred"; before it, 4 significant digits
+RT_DECIMALS = 4     # decimals of a retention time the report gives (apex, start, stop, predicted), as make_screen_data.R
+_F32 = struct.Struct("<f")
+OBSERVED = {   # what an engine's own XIC display was seen to do, for the page to say (see the module notes)
+    "Spectronaut": {"below_one": "Spectronaut 21.3’s own XIC window was seen to draw a trace whose stored values are "
+                                 "all below 1 as flat at zero (observed 2026-12-02, recorded in screen_xic.py); here "
+                                 "they are drawn as stored."},
+}
 ENGINES = {
     "DIA-NN": {"label": "DIA-NN’s XIC files (--xic), one .xic.parquet per run", "pattern": "*.xic.parquet",
                "suffix": ".xic.parquet"},
@@ -89,15 +105,27 @@ def engine_of(name):
 
 # ---- numbers as the page gets them -----------------------------------------------------------
 
-def num(x, digits=DIGITS):
-    """An intensity as JSON text, to `digits` significant digits; an integer when it is one."""
+def num(x, f32=True):
+    """A stored number as JSON text, unrounded: the fewest significant digits that read back as the same
+    float32 (f32, the type both engines store) or float64 value; an integer when it is one; null when the
+    stored value is not a finite number."""
+    if x != x or x in (float("inf"), float("-inf")):
+        return "null"
     if x == 0:
         return "0"
-    s = "%.*g" % (digits, x)
+    s = None
+    if f32:
+        for p in range(6, 10):            # %g drops trailing zeros: 6 digits give the shortest form when it is <= 6
+            t = "%.*g" % (p, x)
+            if _F32.unpack(_F32.pack(float(t)))[0] == x:
+                s = t
+                break
+    if s is None:
+        s = repr(float(x))
     v = float(s)
     if v == int(v) and abs(v) < 1e15:
         return str(int(v))
-    return s if "e" in s else repr(v)
+    return repr(v) if "e" not in s else s
 
 
 def rt_text(x):
@@ -110,10 +138,12 @@ def arr(values, f):
     return "[" + ",".join(f(v) for v in values) + "]"
 
 
-def trace_json(groups, traces):
-    """One precursor in one run: rt groups (tuples of minutes) and traces (label, level, group, values)."""
-    rts = ",".join(arr(g, rt_text) for g in groups)
-    trs = ",".join("[%s,%d,%d,%s]" % (json.dumps(lab), lvl, gi, arr(v, num)) for lab, lvl, gi, v in traces)
+def trace_json(groups, traces, f32=True):
+    """One precursor in one run: rt groups (tuples of minutes) and traces (label, level, group, values),
+    every number as stored (num)."""
+    f = (lambda x: num(x, f32))
+    rts = ",".join(arr(g, f) for g in groups)
+    trs = ",".join("[%s,%d,%d,%s]" % (json.dumps(lab), lvl, gi, arr(v, f)) for lab, lvl, gi, v in traces)
     return '{"rt":[%s],"tr":[%s]}' % (rts, trs)
 
 
@@ -125,15 +155,19 @@ def rt_range(groups):
 
 
 def cell_extra(found, rec, rng=None):
-    """The fields after the trace in a cell: found, the report's apex and window, and whether the apex is in."""
+    """The fields after the trace in a cell: found, the report's apex, window and predicted retention time, and
+    whether the apex is in."""
     out = ',"found":%d' % (1 if found else 0)
     if rec:
         apex = rec[0] if len(rec) > 0 else None
         win = [rec[1], rec[2]] if len(rec) > 2 and rec[1] is not None and rec[2] is not None else None
+        pred = rec[3] if len(rec) > 3 else None
         if apex is not None:
             out += ',"apex":%s' % rt_text(apex)
         if win:
             out += ',"win":[%s,%s]' % (rt_text(win[0]), rt_text(win[1]))
+        if pred is not None:
+            out += ',"pred":%s' % rt_text(pred)
         if rng is not None and apex is not None and rng[0] is not None:
             out += ',"apex_in":%d' % (1 if rng[0] <= apex <= rng[1] else 0)
     return out
@@ -195,6 +229,7 @@ def read_diann(path, wanted):
     import pyarrow as pa
     run = os.path.basename(path)[:-len(ENGINES["DIA-NN"]["suffix"])]
     t = pq.read_table(path, columns=["pr", "feature", "rt", "value"])
+    f32 = all(pa.types.is_float32(t.schema.field(c).type) for c in ("rt", "value"))   # else written in full
     is_index = pc.equal(t["feature"], "index")
     n_index = int(pc.sum(pc.cast(is_index, pa.int64())).as_py() or 0)
     keep = pc.and_(pc.is_in(t["pr"], value_set=pa.array(sorted(wanted), type=pa.string())), pc.invert(is_index))
@@ -213,7 +248,7 @@ def read_diann(path, wanted):
         return tuple(tv[0][k] for k in o), [tv[1][k] for k in o]
     return ({run: {p: group_traces([(f, 1 if f == "ms1" else 2) + in_time_order(tv) for f, tv in fs.items()])
                    for p, fs in per.items()}},
-            {"index_rows": n_index})
+            {"index_rows": n_index}, f32)
 
 
 def _floats(b64):
@@ -245,7 +280,7 @@ def read_spectronaut(path, wanted):
     finally:
         con.close()
     return ({run: {k: group_traces(items) for k, items in d.items()} for run, d in per.items()},
-            {"traces_off_their_axis": short})
+            {"traces_off_their_axis": short}, True)         # RTDataBytes and IntensityDataBytes are float32
 
 
 # ---- the job ------------------------------------------------------------------------------------
@@ -281,7 +316,7 @@ def extract(engine, report, xic_dir, job, out_dir):
     file_of, unreadable, not_analysed, twice, left_out, per_run = {}, {}, [], [], {}, {}
     for f in files:
         try:
-            got, lo = reader(f, wanted)
+            got, lo, f32 = reader(f, wanted)
         except Exception as e:                    # one unreadable file costs its run, not the block
             unreadable[os.path.basename(f)] = "%s: %s" % (type(e).__name__, e)
             continue
@@ -293,7 +328,7 @@ def extract(engine, report, xic_dir, job, out_dir):
             elif run in traces:
                 twice.append(run)
             else:
-                traces[run] = {k: (trace_json(*gt)[:-1], rt_range(gt[0])) for k, gt in d.items()}
+                traces[run] = {k: (trace_json(gt[0], gt[1], f32)[:-1], rt_range(gt[0])) for k, gt in d.items()}
                 file_of[run] = f
                 per_run[run] = {"precursors_traced": len(d),
                                 "json_bytes": sum(len(x[0]) for x in traces[run].values())}
@@ -364,8 +399,12 @@ def extract(engine, report, xic_dir, job, out_dir):
         "unreadable": unreadable, "runs_in_two_files": sorted(set(twice)),
         "files_of_runs_not_analysed": sorted(set(not_analysed)),
         "rt_unit": "minutes",
-        "values": ("intensities as %s stored them in its XIC files, to %d significant digits, retention times to %d "
-                   "decimals of a minute; not smoothed and no point filled in here" % (engine_r, DIGITS, RT_DECIMALS)),
+        "format": FORMAT,
+        "values": ("intensities and times as %s stored them in its XIC files, unrounded; not smoothed and no point "
+                   "filled in here" % engine_r),
+        # the report columns the markers come from, under the engine's own names (make_screen_data.R); none: not recorded
+        "marks": {k: v for k, v in (job.get("marks") or {}).items() if v},
+        "observed": OBSERVED.get(engine_r, {}),
         "left_out": left_out, "precursor_samples_traced": n_ps,
         "precursor_samples_without_trace": sum(v for c in counts.values() for w, v in c.items() if w != "traced"),
         # precursor x sample cells by whether the report has a row there ("found") and what the files hold

@@ -251,7 +251,14 @@ def read_record(screen_dir, index_row, manifest):
     return part[pg]
 
 
-XIC_META = ("engine", "source", "rt_unit", "values", "runs_without_file", "unreadable", "runs_in_two_files")
+XIC_META = ("engine", "source", "rt_unit", "values", "runs_without_file", "unreadable", "runs_in_two_files", "format",
+            "marks", "observed")
+# screen_xic.py FORMAT: 2 = intensities and times unrounded, predicted RT carried. Screen data written before it
+# (no "format") holds intensities rounded to 4 significant digits and no predicted RT; the page says so.
+XIC_FORMAT = 2
+XIC_BEFORE = ("this screen data was written before the XICs were kept unrounded: its intensities are rounded to 4 "
+              "significant digits and it carries no predicted retention time; rebuild it with make_screen_data.R "
+              "for the values as stored")
 
 
 def read_xic(screen_dir, index_row, manifest):
@@ -452,7 +459,9 @@ def page_data(manifest, record, contrast, uniprot, index_rows=None, verified=Non
         "proteins": proteins, "rows": rows, "contrib": contrib, "detprob": detprob, "routes": routes,
         "weights_context": wctx if isinstance(wctx, dict) else None,
         "stats": manifest.get("run_stats") or {}, "info": info, "facts_no_uniprot": facts_no_uniprot, "xic": xic or {},
-        "xic_meta": {k: xm.get(k) for k in XIC_META if k in xm}, "byrow": {},
+        "xic_meta": dict({k: xm.get(k) for k in XIC_META if k in xm},
+                         **({"before": XIC_BEFORE} if xm.get("built") and (xm.get("format") or 1) < XIC_FORMAT else {})),
+        "byrow": {},
         "benchmark": benchmark,
         "files": files, "analysis": manifest.get("analysis"), "missing": missing,
         "shared": {pg: _shared(pg, record, index_rows)}, "share_method": _share_method(manifest),

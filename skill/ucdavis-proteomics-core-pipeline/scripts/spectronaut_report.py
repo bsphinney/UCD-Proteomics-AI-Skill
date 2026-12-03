@@ -60,6 +60,9 @@ RENAME = [
     ("Global.PG.Q.Value", "PG.Qvalue"),               # experiment-wide protein group
     ("Lib.PG.Q.Value", "PG.LibraryQvalue"),           # library entry, protein group
 ]
+# Optional pairs, renamed to DIA-NN's names only when the report has both (a report schema made in Spectronaut's GUI and passed
+# with -rs can add them; the BGS Factory Report has neither): the elution group's integration boundaries.
+OPTIONAL_PAIRS = ((("RT.Start", "EG.StartRT"), ("RT.Stop", "EG.EndRT")),)
 REQUIRED = ("R.FileName", "PG.ProteinGroups", "EG.ModifiedSequence", "FG.Charge", "FG.Quantity", "EG.Qvalue")
 # diann_q_columns.FDR_REQUIRED: run_de.R stops without them, so one the report lacks is written
 # as a 0.0 placeholder and declared as one (as the other adapters do).
@@ -67,7 +70,8 @@ PLACEHOLDER_OK = ("Lib.Q.Value", "Lib.PG.Q.Value")
 Q_COLUMNS = ("Q.Value", "Global.Q.Value", "Lib.Q.Value", "PG.Q.Value", "Global.PG.Q.Value", "Lib.PG.Q.Value")
 # Spectronaut's own columns, kept under their own names when the report has them.
 OWN_NUMERIC = ("EG.PEP", "PG.PEP", "PG.PEP (Run-Wise)", "EG.Cscore", "FG.MS1Quantity", "FG.MS1RawQuantity",
-               "FG.MS2Quantity", "FG.MS2RawQuantity", "PG.Quantity")
+               "FG.MS2Quantity", "FG.MS2RawQuantity", "PG.Quantity", "EG.RTPredicted", "FG.PrecMz",
+               "EG.StartQuantRT", "EG.EndQuantRT")
 OWN_TEXT = ("FG.XICDBID", "E.LFQMethod")
 READ_TEXT = ("PG.ProteinAccessions", "PG.Genes", "PG.ProteinNames", "PEP.IsProteotypic", "EG.IsDecoy",
              "EG.IsImputed")
@@ -192,6 +196,9 @@ def convert(report, out, setup_path=None, fastas=(), block_size=64 << 20):
             columns[new] = old
         elif new in PLACEHOLDER_OK:
             columns[new] = "placeholder (0.0): the report has no %s" % old
+    optional = [p for pair in OPTIONAL_PAIRS if all(old in have for _, old in pair) for p in pair]
+    for new, old in optional:
+        columns[new] = old
     columns["Precursor.Id"] = "EG.ModifiedSequence (without its _ ends) + FG.Charge"
     columns["Modified.Sequence"] = "EG.ModifiedSequence (without its _ ends)"
     columns["Protein.Ids"] = "PG.ProteinAccessions" if "PG.ProteinAccessions" in have else "PG.ProteinGroups"
@@ -204,7 +211,7 @@ def convert(report, out, setup_path=None, fastas=(), block_size=64 << 20):
     columns["Protein.Names"] = ("PG.ProteinNames" if "PG.ProteinNames" in have
                                 else "empty: the report has no PG.ProteinNames")
 
-    wanted = [c for c in dict.fromkeys(list(REQUIRED) + [old for _, old in RENAME] + list(OWN_NUMERIC)
+    wanted = [c for c in dict.fromkeys(list(REQUIRED) + [old for _, old in RENAME + optional] + list(OWN_NUMERIC)
                                        + list(OWN_TEXT) + list(READ_TEXT) + [EG_TOTAL]) if c in have]
     reader = pacsv.open_csv(
         report, read_options=pacsv.ReadOptions(block_size=block_size),
@@ -214,7 +221,7 @@ def convert(report, out, setup_path=None, fastas=(), block_size=64 << 20):
 
     rows = {k: [] for k in ["Run", "Protein.Group", "Protein.Ids", "Protein.Names", "Genes", "Proteotypic",
                             "Stripped.Sequence", "Modified.Sequence", "Precursor.Id", "Precursor.Charge",
-                            "Precursor.Normalised", "RT"] + list(Q_COLUMNS)
+                            "Precursor.Normalised", "RT"] + [new for new, _ in optional] + list(Q_COLUMNS)
             + [c for c in OWN_NUMERIC + OWN_TEXT if c in have]}
     seen = {}                    # (run, precursor id) -> (protein group, FG.Quantity as text) of the kept row
     n = {"input_rows": 0, "removed_decoy": 0, "removed_imputed": 0, "removed_no_positive_quantity": 0,
@@ -271,6 +278,8 @@ def convert(report, out, setup_path=None, fastas=(), block_size=64 << 20):
             rows["Precursor.Charge"].append(int(float(charge)) if _num(charge) is not None else None)
             rows["Precursor.Normalised"].append(qty)
             rows["RT"].append(_num(d["EG.ApexRT"][i]) if "EG.ApexRT" in d else None)
+            for new, old in optional:
+                rows[new].append(_num(d[old][i]))
             for q in Q_COLUMNS:
                 src = columns.get(q)
                 if src in d:
