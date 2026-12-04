@@ -10,7 +10,8 @@
 #
 # One record per protein group: the delivered values (y_protein), the contrasts (the DE tables,
 # with a CI from t and df_total), the precursors behind it (raw_data) and the DIA-NN report rows
-# with the checks each failed. Later parts of the screen add blocks to the record (build_record()
+# (or, for a declared precursor report such as spectronaut_report.py's, that engine's rows under its own
+# column names) with the checks each failed. Later parts of the screen add blocks to the record (build_record()
 # runs RECORD_BLOCKS in order) and to the manifest; a block that cannot be built is recorded in
 # manifest$skipped, never dropped silently.
 #
@@ -44,9 +45,12 @@
 # the analysis's own description in `analysis`, so the page builder can name the route it cannot show).
 # Which analyses part 1 covers is decided in one place, screen_support(), from what the analysis says
 # it is: limpa DPC-Quant (de_provenance.json pipeline_id "dpc") over a DIA-NN report (one that declares
-# no quantity of its own: build_maxlfq.R declared_quantity()), with a plain group design. Refused: every
+# no quantity of its own, build_maxlfq.R declared_quantity(), AND that the search's records say DIA-NN
+# wrote: its log beside it or the search record, make_methods.py report_written_by()), with a plain group
+# design. Refused: a report that declares nothing and whose origin nothing records, every
 # other route (MaxLFQ + limma, an engine's own protein quantities -- FragPipe/IonQuant, directLFQ,
-# AlphaDIA, Radiant -- Sage's highest-peptide route, SILAC), a dpc DE over another engine's report, a
+# AlphaDIA, Radiant -- Sage's highest-peptide route, SILAC), a dpc DE over another engine's report whose rows are not
+# precursors (a declared PRECURSOR report -- spectronaut_report.py's -- is covered, under its own names), a
 # blocked or covariate design, a contrast that is not one group against one other ((B+C)/2-A, an
 # interaction), and an analysis limpa quantified row by row (dpcQuantByRow).
 # The report is the one the DE's own record names (de_provenance.json input + input_sha256), never a search
@@ -239,7 +243,7 @@ split_contrast <- function(cn, lv) {
   }
   c(NA_character_, NA_character_)
 }
-screen_support <- function(prov, declared, groups = NULL) {
+screen_support <- function(prov, declared, groups = NULL, origin = NULL) {
   id <- if (is.character(prov$pipeline_id)) prov$pipeline_id else "unknown"
   what <- paste0(if (is.character(prov$display_label)) prov$display_label else "an unnamed quantification",
                  " (pipeline_id ", id,
@@ -247,11 +251,22 @@ screen_support <- function(prov, declared, groups = NULL) {
   if (!id %in% SCREEN_PIPELINES)
     return(sprintf(paste("this analysis's quantification is %s; part 1 of the protein screen reads limpa",
                          "(DPC-Quant) analyses only, and %s"), what, LATER_PART))
-  if (!is.null(declared))
+  # a declared report is covered when it declares PRECURSOR rows (spectronaut_report.py): limpa's blocks are the
+  # same, and the row block shows that engine's own columns under its own names (report_declared, row_columns)
+  if (!is.null(declared) && !identical(declared$level, "precursor"))
     return(sprintf(paste("this analysis ran limpa (DPC-Quant) on a report written by %s (it declares its own",
-                         "quantity: %s), not by DIA-NN; part 1 of the protein screen reads DIA-NN's precursor",
-                         "rows, and %s"), declared$label %||% "another engine's adapter",
+                         "quantity: %s), not by DIA-NN, and its rows are not precursors; part 1 of the protein",
+                         "screen reads precursor rows, and %s"), declared$label %||% "another engine's adapter",
                    declared$value %||% "not stated", LATER_PART))
+  # a report that declares nothing is DIA-NN's only when the search's own records say so (`origin`,
+  # report_origin() below; NULL = not asked yet): its column names alone do not (a converted report has them)
+  if (!is.null(origin) && !isTRUE(origin$recorded))
+    return(sprintf(paste("nothing records which program wrote the report this analysis read (%s), and the report",
+                         "declares no quantity of its own; part 1 of the protein screen describes DIA-NN's precursor",
+                         "rows and will not describe a report of unknown origin as DIA-NN's. A DIA-NN report keeps",
+                         "its log (report.log.txt) or its search record beside it; a Spectronaut report is",
+                         "converted with spectronaut_report.py, which declares it"),
+                   origin$why %||% "no reason given"))
   if (isTRUE(prov$block$applied) || length(prov$covariates$terms))
     return(paste("the protein screen covers group comparisons; this design (blocked or with covariates) is",
                  "not one, and", LATER_PART))
@@ -270,7 +285,22 @@ report_f <- de_report()
 declared <- tryCatch(declared_quantity(arrow::open_dataset(report_f, format = "parquet")),
                      error = function(e) refuse(paste0(rel_output(report_f), " cannot be read for what it declares (",
                                                        conditionMessage(e), ")")))
-if (!is.null(why <- screen_support(prov, declared))) refuse(why)
+# Who wrote a report that declares nothing: make_methods.py report_written_by(), THE reader of that
+# (DIA-NN's log beside the report, else the search record). -> list(recorded, engine, source | why).
+report_origin <- function(report) {
+  a <- python_json("make_methods.py", "report-origin", shQuote(report), "read which program wrote the report")
+  if (is.null(a$res)) list(recorded = FALSE, why = a$why) else a$res
+}
+origin <- if (is.null(declared)) report_origin(report_f) else
+  list(recorded = TRUE, engine = declared$label %||% "another engine's adapter",
+       source = "the report's own declaration (parquet metadata delimp.quantity.*)")
+if (!is.null(why <- screen_support(prov, declared, origin = origin))) refuse(why)
+# What a declared report says of itself, for the page: every key as declared, its JSON values (the column
+# map, the rows its adapter left out, the engine's settings) parsed. NULL for DIA-NN's own report.
+report_declared <- if (is.null(declared)) NULL else lapply(declared, function(v) {
+  if (is.character(v) && length(v) == 1L && grepl("^\\s*[{\\[]", v))
+    tryCatch(fromJSON(v, simplifyVector = FALSE), error = function(e) v) else v
+})
 report_rel <- rel_output(report_f)
 stats_f <- file.path(dirname(report_f), "report.stats.tsv")
 stats_rel <- rel_output(stats_f)
@@ -312,13 +342,24 @@ for (cn in contrast_names) {
     table = tinfo$file, n_tested = tinfo$n_tested, n_sig = tinfo$n_significant, adjp = prov$adjp)
 }
 
-# ---- the DIA-NN report: only the columns a record uses --------------------------
+# ---- the report: only the columns a record uses ----------------------------------
 q_cols <- unlist(prov$q_columns); q_cuts <- as.numeric(unlist(prov$q_cutoffs))
 REPORT_COLS <- c("Run", "Precursor.Id", "Protein.Group", "Protein.Ids", "Proteotypic", "Precursor.Quantity",
                  "Normalisation.Factor", "Precursor.Normalised", "Quantity.Quality", "Empirical.Quality",
                  "Ms1.Area", "RT", q_cols, "PG.MaxLFQ", "PG.MaxLFQ.Quality")
-have <- nanoparquet::read_parquet_schema(report_f)$name
+have <- local({ sch <- nanoparquet::read_parquet_schema(report_f); sch$name[!is.na(sch$type)] })   # the columns, not the root
+# A declared report: also the engine's OWN columns (those its adapter kept under the engine's names, e.g.
+# Spectronaut's EG.PEP, FG.MS2RawQuantity, FG.XICDBID), and Stripped.Sequence -- its precursor ids carry the
+# engine's modification names, so the page takes each precursor's peptide from the report, not from the id.
+DE_NAMED <- c(REPORT_COLS, "Protein.Names", "Genes", "Stripped.Sequence", "Modified.Sequence", "Precursor.Charge",
+              "Lib.Q.Value", "Lib.PG.Q.Value", "Q.Value", "PG.Q.Value", "Global.Q.Value", "Global.PG.Q.Value")
+own_cols <- if (is.null(declared)) character() else setdiff(have, DE_NAMED)
+if (!is.null(declared)) REPORT_COLS <- c(REPORT_COLS, "Stripped.Sequence", own_cols)
 rep <- as.data.frame(nanoparquet::read_parquet(report_f, col_select = intersect(unique(REPORT_COLS), have)))
+# the own columns the row table shows are the numeric ones; a text column that says one thing in every row
+# (Spectronaut's E.LFQMethod) is not repeated in each row
+own_numeric <- own_cols[vapply(own_cols, function(k) is.numeric(rep[[k]]), NA)]
+own_cols <- own_cols[vapply(own_cols, function(k) is.numeric(rep[[k]]) || length(unique(rep[[k]])) > 1L, NA)]
 sources <- c(sources, report_rel)
 rep_idx <- split(seq_len(nrow(rep)), factor(rep$Protein.Group, levels = unique(rep$Protein.Group)))
 raw_idx <- split(seq_len(nrow(raw$E)), factor(raw$genes$Protein.Group, levels = unique(raw$genes$Protein.Group)))
@@ -384,7 +425,8 @@ if (is.na(nprec_col))
 # Context shared by the record blocks (read-only).
 ctx <- list(samples = samples, groups = groups, y = y, raw = raw, rep = rep, rep_idx = rep_idx,
             raw_idx = raw_idx, raw_ids = raw_ids, de_tabs = de_tabs, stat = stat,
-            contrasts = contrasts, q_cols = q_cols, q_cuts = q_cuts, wts = wts, nprec_col = nprec_col)
+            contrasts = contrasts, q_cols = q_cols, q_cuts = q_cuts, wts = wts, nprec_col = nprec_col,
+            own_cols = own_cols, declared = !is.null(declared))
 
 block_identity <- function(rec, pg, i, ctx) {
   g <- ctx$y$genes
@@ -448,6 +490,11 @@ block_rows <- function(rec, pg, i, ctx) {
                Ms1.Area = col("Ms1.Area", s6), RT = col("RT", s6))
   for (qc in ctx$q_cols) cols[[qc]] <- col(qc, s3)
   cols$PG.MaxLFQ <- col("PG.MaxLFQ", s6); cols$PG.MaxLFQ.Quality <- col("PG.MaxLFQ.Quality", s6)
+  if (ctx$declared) {      # a declared report: DIA-NN's own columns are not in it, the engine's are
+    cols <- cols[vapply(names(cols), function(k) k %in% c("Run", "sample") || k %in% names(d), NA)]
+    if ("Stripped.Sequence" %in% names(d)) cols$Stripped.Sequence <- d$Stripped.Sequence
+    for (k in ctx$own_cols) cols[[k]] <- if (is.numeric(d[[k]])) s6(d[[k]]) else as.character(d[[k]])
+  }
   cols$failed <- failed
   cols$contaminant <- is_contaminant(col("Protein.Ids"))
   cols$used <- used
@@ -748,6 +795,10 @@ manifest <- list(
   analysis = analysis,
   # where the files the page names are, relative to output/ (the report: the one the DE read)
   files = list(session_rds = "tables/DE-LIMP_session.rds", report = report_rel, stats = stats_rel),
+  # which program wrote the report, and the record that says so (report_origin())
+  report_origin = list(engine = origin$engine, source = origin$source),
+  # a declared report (an adapter's): what it declares, and its engine's own columns the row table shows
+  report_declared = report_declared, row_columns = arr(own_numeric),
   samples = arr(samples), groups = arr(groups), contrasts = contrasts,
   dpc = arr(as.numeric(sess$dpc_fit$dpc[c("beta0", "beta1")])),
   prior = list(prior.mean = y$prior.mean, prior.sd = y$prior.sd, prior.logFC = y$prior.logFC),

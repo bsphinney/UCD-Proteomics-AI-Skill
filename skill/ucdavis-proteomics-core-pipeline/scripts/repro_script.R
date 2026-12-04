@@ -122,7 +122,10 @@ write_repro_script <- function(path,
   cont_col <- if (cont_on) contaminants$id_column else NULL
   cont_hdr <- if (cont_on) c(
     .hdr(sprintf("Remove contaminants: any precursor mapping to a '%s' entry", contaminants$tag)),
-    sprintf("#     (%s -- DIA-NN's --cont-quant-exclude rule). They must not enter", cont_col),
+    if (is.null(descriptor$report_engine))
+      sprintf("#     (%s -- DIA-NN's --cont-quant-exclude rule). They must not enter", cont_col)
+    else sprintf("#     (%s -- the rule applied here to the %s report). They must not enter", cont_col,
+                 descriptor$report_engine),
     "#     normalisation, the model or the BH correction.") else NULL
   # A keratin sample whose database still held keratin-family contaminant entries: those stay in
   # (contaminants.R is_contaminant with keratin_exemption), so the script applies the same rule to
@@ -251,14 +254,21 @@ write_repro_script <- function(path,
     # Precursor.Quantity): passed under this limpa's name for the argument, as limpa_compat.R does.
     raw_int <- !is.null(intensity_column) && !identical(intensity_column, "Precursor.Normalised")
     int_lines <- if (raw_int) c(
-      sprintf("#     Quantities: %s (DIA-NN's non-normalised precursor quantity; limpa", intensity_column),
+      sprintf("#     Quantities: %s (%s's non-normalised precursor quantity; limpa", intensity_column,
+              if (is.null(descriptor$report_engine)) "DIA-NN" else descriptor$report_engine),
       "#     normalises nothing between runs). limpa >= 1.4 names the argument intensity.column,",
       "#     1.2.x qty.column.",
       "int_arg <- intersect(c('intensity.column', 'qty.column'), names(formals(limpa::readDIANN)))[1]")
     int_list <- if (raw_int) sprintf(", setNames(list(%s), int_arg)", .rq(intensity_column)) else ""
     L <- c(L,
-      "# --- 1. Read the DIA-NN report, applying the identification FDR cutoffs ------",
-      "#     PG.Q.Value uses DIA-NN's recommended 0.05; the rest use --q-cutoff.",
+      if (is.null(descriptor$report_engine)) c(
+        "# --- 1. Read the DIA-NN report, applying the identification FDR cutoffs ------",
+        "#     PG.Q.Value uses DIA-NN's recommended 0.05; the rest use --q-cutoff.")
+      else c(
+        sprintf("# --- 1. Read the %s report (converted to the column names limpa reads), ------",
+                descriptor$report_engine),
+        "#     applying the identification FDR cutoffs: PG.Q.Value at 0.05, the rest at --q-cutoff.",
+        if (!is.null(descriptor$q_columns_role)) sprintf("#     %s.", descriptor$q_columns_role)),
       "#     limpa recycles q.cutoffs against q.columns element-wise.",
       int_lines,
       if (cont_on) c(

@@ -394,6 +394,40 @@ class ScreenData(unittest.TestCase):
         self.assertFalse(m["supported"])
         self.assertEqual(m["analysis"]["pipeline_id"], "dpc")
 
+    def test_refuses_a_report_nothing_says_dia_nn_wrote(self):
+        # 2026-12-02: a Spectronaut report converted outside the skill (DIA-NN's column names, no declaration)
+        # passed as DIA-NN's, and its pages described Spectronaut's numbers as DIA-NN's. The column names say
+        # nothing: without DIA-NN's log or a search record beside the report, the screen refuses
+        d = self.copied_session("unknown_origin")
+        os.remove(os.path.join(d, "output", "search", "report.log.txt"))
+        p = run_screen_data(d)
+        self.assertEqual(p.returncode, 2, p.stderr[-1500:])
+        self.assertIn("nothing records which program wrote the report", p.stderr)
+        self.assertIn("no DIA-NN log beside the report (report.log.txt)", p.stderr)
+        with open(os.path.join(d, "output", "screen_data", "manifest.json")) as fh:
+            self.assertFalse(json.load(fh)["supported"])
+        # the search record naming DIA-NN is the other record that says so
+        with open(os.path.join(d, "output", "search", "search_provenance.json"), "w") as fh:
+            json.dump({"engine": "diann", "version": "2.7.0"}, fh)
+        p = run_screen_data(d)
+        self.assertEqual(p.returncode, 0, p.stderr[-1500:])
+        with open(os.path.join(d, "output", "screen_data", "manifest.json")) as fh:
+            m = json.load(fh)
+        self.assertEqual(m["report_origin"]["engine"], "DIA-NN")
+        self.assertIn("search_provenance.json", m["report_origin"]["source"])
+        # ... and a record naming another engine is not
+        with open(os.path.join(d, "output", "search", "search_provenance.json"), "w") as fh:
+            json.dump({"engine": "sage"}, fh)
+        p = run_screen_data(d)
+        self.assertEqual(p.returncode, 2, p.stderr[-1500:])
+        self.assertIn("the search record names sage as the engine", p.stderr)
+
+    def test_manifest_names_the_record_that_says_dia_nn_wrote_the_report(self):
+        with open(os.path.join(self.out, "manifest.json")) as fh:
+            m = json.load(fh)
+        self.assertEqual(m["report_origin"], {"engine": "DIA-NN",
+                                              "source": "DIA-NN's log beside the report (report.log.txt)"})
+
     def test_changed_report_refused(self):
         d = self.copied_session("changed")
         with open(os.path.join(d, "output", "search", "report.parquet"), "ab") as fh:
