@@ -167,13 +167,34 @@ protein value moves (share = Δprotein / 0.01).
 
 ### 5.4 How limma uses limpa's information
 From limpa's code (`dpcDE` → `voomaLmFitWithImputation`, limpa 1.4.0):
-- vooma fits a trend of each protein's spread against its average level and the mean log standard error; each
-  value's weight is 1 / (predicted SD)⁴, using its own standard error. Inferred values (wide error bars) count
-  less.
+- vooma first fits limma without weights. Across proteins it regresses √(residual SD) on the protein's average
+  level and its mean log standard error, and fits a lowess trend of √SD against that combined predictor. Each
+  value's weight is 1 / (the trend's √SD)⁴, that is 1 / its predicted variance, read at
+  β₀ + β₁·(the unweighted fitted value of its group) + β₂·log(its own standard error). So within a group (plain
+  group design: one fitted value per group) weights differ only through the error bars; between groups the
+  fitted level and the error bars both enter. The β's and the trend are learned from the data and are not kept,
+  so the page does not say which of the two made a weight what it is. Whether an inferred value gets less weight
+  is a question of the data, not a rule: the page reads it off the weights (corrected 2026-12-02: the earlier
+  text here said "1 / (predicted SD)⁴" and "inferred values count less").
 - If a group's fitted value rests entirely on inferred values, those values are left out of the protein's
   residual variance and degrees of freedom.
 - Display the actual weights from re-running `dpcDE` on the delivered `y_protein` (it reproduces the delivered
   logFC to ~10⁻¹⁴), as each sample's share of its group's weighted mean.
+- Built (2026-12-02): the delivered weights (`set_test_inputs.rds` `weights$independent`, never recomputed) are
+  shown beside each share, and the block's text is generated from this protein's weights: the ratio of the two
+  groups' median weights; the spread within each group; inferred against found in a group holding both (ratio of
+  the medians); what that means for the fold change (difference of two weighted means: who pulls how hard) and
+  for the test (each group adds 1 / its total weight to the fold change's variance); and what the share column
+  answers (does one sample dominate its group's mean; a share cannot show a between-group difference). "About
+  the same" means within 10%. The short answer, step 1's sentence and the glossary's "Weights" use the same
+  generated words. One line of whole-analysis context comes from `manifest.weights_context`
+  (`make_screen_data.R`).
+- The change among found samples only (2026-12-02, suggested, separate commit): when the comparison has inferred
+  values, step 1 and the short answer set a plain average over the samples where the protein was found beside
+  limma's estimate from all the values; a group with no found sample is said to have none. A neutral description,
+  not a second estimate or test: never the "more honest" number, and no "this much of the change comes from samples
+  where the protein was not found" (the known-answer benchmark in the request note found the found-only figure the
+  worse estimate; its numbers stay off the page until cleared).
 
 ### 5.5 The check routes: MaxLFQ + limma, and the Moschem et al. workflow
 - Run on every analysis as an internal comparison (section 10, decision 3). Use the skill's own `run_de.R --method maxlfq` (2.14.0 `build_maxlfq.R`: same confidence filters and

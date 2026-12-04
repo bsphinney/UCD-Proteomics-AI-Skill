@@ -207,7 +207,9 @@ class MiniPage(PageChecks, unittest.TestCase):
             self.assertRegex(r, r'<circle [^>]*r="6" fill="var\(--%s\)"' % role, role)
 
     def test_weights_said_even_when_they_are(self):
-        self.assertIn("about evenly", story(self.dom))           # fixture: 50% each, 2 per group
+        # fixture: every weight 100, so 50% each, 2 per group
+        self.assertIn("limma gave the values of A and B about the same weight (median 100 and 100); within each "
+                      "group they hardly differ.", story(self.dom))
 
 
 @unittest.skipUnless(BROWSER, "no Chrome, Chromium or Edge found")
@@ -326,34 +328,197 @@ class MiniPageVariants(unittest.TestCase):
                       "a plain average of the 4 values gives +0.200, limma +0.220.", text)
 
     def test_uneven_weights_are_not_called_even(self):
-        D = mini_D()
-        D["routes"]["P10001"]["wshare"] = [0.8, 0.2, 0.5, 0.5, 0.5, 0.5]      # no sample inferred
+        D = weights_D([0.8, 0.2, 0.5, 0.5, 0.5, 0.5])      # no sample inferred
         text = story(page_from_D(D))
-        self.assertNotIn("about evenly", text)
-        self.assertIn("A 1 carries 80% of the A mean, where an equal share would be 50%", text)
+        self.assertNotIn("hardly differ", text)
+        self.assertIn("within A, A 1 carries 80% of the A mean, where an equal share would be 50%", text)
 
     def test_inferred_values_with_more_weight_are_not_said_to_get_less(self):
-        D = mini_D()
-        D["proteins"]["P10001"]["nobs"] = [0, 2, 2, 2, 2, 2]                 # A 1 inferred ...
-        D["routes"]["P10001"]["wshare"] = [0.6, 0.4, 0.5, 0.5, 0.5, 0.5]      # ... yet weighted more than A 2
+        D = weights_D([0.6, 0.4, 0.5, 0.5, 0.5, 0.5], nobs=[0, 2, 2, 2, 2, 2])   # A 1 inferred, yet weighted more
         dom = page_from_D(D)
         self.assertNotIn("less weight", story(dom))
-        self.assertNotIn("about evenly", story(dom))
-        self.assertIn("A 1: 60% of the A mean", story(dom))
+        self.assertIn("in A the inferred value got more weight than the found one (150% of its weight)", story(dom))
         self.assertNotIn("here the inferred value", visible_text(dom))      # step 1 makes no such claim either
 
     def test_inferred_values_with_less_weight_are_said_to_get_less(self):
-        D = mini_D()
-        D["proteins"]["P10001"]["nobs"] = [0, 2, 2, 2, 2, 2]
-        D["routes"]["P10001"]["wshare"] = [0.1, 0.9, 0.5, 0.5, 0.5, 0.5]
+        D = weights_D([0.1, 0.9, 0.5, 0.5, 0.5, 0.5], nobs=[0, 2, 2, 2, 2, 2])
         dom = page_from_D(D)
-        self.assertIn("limma gave the inferred values less weight (A 1: 10% of the A mean, against 90% for its found sample)",
-                      story(dom))
-        self.assertIn("here the inferred value in A 1", visible_text(dom))
+        self.assertIn("in A the inferred value got less weight than the found one (11% of its weight)", story(dom))
+        self.assertIn("here the inferred value in A 1 got less weight than the found values in A", visible_text(dom))
+
+    def test_inferred_values_with_about_the_same_weight_are_not_said_to_get_less(self):
+        # the bug: an inferred value weighted like its found neighbour was said to get "less weight", step 1
+        # said a larger error bar "counts for less" and the glossary that a wide error bar "means less weight"
+        D = weights_D([0.71, 0.73, 1.3, 1.34, 1.0, 1.0], nobs=[0, 2, 2, 2, 2, 2], se=[1.21, 0.77, 0.6, 0.62, 0.5, 0.5])
+        dom = page_from_D(D)
+        text = visible_text(dom)
+        self.assertIn("limma gave B’s values 1.8 times the weight of A’s (median 1.32 against 0.72); in A the "
+                      "inferred value got about the same weight as the found one (97% of its weight).", story(dom))
+        self.assertNotIn("got less weight", text)
+        self.assertNotIn("means less weight", text)
+        self.assertNotIn("counts for less", text)
+        self.assertIn("Here limma gave B’s values 1.8 times the weight of A’s", text)            # step 1
+        self.assertRegex(text, r"Weights limma doesn’t treat the values equally.*?Whether an inferred value gets "
+                               r"less weight than a found one is a question of the data, not a rule: for GENEA, "
+                               r"limma gave B’s values 1\.8 times the weight of A’s")              # the glossary
+        self.assertNotIn("SD)⁴", text)
+        # limpa 1.4.0 defines voomaLmFitWithImputation (limpa's namespace, not limma's): cited as limpa's
+        self.assertIn("limpa source code (dpcQuant, peptides2ProteinBFGS, dpcDE, voomaLmFitWithImputation)", text)
 
     def test_a_broken_page_says_so(self):
         dom = page_from_D(None)
         self.assertRegex(dom, r'data-render="error: [^"]+"')
+
+
+def weights_D(w, nobs=None, se=None):
+    """GENEA's page data (B-A; samples A 1, A 2, B 1, B 2, C 1, C 2) with these limma weights, each sample's
+    share of its group's weight to match, and, when given, these found-precursor counts and error bars.
+    Synthetic numbers only."""
+    D = mini_D()
+    groups = D["groups"]
+    tot = {g: sum(x for x, gg in zip(w, groups) if gg == g) for g in set(groups)}
+    D["routes"]["P10001"]["w"] = list(w)
+    D["routes"]["P10001"]["wshare"] = [x / tot[g] for x, g in zip(w, groups)]
+    if nobs is not None:
+        D["proteins"]["P10001"]["nobs"] = list(nobs)
+    if se is not None:
+        D["proteins"]["P10001"]["se"] = list(se)
+    return D
+
+
+def weights_block(dom):
+    """The visible text of the folded block 'How limma uses limpa's information'."""
+    m = re.search(r'<div class="qt-second"><h4>How limma uses.*?</div></div>', rendered(dom), re.S)
+    return visible_text(m.group(0)) if m else ""
+
+
+@unittest.skipUnless(BROWSER, "no Chrome, Chromium or Edge found")
+class WeightsExplained(unittest.TestCase):
+    """The weights block says what this protein's weights were: between the groups (ratio of the medians),
+    within each group, inferred against found, and what that means for the fold change, the test and the
+    share column. Every number comes from the weights in the page data; synthetic weights."""
+
+    def block(self, D):
+        dom = page_from_D(D, "#open=weights")
+        self.assertIn('data-render="ok"', dom, render_state(dom))
+        return dom, weights_block(dom)
+
+    def test_the_weight_itself_is_shown_beside_the_share(self):
+        _, b = self.block(weights_D([0.81, 0.83, 1.3, 1.34, 1.0, 1.0]))
+        self.assertIn("limma weight Share of its group’s mean", b)
+        self.assertIn("A 1 20.00 ±0.10 2 found 0.81 49% of the A mean", b)
+        self.assertIn("B 2 20.30 ±0.10 2 found 1.34 51% of the B mean", b)
+
+    def test_near_equal_weights_are_called_near_equal(self):
+        _, b = self.block(weights_D([1.2, 1.22, 1.18, 1.22, 1.0, 1.0]))
+        self.assertIn("The weights hardly differ between the groups: the median weight is 1.21 in A and 1.2 in B "
+                      "(within 10% of each other).", b)
+        self.assertIn("Within each group they hardly differ (A: 1.2 to 1.22; B: 1.18 to 1.22).", b)
+        self.assertIn("the two groups’ values carry about the same weight in total (2.42 in A, 2.4 in B), so they "
+                      "add about equally to the uncertainty of the fold change.", b)
+        self.assertIn("Here no sample does: each is within 5 percentage points of an equal share.", b)
+        self.assertNotIn("less weight", b)
+        self.assertNotIn("times the weight", b)
+
+    def test_a_difference_between_the_groups_is_said_with_its_ratio(self):
+        _, b = self.block(weights_D([0.81, 0.83, 1.3, 1.34, 1.0, 1.0]))
+        self.assertIn("The weights differ between the groups: the median weight is 1.32 in B against 0.82 in A, "
+                      "so B’s values carry 1.6 times the weight of A’s.", b)
+        self.assertIn("Within each group they hardly differ (A: 0.81 to 0.83; B: 1.3 to 1.34).", b)
+        # each group adds 1 / (its total weight) to the fold change's variance: 1/1.64 against 1/2.64
+        self.assertIn("B’s values carry more weight in total (2.64 against 1.64 in A), so A’s mean is the less "
+                      "certain of the two: it makes up 62% of the fold change’s variance, B’s 38%.", b)
+        # the share column cannot show a between-group difference, and the page says so
+        self.assertIn("so it shows differences within a group only; the difference between the groups does not "
+                      "show in it.", b)
+
+    def test_inferred_and_found_in_one_group_with_about_the_same_weight(self):
+        _, b = self.block(weights_D([0.71, 0.73, 1.3, 1.34, 1.0, 1.0], nobs=[0, 2, 2, 2, 2, 2],
+                                    se=[1.21, 0.77, 0.6, 0.62, 0.5, 0.5]))
+        self.assertIn("In A, the inferred value (A 1) gets 0.71, about the same as its found value (0.73): 97% "
+                      "of its weight.", b)
+        self.assertIn("in A the inferred value pulls on its mean about as hard as the found one.", b)
+        self.assertNotIn("less weight", b)
+
+    def test_inferred_and_found_in_one_group_with_less_weight(self):
+        _, b = self.block(weights_D([0.5, 0.95, 1.3, 1.34, 1.0, 1.0], nobs=[0, 2, 2, 2, 2, 2]))
+        self.assertIn("In A, the inferred value (A 1) gets 0.5, less than its found value (0.95): 53% of its "
+                      "weight.", b)
+        self.assertIn("in A the inferred value pulls on its mean less than the found one (about 53% as hard).", b)
+
+    def test_a_group_of_inferred_values_only(self):
+        _, b = self.block(weights_D([0.6, 0.6, 1.5, 1.5, 1.0, 1.0], nobs=[0, 0, 2, 2, 2, 2]))
+        self.assertIn("Every value of A in this comparison is inferred, so there is no found value in A to compare "
+                      "their weights with.", b)
+        self.assertIn("A’s mean rests on inferred values only.", b)
+        self.assertIn("It applies here: every value of A is inferred.", b)
+        self.assertNotIn("about the same as its found", b)
+
+    def test_the_mechanism_is_only_what_the_code_does(self):
+        _, b = self.block(weights_D([0.81, 0.83, 1.3, 1.34, 1.0, 1.0]))
+        # limpa 1.4.0 voomaLmFitWithImputation: w <- 1/f(mu)^4, f the lowess trend of sqrt(sigma) -> 1/variance
+        self.assertIn("A value’s weight is 1 / its predicted variance", b)
+        self.assertNotIn("SD)⁴", b)
+        self.assertIn("a difference in weight within a group comes from the error bars alone", b)
+        self.assertIn("the page says what the weights are, not which of the two made them so", b)
+        self.assertIn("It does not apply here: no group of this protein is inferred throughout.", b)
+
+    def test_the_whole_analysis_line(self):
+        _, b = self.block(weights_D([0.81, 0.83, 1.3, 1.34, 1.0, 1.0]))
+        # the mini fixture's manifest weights_context
+        self.assertIn("Across the whole analysis (24 values, 4 of them inferred, every protein and every sample): "
+                      "inferred values get a median 65% of the weight of found ones; within the same protein and "
+                      "group, 87% (5th to 95th percentile 74% to 96%, over 2 proteins with both kinds in a group).", b)
+
+    def test_screen_data_from_before_the_whole_analysis_line_still_renders(self):
+        D = weights_D([0.81, 0.83, 1.3, 1.34, 1.0, 1.0])
+        D["weights_context"] = None
+        D["missing"]["weights_context"] = ("this screen data was made before make_screen_data.R recorded it; "
+                                           "rebuild the screen data to add it")
+        dom, b = self.block(D)
+        self.assertIn('data-missing="weights_context"', rendered(dom))
+        self.assertIn("Across the whole analysis. Not in this screen data: this screen data was made before", b)
+        self.assertIn("B’s values carry 1.6 times the weight of A’s", b)      # the protein's own weights still are
+
+
+@unittest.skipUnless(BROWSER, "no Chrome, Chromium or Edge found")
+class FoundOnly(unittest.TestCase):
+    """Step 1 and the short answer set the change among found samples only beside limma's estimate, as a neutral
+    description: never as the truer number, never with the inferred values as suspect. Synthetic values (B-A:
+    A 1, A 2 against B 1, B 2), limma's estimate set to +1.90."""
+
+    def page(self, prot, nobs):
+        D = weights_D([1.0, 1.0, 1.0, 1.0, 1.0, 1.0], nobs=nobs)
+        D["proteins"]["P10001"]["prot"] = prot
+        D["proteins"]["P10001"]["logFC"] = 1.9
+        dom = page_from_D(D)
+        self.assertIn('data-render="ok"', dom, render_state(dom))
+        return dom
+
+    def assert_neutral(self, text):
+        for bad in ("comes from the inferred", "% of the plain-average change", "honest", "truer", "true change",
+                    "How much rests", "comes from samples where"):
+            self.assertNotIn(bad, text)
+
+    def test_the_found_only_change_beside_limmas(self):
+        dom = self.page([7.6, 10.4, 11.5, 11.4, 20.4, 20.5], [0, 2, 2, 2, 2, 2])
+        said = ("Among the 3 samples where the protein was found (leaving out the inferred value in A 1), a plain "
+                "average gives +1.05; limma’s estimate, from all 4 values, is +1.90.")
+        self.assertIn("Among found samples only. " + said + " A description of the values, not a second estimate or "
+                      "test: the found-only figure simply leaves out what the inferred value carries.", visible_text(dom))
+        self.assertIn(said, story(dom))
+        self.assert_neutral(visible_text(dom))
+
+    def test_a_group_with_no_found_value(self):
+        dom = self.page([7.6, 7.6, 11.5, 11.4, 20.4, 20.5], [0, 0, 2, 2, 2, 2])
+        self.assertIn("Every value of A is one limpa inferred, so there is no change among found samples only to set "
+                      "beside limma’s; limma’s estimate, from all 4 values, is +1.90.", story(dom))
+        self.assert_neutral(visible_text(dom))
+
+    def test_nothing_is_said_when_no_value_is_inferred(self):
+        dom = self.page([10.4, 10.5, 11.5, 11.4, 20.4, 20.5], [2, 2, 2, 2, 2, 2])
+        self.assertNotIn("Among found samples only", visible_text(dom))
+        self.assertNotIn("samples where the protein was found", story(dom))
 
 
 def share_D(other_b1=0.05, total_b1=0.95):

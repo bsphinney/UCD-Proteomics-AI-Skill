@@ -419,38 +419,136 @@ function shareMethodText() {
 const topShareTxt = si => { if (!CB) return ''; const r = shareOf(si).rows.reduce((a, x) => x.share > a.share ? x : a, { share: 0 }); return r.id ? 'The largest share of this value, ' + spc(r.share) + ', rests on ' + pname(r.id) + '.' : ''; };
 
 /* ---------- what limma's weights show for the comparison's samples ---------- */
-/* "About evenly" means every sample's share of its group's weighted mean is within EVEN_TOL of an equal
-   share (1 / the group's size); the page says so in words. "Less weight" for inferred values means, in
-   every group with both, their mean share is below that of the group's found samples. */
+/* A sample's share of its group's weighted mean is "about even" when it is within EVEN_TOL of an equal share
+   (1 / the group's size); the page says so in words. */
 const EVEN_TOL = 0.05;
 /* Step 1 says the weights "matter" when limma's log2 fold change and a plain average of the same protein values
    differ by more than WEIGHTS_TOL log2, and "barely matter" otherwise; the page states the cut-off with it. */
 const WEIGHTS_TOL = 0.05;
-const WF = (function () {
-  const ws = RT && Array.isArray(RT.wshare) ? RT.wshare : null;
-  if (!ws || !CMP.length || CMP.some(i => !isNum(ws[i]))) return null;
-  const inG = g => CMP.filter(i => G[i] === g), pc = v => Math.round(v * 100) + '%';
-  const groups = [DEN, NUM].filter(g => inG(g).length);
-  const both = groups.filter(g => inG(g).some(inferred) && inG(g).some(i => !inferred(i)));
-  const less = both.length > 0 && both.every(g => mean(inG(g).filter(inferred).map(i => ws[i])) < mean(inG(g).filter(i => !inferred(i)).map(i => ws[i])));
-  const inferredTxt = both.map(g => {
-    const f = inG(g).filter(i => !inferred(i)).map(i => Math.round(ws[i] * 100)), lo = Math.min.apply(null, f), hi = Math.max.apply(null, f);
-    return inG(g).filter(inferred).map(i => esc(SHORT[i]) + ': ' + pc(ws[i])).join(', ') + ' of the ' + esc(g) + ' mean, against ' + (lo === hi ? lo : lo + '–' + hi) + '% for its found sample' + (f.length > 1 ? 's' : '');
-  }).join('; ');
-  const dev = CMP.map(i => ({ i, eq: 1 / inG(G[i]).length, d: ws[i] - 1 / inG(G[i]).length }));
+
+/* ---------- limma's weights for this protein, in words: every sentence about them on the page comes from here ---------- */
+/* The weights are the delivered fit's (RT.w, set_test_inputs.rds weights$independent), never recomputed. Two weights
+   (or two medians) "hardly differ" / are "about the same" when the larger is less than NEAR_W times the smaller; the
+   page states that cut-off with the words. The screen covers only a plain group design, where a group's mean in
+   limma's fit is the weighted mean of its values (weighted least squares, limma lmFit): a value's share of that mean
+   is its weight over its group's total, the fold change is the difference of the two weighted means, and the
+   fold change's variance is the residual variance times (1 / one group's total weight + 1 / the other's). */
+const NEAR_W = 1.1;
+const fmtW = v => isNum(v) ? String(+v.toPrecision(3)) : '—';
+const pcW = v => Math.round(v * 100) + '%';
+const WX = (function () {
+  const w = RT && Array.isArray(RT.w) ? RT.w : null;
+  if (!w || !CMP.length || CMP.some(i => !isNum(w[i]) || !(w[i] > 0))) return null;
+  const rng = ws => { const lo = Math.min.apply(null, ws), hi = Math.max.apply(null, ws); return fmtW(lo) === fmtW(hi) ? fmtW(lo) : fmtW(lo) + ' to ' + fmtW(hi); };
+  const gs = [DEN, NUM].map(g => {
+    const idx = CMP.filter(i => G[i] === g), ws = idx.map(i => w[i]);
+    const o = { g, idx, ws, n: idx.length, inf: idx.filter(inferred), fnd: idx.filter(i => !inferred(i)) };
+    if (!o.n) return o;
+    o.med = median(ws); o.lo = Math.min.apply(null, ws); o.hi = Math.max.apply(null, ws); o.tot = ws.reduce((a, b) => a + b, 0);
+    o.even = o.hi / o.lo < NEAR_W;
+    if (o.inf.length && o.fnd.length) {
+      o.infW = o.inf.map(i => w[i]); o.fndW = o.fnd.map(i => w[i]);
+      o.ratio = median(o.infW) / median(o.fndW);
+      o.kind = o.ratio < 1 / NEAR_W ? 'less' : o.ratio >= NEAR_W ? 'more' : 'same';
+    }
+    return o;
+  });
+  if (gs.some(o => !o.n)) return null;
+  const d = gs[0], n = gs[1], hiG = d.med >= n.med ? d : n, loG = hiG === d ? n : d, between = hiG.med / loG.med;
+  const nearPc = Math.round((NEAR_W - 1) * 100) + '%';
+  const names = idx => list(idx.map(i => esc(SHORT[i])));
+  const vals = k => k === 1 ? 'value' : 'values', fo = o => o.fnd.length === 1 ? 'the found one' : 'the found ones';
+  /* share of each value in its group's mean: as delivered (share_in_group), else weight / group total */
+  const share = i => RT.wshare && isNum(RT.wshare[i]) ? RT.wshare[i] : w[i] / gs[G[i] === DEN ? 0 : 1].tot;
+  const dev = CMP.map(i => ({ i, eq: 1 / gs[G[i] === DEN ? 0 : 1].n, d: share(i) - 1 / gs[G[i] === DEN ? 0 : 1].n }));
   const worst = dev.reduce((a, x) => Math.abs(x.d) > Math.abs(a.d) ? x : a);
-  const all = CMP.map(i => Math.round(ws[i] * 100));
-  return { less, both: both.length > 0, inferredTxt, even: Math.abs(worst.d) <= EVEN_TOL, worst,
-           range: Math.min.apply(null, all) === Math.max.apply(null, all) ? all[0] + '%' : Math.min.apply(null, all) + '–' + Math.max.apply(null, all) + '%' };
+  const mixed = gs.filter(o => o.kind), allInf = gs.filter(o => !o.fnd.length);
+
+  /* between the groups: the ratio of the group medians */
+  const betweenTxt = between < NEAR_W
+    ? 'The weights hardly differ between the groups: the median weight is ' + fmtW(d.med) + ' in ' + esc(DEN) + ' and ' + fmtW(n.med) + ' in ' + esc(NUM) + ' (within ' + nearPc + ' of each other).'
+    : 'The weights differ between the groups: the median weight is ' + fmtW(hiG.med) + ' in ' + esc(hiG.g) + ' against ' + fmtW(loG.med) + ' in ' + esc(loG.g) + ', so ' + esc(hiG.g) + '’s values carry ' + between.toFixed(1) + ' times the weight of ' + esc(loG.g) + '’s.';
+  /* within each group: the spread, then inferred against found where a group has both */
+  const withinOne = o => o.n === 1 ? esc(o.g) + ' has one value in this comparison'
+    : o.even ? 'within ' + esc(o.g) + ' they hardly differ (' + rng(o.ws) + ')'
+    : 'within ' + esc(o.g) + ' they range from ' + fmtW(o.lo) + ' to ' + fmtW(o.hi) + ' (' + (o.hi / o.lo).toFixed(1) + '-fold)';
+  const withinTxt = (d.even && n.even && d.n > 1 && n.n > 1 ? 'Within each group they hardly differ (' + esc(DEN) + ': ' + rng(d.ws) + '; ' + esc(NUM) + ': ' + rng(n.ws) + ').'
+    : gs.map(withinOne).join('; ').replace(/^./, c => c.toUpperCase()) + '.');
+  const infOne = o => {
+    const k = o.inf.length, cmp = o.kind === 'same' ? 'about the same as' : o.kind === 'less' ? 'less than' : 'more than';
+    const byMed = new Set(o.infW.map(fmtW)).size > 1 || new Set(o.fndW.map(fmtW)).size > 1;
+    return 'In ' + esc(o.g) + ', the inferred ' + vals(k) + ' (' + names(o.inf) + ') ' + (k === 1 ? 'gets ' : 'get ') + rng(o.infW) + ', ' + cmp + ' its found ' + vals(o.fnd.length) +
+      ' (' + rng(o.fndW) + '): ' + pcW(o.ratio) + ' of ' + (o.fnd.length === 1 ? 'its' : 'their') + ' weight' + (byMed ? ', comparing medians' : '') + '.';
+  };
+  const infTxt = mixed.map(infOne).concat(allInf.map(o => 'Every value of ' + esc(o.g) + ' in this comparison is inferred, so there is no found value in ' + esc(o.g) + ' to compare their weights with.')).join(' ');
+
+  /* what it means for the fold change */
+  const fcParts = mixed.map(o => 'in ' + esc(o.g) + ' the inferred ' + vals(o.inf.length) + ' pull' + (o.inf.length === 1 ? 's' : '') + ' on its mean ' +
+      (o.kind === 'same' ? 'about as hard as ' + fo(o) : (o.kind === 'less' ? 'less' : 'more') + ' than ' + fo(o) + ' (about ' + pcW(o.ratio) + ' as hard)'))
+    .concat(allInf.map(o => esc(o.g) + '’s mean rests on inferred values only'));
+  const fcTxt = 'limma’s fold change is the difference between the two groups’ weighted means' +
+    (fcParts.length ? ': ' + fcParts.join('; ') + '.' : '; every value in it rests on precursors found in that sample.');
+  /* what it means for the test: each group adds 1 / (its total weight) to the fold change's variance */
+  const hiT = d.tot >= n.tot ? d : n, loT = hiT === d ? n : d, uLo = (1 / loT.tot) / (1 / d.tot + 1 / n.tot);
+  const testTxt = hiT.tot / loT.tot < NEAR_W
+    ? 'the two groups’ values carry about the same weight in total (' + fmtW(d.tot) + ' in ' + esc(DEN) + ', ' + fmtW(n.tot) + ' in ' + esc(NUM) + '), so they add about equally to the uncertainty of the fold change.'
+    : esc(hiT.g) + '’s values carry more weight in total (' + fmtW(hiT.tot) + ' against ' + fmtW(loT.tot) + ' in ' + esc(loT.g) + '), so ' + esc(loT.g) + '’s mean is the less certain of the two: it makes up ' + pcW(uLo) +
+      ' of the fold change’s variance, ' + esc(hiT.g) + '’s ' + pcW(1 - uLo) + '.';
+  /* what the share column answers */
+  const shareTxt = 'The share column answers a different question: does one sample dominate its group’s mean? A share is a value’s weight over its group’s total, so it shows differences within a group only' +
+    (between >= NEAR_W ? '; the difference between the groups does not show in it.' : '.') +
+    (Math.abs(worst.d) <= EVEN_TOL ? ' Here no sample does: each is within ' + Math.round(EVEN_TOL * 100) + ' percentage points of an equal share.'
+      : ' Here ' + esc(SHORT[worst.i]) + ' carries ' + pcW(share(worst.i)) + ' of the ' + esc(G[worst.i]) + ' mean, where an equal share would be ' + pcW(worst.eq) + '.');
+
+  /* one sentence for the short answer, step 1 and the glossary */
+  const sb = between < NEAR_W ? 'limma gave the values of ' + esc(DEN) + ' and ' + esc(NUM) + ' about the same weight (median ' + fmtW(d.med) + ' and ' + fmtW(n.med) + ')'
+    : 'limma gave ' + esc(hiG.g) + '’s values ' + between.toFixed(1) + ' times the weight of ' + esc(loG.g) + '’s (median ' + fmtW(hiG.med) + ' against ' + fmtW(loG.med) + ')';
+  const sw = mixed.map(o => 'in ' + esc(o.g) + ' the inferred ' + vals(o.inf.length) + ' got ' + (o.kind === 'same' ? 'about the same weight as' : o.kind === 'less' ? 'less weight than' : 'more weight than') + ' ' + fo(o) + ' (' + pcW(o.ratio) + ' of ' + (o.fnd.length === 1 ? 'its' : 'their') + ' weight)')
+    .concat(allInf.map(o => 'every value of ' + esc(o.g) + ' is inferred'));
+  if (!mixed.length) sw.push(d.even && n.even ? 'within each group they hardly differ' : 'within ' + esc(G[worst.i]) + ', ' + esc(SHORT[worst.i]) + ' carries ' + pcW(share(worst.i)) + ' of the ' + esc(G[worst.i]) + ' mean, where an equal share would be ' + pcW(worst.eq));
+  const short = sb + '; ' + sw.join('; ') + '.';
+  /* why the plain average and limma's answer differ, when they do: only what the weights show */
+  const less = mixed.filter(o => o.kind === 'less');
+  const why = less.length ? 'here the inferred ' + vals(less.reduce((a, o) => a + o.inf.length, 0)) + ' in ' + list(less.map(o => names(o.inf))) + ' got less weight than the found values in ' + (less.length > 1 ? 'their groups' : esc(less[0].g))
+    : between >= NEAR_W ? 'here ' + esc(hiG.g) + '’s values carry ' + between.toFixed(1) + ' times the weight of ' + esc(loG.g) + '’s'
+    : !(d.even && n.even) ? 'here the weights differ within a group: see the share column' : '';
+  return { w, gs, between, betweenTxt, withinTxt, infTxt, fcTxt, testTxt, shareTxt, short, why, share, allInf };
 })();
-function weightSentence() {
-  if (!WF) return '';
-  const infC = CMP.filter(inferred), pc = v => Math.round(v * 100) + '%';
-  if (infC.length && WF.both) return WF.less ? 'limma gave the inferred values less weight (' + WF.inferredTxt + ').' : 'limma’s weights for the inferred values: ' + WF.inferredTxt + '.';
-  if (infC.length) return '';                  /* a whole group inferred: no found sample in it to compare with */
-  if (WF.even) return 'limma weighted the ' + CMP.length + ' samples of ' + esc(VS) + ' about evenly (' + WF.range + ' of each group’s mean; each within ' + Math.round(EVEN_TOL * 100) + ' percentage points of an equal share).';
-  const w = WF.worst;
-  return 'limma weighted the samples unevenly: ' + esc(SHORT[w.i]) + ' carries ' + pc(RT.wshare[w.i]) + ' of the ' + esc(G[w.i]) + ' mean, where an equal share would be ' + pc(w.eq) + '.';
+/* limma's rule for a group whose fit rests on inferred values only, as it applies to this protein (every group of the design) */
+const ALL_INF_GROUPS = GROUPS.filter(g => ORD.some(i => G[i] === g) && ORD.filter(i => G[i] === g).every(inferred));
+/* ---------- the change among found samples only, beside limma's ----------
+   A neutral description computed on this page from the protein values, like step 1's plain average (the screen
+   covers plain group designs only): the plain-average change over the samples where the protein was found, set
+   beside limma's estimate from all the values. Never worded as the truer or more honest number, nor the inferred
+   values as suspect: it only leaves information out. null when no value of the comparison is inferred or the
+   protein is not tested. */
+const FOUND_ONLY = (function () {
+  if (!TESTED) return null;
+  const vals = (g, keep) => CMP.filter(i => G[i] === g && isNum(P.prot[i]) && keep(i)).map(i => P.prot[i]);
+  const found = i => !inferred(i);
+  const infC = CMP.filter(i => inferred(i) && isNum(P.prot[i]));
+  if (!infC.length) return null;
+  const k = infC.length, nAll = CMP.filter(i => isNum(P.prot[i])).length, vv = k === 1 ? 'value' : 'values';
+  const fit = 'limma’s estimate, from all ' + nAll + ' values, is ' + sgn(P.logFC);
+  const none = [DEN, NUM].filter(g => !vals(g, found).length);
+  const t = none.length
+    ? 'Every value of ' + list(none.map(esc)) + ' is one limpa inferred, so there is no change among found samples only to set beside limma’s; ' + fit + '.'
+    : 'Among the ' + (nAll - k) + ' samples where the protein was found (leaving out the inferred ' + vv + ' in ' + list(infC.map(i => esc(SHORT[i]))) + '), a plain average gives ' +
+      sgn(mean(vals(NUM, found)) - mean(vals(DEN, found))) + '; ' + fit + '.';
+  return { short: t, step1: t + ' A description of the values, not a second estimate or test: the found-only figure simply leaves out what the inferred ' + vv + (k === 1 ? ' carries.' : ' carry.') };
+})();
+/* the whole analysis's weights, inferred against found (manifest weights_context, make_screen_data.R) */
+function weightsContextHTML() {
+  const c = D.weights_context;
+  if (!c || typeof c !== 'object') return missLine('weights_context', 'Across the whole analysis', 'Not in this screen data');
+  const wg = c.within_group;
+  const t = !isNum(c.inferred_over_found)
+    ? 'no value of this analysis is inferred, or none is found, so there is nothing to compare.'
+    : 'inferred values get a median ' + pcW(c.inferred_over_found) + ' of the weight of found ones' +
+      (wg && isNum(wg.median) ? '; within the same protein and group, ' + pcW(wg.median) + ' (5th to 95th percentile ' + pcW(wg.p05) + ' to ' + pcW(wg.p95) + ', over ' + loc(wg.n_proteins) + ' proteins with both kinds in a group).'
+        : '; no protein has a group with both kinds.');
+  return '<p class="note"><b>Across the whole analysis</b> (' + loc(c.n_values) + ' values, ' + loc(c.n_inferred) + ' of them inferred, every protein and every sample): ' + t +
+    ' Within one protein’s group every value shares the group’s level, so that comparison shows what the error bars alone did; the one over all values also mixes in differences of level.</p>';
 }
 
 /* ---------- shared peptides. How this report tells (D.report.uniqueness, make_protein_screen.uniqueness_source):
@@ -643,8 +741,8 @@ function storyHTML() {
     } else if (top.pep) b += top.share >= 0.5 ? ' One peptide carries ' + spc(top.share) + ' of ' + esc(SHORT[top.si]) + '’s value (' + esc(top.pep) + ').' : ' No single peptide carries more than ' + spc(top.share) + ' of any sample’s value.';
   }
   out.push(b + link(CB ? 'per-peptide shares' : 'each sample’s value', 'data-go="qt-s2"'));
-  const wsen = weightSentence();
-  if (wsen) out.push(wsen + link('weights', 'data-act="open:weights"'));
+  if (WX) out.push(WX.short + link('weights', 'data-act="open:weights"'));
+  if (FOUND_ONLY) out.push(FOUND_ONLY.short + link('the values', 'data-go="qt-s1"'));
   const q = ROWS.filter(r => PREC.indexOf(r['Precursor.Id']) >= 0 && usedRow(r) && isNum(r['Quantity.Quality'])).map(r => r['Quantity.Quality']);
   let surp = 0;
   if (DP) PREC.forEach(id => ORD.forEach(si => { const x = DETP(id, si); if (x && x.kind === 'fit' && x.p >= 0.8) surp++; }));
@@ -736,12 +834,13 @@ function step1HTML() {
   if (TESTED) {
     const plain = den.length && nm.length ? mean(nm) - mean(den) : null, differ = plain != null && Math.abs(plain - P.logFC) > WEIGHTS_TOL;
     t = '<div class="qt-big">' + sgn(P.logFC) + ' <small>log2 · ' + foldTxt() + ' · adjusted p ' + fmtP(P.adjP) + '</small></div>';
-    t += '<p>limma compares the ' + CMP.length + ' protein values of ' + esc(DEN) + ' and ' + esc(NUM) + ' on the right. A value with a larger error bar counts for less: limma’s weights come from a trend fitted to each value’s error bar together with the protein’s average level (vooma).</p>';
+    t += '<p>limma compares the ' + CMP.length + ' protein values of ' + esc(DEN) + ' and ' + esc(NUM) + ' on the right: its fold change is the difference between the two groups’ weighted means (vooma weights, explained under “how limma weighs each sample”).' + (WX ? ' Here ' + WX.short : '') + '</p>';
     if (plain != null) t += differ
       ? '<div class="qt-callout"><b>Here the weights matter</b> (the plain average and limma’s answer differ by more than ' + WEIGHTS_TOL + ' log2). A plain average of the ' + CMP.length + ' values gives ' + sgn(plain) + '. limma’s answer is ' + sgn(P.logFC) + ', because limma does not weight the values equally' +
-        (infC.length && WF && WF.less ? ' (here the inferred value' + (infC.length > 1 ? 's' : '') + ' in ' + list(infC.map(i => esc(SHORT[i]))) + ' got less weight)' : '') + '.' + (SIG ? '' : ' Adjusted p ' + fmtP(P.adjP) + ' is not below the ' + ADJP + ' cutoff, so it is not called changed.') + '</div>'
+        (WX && WX.why ? ' (' + WX.why + ')' : '') + '.' + (SIG ? '' : ' Adjusted p ' + fmtP(P.adjP) + ' is not below the ' + ADJP + ' cutoff, so it is not called changed.') + '</div>'
       : '<div class="qt-callout ok">Here the weights barely matter (the plain average and limma’s answer are within ' + WEIGHTS_TOL + ' log2): a plain average of the ' + CMP.length + ' values gives ' + (plain >= 0 ? '+' : '−') + Math.abs(plain).toFixed(3) + ', limma ' + (P.logFC >= 0 ? '+' : '−') + Math.abs(P.logFC).toFixed(3) + '.' +
         (infC.length ? '' : ' All ' + CMP.length + ' values rest on precursors found in that sample.') + '</div>';
+    if (FOUND_ONLY) t += '<p><b>Among found samples only.</b> ' + FOUND_ONLY.step1 + '</p>';
   } else {
     t = '<div class="qt-big">not tested <small>in ' + esc(VS) + '</small></div><p>' + untestedWhy().replace(/^./, c => c.toUpperCase()) + '. The values limpa gave each sample are on the right.</p>';
   }
@@ -758,18 +857,28 @@ function step1HTML() {
 
 /* ---------- how limma uses limpa's information ---------- */
 function limmaWeightsHTML() {
-  const R = RT;
+  const R = RT, w = Array.isArray(R.w) ? R.w : [];
   const rows = ORD.map(i => '<tr><td style="color:' + GTXT(G[i]) + ';font-weight:600">' + esc(SHORT[i]) + '</td><td class="mono">' + f2(P.prot[i]) + '</td><td class="mono">±' + f2(P.se[i]) + '</td><td>' +
-    (inferred(i) ? '<span style="color:var(--inf);font-weight:700">inferred</span>' : NOBS[i] + ' found') + '</td><td>' +
+    (inferred(i) ? '<span style="color:var(--inf);font-weight:700">inferred</span>' : NOBS[i] + ' found') + '</td><td class="mono">' + fmtW(w[i]) + '</td><td>' +
     (R.wshare && isNum(R.wshare[i]) ? '<span class="qt-qbar"><i style="width:' + Math.round(R.wshare[i] * 100) + '%"></i></span><b>' + Math.round(R.wshare[i] * 100) + '%</b> of the ' + esc(G[i]) + ' mean' : '—') +
     (INC(i) ? '' : ' <span class="note">(not in this comparison)</span>') + '</td></tr>').join('');
+  const told = WX
+    ? '<p><b>What the weights were for ' + esc(GENE) + '.</b> ' + WX.betweenTxt + ' ' + WX.withinTxt + (WX.infTxt ? ' ' + WX.infTxt : '') + '</p>' +
+      '<p><b>What that means.</b> For the fold change: ' + WX.fcTxt + ' For the test: ' + WX.testTxt + '</p><p>' + WX.shareTxt + '</p>'
+    : '<p class="note">The page cannot describe these weights: this protein’s weights for the samples of ' + esc(VS) + ' are not all in the screen data.</p>';
   return '<div class="qt-second"><h4>How limma uses limpa’s information</h4>' +
-    '<p>limma doesn’t treat the ' + N + ' values equally. limpa hands it each value’s error bar, and limma (through vooma) fits a trend of each protein’s spread against its average level and those error bars. ' +
-    'Each value then gets a weight of 1 / (its predicted SD)⁴, so a value with a wide error bar, such as one limpa inferred, counts for less in its group’s mean.</p>' +
-    '<div class="qt-tblwrap"><table class="qt-tbl"><thead><tr><th>Sample</th><th>limpa value</th><th>error bar</th><th>precursors</th><th>Weight in its group’s mean</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
-    '<p class="note">One more rule: if every sample in a group were inferred (an on/off protein), limpa would also leave those values out when estimating the protein’s variance, so they can’t make the test look more certain than it is. ' +
-    (isNum(R.df_res) ? 'Here limma has ' + R.df_res + ' residual degrees of freedom for this protein' + (isNum(R.df_prior) ? ', and borrows ' + f1(R.df_prior) + ' more from all the proteins (its prior degrees of freedom)' : '') + '. ' : '') +
-    'Weights read from the delivered fit (its vooma weights, kept by run_de.R in tables/set_test_inputs.rds), never recomputed.</p></div>';
+    '<p>limma doesn’t treat the values equally: each gets a weight, and a group’s mean is the weighted mean of its values. ' +
+    'The weights come from vooma, which limpa’s dpcDE runs (voomaLmFitWithImputation). Across all the proteins, vooma fits a trend of each protein’s spread (its residual standard deviation) against its average level and its average error bar from limpa (on a log scale). ' +
+    'A value’s weight is 1 / its predicted variance, read off that trend at a combination of two things: the level an unweighted fit gives its group for this protein (the group’s plain mean), and the value’s own error bar. ' +
+    'Every value in a group shares that level, so a difference in weight within a group comes from the error bars alone; between groups, the level and the error bars can both differ. ' +
+    'How strongly each one moves the weight is learned from the data and is not kept in the screen data, so the page says what the weights are, not which of the two made them so.</p>' +
+    told +
+    '<div class="qt-tblwrap"><table class="qt-tbl"><thead><tr><th>Sample</th><th>limpa value</th><th>error bar</th><th>precursors</th><th>limma weight</th><th>Share of its group’s mean</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
+    weightsContextHTML() +
+    '<p class="note">One more rule: limma leaves values out of a protein’s variance estimate and residual degrees of freedom when their group’s fit rests on inferred values only, so they can’t make the test look more certain than it is. ' +
+    (ALL_INF_GROUPS.length ? 'It applies here: every value of ' + list(ALL_INF_GROUPS.map(esc)) + ' is inferred. ' : 'It does not apply here: no group of this protein is inferred throughout. ') +
+    (isNum(R.df_res) ? 'limma has ' + R.df_res + ' residual degrees of freedom for this protein' + (isNum(R.df_prior) ? ', and borrows ' + f1(R.df_prior) + ' more from all the proteins (its prior degrees of freedom)' : '') + '. ' : '') +
+    'Weights read from the delivered fit (its vooma weights, kept by run_de.R in tables/set_test_inputs.rds), never recomputed; how they are made, read from limpa 1.4.0’s code (dpcDE, voomaLmFitWithImputation).</p></div>';
 }
 
 /* ---------- step 2: precursors -> protein ---------- */
@@ -1371,7 +1480,7 @@ function explainHTML() {
     ]) +
     grp('3. The change (limma)', [
       item('log2 fold change', '+1 means twice as high in ' + esc(NUM) + ' as in ' + esc(DEN) + ', −1 half as high. limma fits it from the protein values of the two groups.', esc(FILES.de_table) + ' (logFC)'),
-      item('Weights', 'limma doesn’t treat the values equally. vooma fits a trend of each protein’s spread against its average level and limpa’s error bars; each value’s weight is 1 / (its predicted SD)⁴. A wide error bar, such as an inferred value’s, means less weight. If a whole group is inferred, limpa also leaves those values out of the protein’s variance estimate.', 'limpa code: dpcDE, voomaLmFitWithImputation; weights from the delivered fit'),
+      item('Weights', 'limma doesn’t treat the values equally: each gets a weight, and a group’s mean is the weighted mean of its values. A value’s weight is 1 / its predicted variance, from a trend (vooma) fitted across all the proteins of spread against level and limpa’s error bars, read at its group’s level and its own error bar. Whether an inferred value gets less weight than a found one is a question of the data, not a rule' + (WX ? ': for ' + esc(GENE) + ', ' + WX.short : '.') + ' If a group’s fit rests on inferred values only, those values are also left out of the protein’s variance estimate.', 'limpa 1.4.0 code: dpcDE, voomaLmFitWithImputation; weights from the delivered fit'),
       item('Adjusted p', 'The p-value corrected for testing many proteins at once (Benjamini–Hochberg across the ' + loc(D.n_tested) + ' proteins tested in ' + esc(VS) + '). Below ' + ADJP + ' puts a protein in the changed list' + (NOFC ? '; no fold-change filter is applied' : '') + '.', 'this project’s de_provenance.json (adjp' + (A.significance_rule ? ', significance_rule: “' + esc(A.significance_rule) + '”' : '') + ')')
     ]) +
     grp('4. Checks and flags', [
@@ -1390,7 +1499,7 @@ function explainHTML() {
       : DECL.citation ? '<li>' + esc(DECL.citation) + '</li>' : '') +
     '<li>Li M, Cobbold SA, Smyth GK. bioRxiv 2025. doi:10.1101/2025.04.28.651125 (limpa and DPC-Quant)</li>' +
     '<li>Li M, Smyth GK. Bioinformatics 2023;39(5):btad200, PMC10174703 (the detection probability curve)</li>' +
-    '<li>limpa source code (dpcQuant, peptides2ProteinBFGS, dpcDE); limma (voomaLmFitWithImputation)</li>' +
+    '<li>limpa source code (dpcQuant, peptides2ProteinBFGS, dpcDE, voomaLmFitWithImputation); limma (lmFit)</li>' +
     '<li>This project’s files: ' + files + '</li></ul></div>';
 }
 

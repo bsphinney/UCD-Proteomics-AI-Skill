@@ -143,6 +143,19 @@
       }
     ]
   },
+  "weights_context": {
+    "method": "hand-made fixture",
+    "n_values": 24,
+    "n_inferred": 4,
+    "inferred_over_found": 0.65,
+    "within_group": {
+      "n_proteins": 2,
+      "n_groups": 3,
+      "median": 0.87,
+      "p05": 0.74,
+      "p95": 0.96
+    }
+  },
   "elapsed_s": {
     "total": 1.0,
     "read": 0.1,
