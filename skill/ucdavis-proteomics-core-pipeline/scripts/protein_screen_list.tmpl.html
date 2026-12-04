@@ -84,6 +84,13 @@ const fold = v => !isNum(v) ? '—' : (v >= 100 ? v.toFixed(0) : v >= 10 ? v.toF
 const day = t => t ? String(t).slice(0, 10) : '';
 const plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
 const DIR = { up: 'up in ' + CT.num, down: 'down in ' + CT.num, both: '' }[D.direction] || '';
+/* which program wrote the report, and how it tells a peptide that is not unique (make_protein_screen.report_block):
+   'ids' (DIA-NN's Protein.Ids) as before; 'flag' the engine's own proteotypic flag; 'none' it cannot be told */
+const REP = D.report || {}, UQ = REP.uniqueness || { by: 'ids' }, ENGINE = esc(REP.engine || 'the search engine');
+const UQ_COL = esc(UQ.column || 'proteotypic flag');
+/* "—" in the protein-name column: the report's own record of that column says why, when it does ("empty: ...") */
+const NAMES_SRC = String((REP.columns || {})['Protein.Names'] || '');
+const NO_NAME = /^empty: /.test(NAMES_SRC) ? NAMES_SRC.replace(/^empty: /, '') : 'the search reported no protein name for it';
 
 const K = ROWS.length;
 let rule = '<div class="rule' + (K < D.asked ? ' only' : '') + '" id="lt-rule">' +
@@ -118,7 +125,7 @@ function row(r) {
     '<td class="num">' + fmtP(r.adjP) + '</td>' +
     '<td class="nw">' + det + '</td>' +
     '<td class="nw">' + (r.inferred ? '<span class="yes">yes</span>' : '<span class="no">no</span>') + '</td>' +
-    '<td class="nw">' + (r.shared ? '<span class="yes">yes</span>' : '<span class="no">no</span>') + '</td>' +
+    '<td class="nw">' + (r.shared == null && UQ.by !== 'ids' ? '<span class="none">not checked</span>' : r.shared ? '<span class="yes">yes</span>' : '<span class="no">no</span>') + '</td>' +
     '<td>' + factCell(r) + '</td>' +
     '<td class="nw"><a href="' + esc(r.link) + '">' + esc(r.link) + '</a></td></tr>';
 }
@@ -128,14 +135,16 @@ function render() {
   if (K) {
     h += '<div class="tblwrap"><table class="top" id="lt-table"><thead><tr><th class="num">Rank</th><th>Gene</th><th>Protein (from the search)</th>' +
       '<th class="num">Change in ' + esc(VS) + '</th><th class="num">Adjusted p</th><th>Found in n/N samples</th>' +
-      '<th>Inferred samples</th><th>Shared peptides</th><th>UniProt recommended name</th><th>Page</th></tr></thead><tbody>' +
+      '<th>Inferred samples</th><th>' + (UQ.by === 'flag' ? 'Peptides not proteotypic' : 'Shared peptides') + '</th><th>UniProt recommended name</th><th>Page</th></tr></thead><tbody>' +
       ROWS.map(row).join('') + '</tbody></table></div>';
   }
   h += '<p class="foot">Built by make_protein_screen.py from screen_data/ (' + esc(PROV.written_by) + ', ' + esc(day(PROV.written_at)) + ')' +
     ((PROV.verified || []).length ? '; checksums verified for ' + (PROV.verified || []).map(esc).join(', ') : '') +
     ((PROV.not_checked || []).length ? '; not checked here (not beside the screen data): ' + (PROV.not_checked || []).map(esc).join(', ') : '') +
     (SRCS.length === 1 ? '. Protein names: UniProt ' + esc(SRCS[0]) : '') + '. Found in n/N is the DE table’s count of samples with a found value, per group. Inferred: some sample of the comparison had none of the protein’s precursors found. ' +
-    'Shared: some peptide is also in another protein group. The name is UniProt’s, copied from its entry; each name links to its UniProt entry page, and “record” links the exact record the value was fetched from.</p>';
+    (UQ.by === 'flag' ? 'Peptides not proteotypic: ' + ENGINE + ' flags some peptide of the protein as not proteotypic (its ' + UQ_COL + '); “not checked”: its report gives no flag for some peptide and flags none. '
+      : UQ.by === 'none' ? 'Shared peptides: not checked, because ' + ENGINE + '’s report has no proteotypic flag this list reads. ' : 'Shared: some peptide is also in another protein group. ') +
+    (ROWS.some(r => !r.names) ? '“—” under Protein (from the search): ' + esc(NO_NAME) + '. ' : '') + 'The name is UniProt’s, copied from its entry; each name links to its UniProt entry page, and “record” links the exact record the value was fetched from.</p>';
   document.getElementById('lt').innerHTML = h;
 }
 const title = 'Top ' + (K === 1 ? 'changed protein' : K + ' changed proteins') + ' in ' + VS;

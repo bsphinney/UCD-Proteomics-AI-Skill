@@ -50,6 +50,16 @@ declared_quantity <- function(ds) {
   stats::setNames(lapply(k, function(x) m[[x]]), sub("^delimp\\.quantity\\.", "", k))
 }
 
+# The source column a declared report holds under one of the DE's column names (the declaration's
+# `columns`, a JSON map: spectronaut_report.py writes "Precursor.Normalised": "FG.Quantity").
+# NULL when the report declares no map, the name is not in it, or jsonlite is not installed.
+declared_column <- function(declared, name) {
+  if (is.null(declared$columns) || !requireNamespace("jsonlite", quietly = TRUE)) return(NULL)
+  m <- tryCatch(jsonlite::fromJSON(declared$columns, simplifyVector = FALSE), error = function(e) NULL)
+  v <- if (is.list(m)) m[[name]] else NULL
+  if (is.character(v) && length(v) == 1 && nzchar(v)) v else NULL
+}
+
 # THE description of this path's quantification (architectural rule 1): methods.txt,
 # de_provenance.json, make_methods.py, the report, the AI brief and the reproducibility log all
 # read it; none of them names a quantification of its own. A report that declares PEPTIDE-level

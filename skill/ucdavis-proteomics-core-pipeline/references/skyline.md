@@ -9,15 +9,15 @@ them, and lists the peaks where Skyline and DIA-NN disagree.
 **Contents** (section: line)
 - 23: What it is, and what it is not (the wording is fixed)
 - 44: When it runs
-- 145: Which proteins: the ONE rule (`select_targets`)
-- 160: Mass tolerance: DIA-NN's own, never a fixed number
-- 183: What the document copies from the search
-- 251: The container
-- 279: The jobs
-- 422: What it delivers (`<S>/output/skyline/`)
-- 514: Targeted follow-up list (PRM / SRM): Core staff, on request
-- 563: Where the numbers come from
-- 580: 8f. The peak check as SKILL.md runs it (step 8f)
+- 146: Which proteins: the ONE rule (`select_targets`)
+- 161: Mass tolerance: DIA-NN's own, never a fixed number
+- 184: What the document copies from the search
+- 252: The container
+- 280: The jobs
+- 423: What it delivers (`<S>/output/skyline/`)
+- 515: Targeted follow-up list (PRM / SRM): Core staff, on request
+- 564: Where the numbers come from
+- 581: 8f. The peak check as SKILL.md runs it (step 8f)
 <!-- /contents -->
 
 ## What it is, and what it is not (the wording is fixed)

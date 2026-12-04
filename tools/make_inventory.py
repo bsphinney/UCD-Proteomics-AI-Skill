@@ -67,7 +67,7 @@ GROUPS = (
      (r"^presets/", r"/detect_acquisition", r"/acq_time", r"/bruker_", r"/thermo_resolution",
       r"/estimate_params", r"/resolve_defaults", r"/resolve_organism", r"/fetch_", r"/make_presets",
       r"/run_search", r"/diann_", r"/dda_first_pass", r"/probe_", r"/check_report_runs",
-      r"/pass_comparison", r"radiant", r"/diatracer", r"/fragpipe", r"/sage_", r"/denovo_",
+      r"/pass_comparison", r"radiant", r"/diatracer", r"/fragpipe", r"/sage_", r"/spectronaut_", r"/denovo_",
       r"/cleavage_rules", r"/protein_ids", r"/compare_searches", r"/superseded_databases",
       r"/near_identical_contaminants", r"/silac\.py$", r"/parameters\.md$",
       r"/search-engines\.md$", r"/pipeline_notes\.py$", r"/denovo\.md$", r"/engine_choice\.py$",

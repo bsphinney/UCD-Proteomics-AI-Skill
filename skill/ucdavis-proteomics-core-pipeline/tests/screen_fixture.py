@@ -61,6 +61,10 @@ d <- merge(d, pgm, by = c("Protein.Group", "Run"))
 d$PG.MaxLFQ.Quality <- 0.9
 dir.create(file.path(OUT, "output", "search"), recursive = TRUE, showWarnings = FALSE)
 arrow::write_parquet(d, file.path(OUT, "output", "search", "report.parquet"))
+# DIA-NN's log beside its report: what says DIA-NN wrote it (make_methods.py report_written_by)
+writeLines(c("DIA-NN 2.7.0 Academia  (Data-Independent Acquisition by Neural Networks)",
+             "diann-linux --f /quobyte/lab/raw/S-01.a.raw --out report.parquet --qvalue 0.01"),
+           file.path(OUT, "output", "search", "report.log.txt"))
 # DIA-NN writes File.Name as the raw file's full path (the last run here is a Windows path)
 fn <- paste0("/quobyte/lab/raw/", runs, ".raw"); fn[length(fn)] <- paste0("D:", intToUtf8(92), "raw", intToUtf8(92), runs[length(runs)], ".d")
 write.table(data.frame(File.Name = fn, Precursors.Identified = as.integer(table(d$Run)[runs]),

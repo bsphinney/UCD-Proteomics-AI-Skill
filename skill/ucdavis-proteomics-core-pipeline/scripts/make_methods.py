@@ -1164,6 +1164,42 @@ def diann_cont_quant_exclude_why(report=None, prov=None, params_file=None):
     return None, "; ".join(why)
 
 
+# The first line DIA-NN writes to its log: "DIA-NN 2.7.0 Academia  (Data-Independent Acquisition by ..."
+_DIANN_LOG_HEADER = re.compile(r"^DIA-NN \d\S*.*Data-Independent Acquisition by Neural Networks", re.M)
+
+
+def report_written_by(report):
+    """Did DIA-NN write this report? From the search's own records, never from the report's shape:
+    a converted report of another engine has the same column names (2026-12-02: the protein screen
+    described a Spectronaut report as DIA-NN's, column notes and all).
+
+    -> ({"engine": "DIA-NN", "source": where}, None) when DIA-NN's own log sits beside the report
+    (<report>.log.txt opening with DIA-NN's banner: FragPipe's DIA route and a hand-run DIA-NN
+    have it too), or the search record (search_provenance.json of the report's search folder)
+    names DIA-NN as the engine; else (None, why). An adapter's report is not asked here: it
+    declares itself (run_search.py QUANTITY_META)."""
+    if not report:
+        return None, "no report was named"
+    logp = os.path.splitext(report)[0] + ".log.txt"
+    try:
+        with open(logp, errors="replace") as fh:
+            head = fh.read(2 << 20).replace("\r", "")
+    except OSError:
+        head = None
+    if head is not None and _DIANN_LOG_HEADER.search(head):
+        return {"engine": "DIA-NN", "source": f"DIA-NN's log beside the report ({os.path.basename(logp)})"}, None
+    from session import search_folder_of, SEARCH_RECORD
+    prov = _load_json(os.path.join(search_folder_of(report), SEARCH_RECORD))
+    engine = str(prov.get("engine") or "") if isinstance(prov, dict) else ""
+    if engine.lower() == "diann":
+        return {"engine": "DIA-NN", "source": f"the search record ({SEARCH_RECORD}, engine {engine})"}, None
+    why = [f"no DIA-NN log beside the report ({os.path.basename(logp)})" if head is None
+           else f"{os.path.basename(logp)} is not a DIA-NN log",
+           f"the search record names {engine} as the engine" if engine
+           else f"no search record ({SEARCH_RECORD}) names the engine"]
+    return None, "; ".join(why)
+
+
 def _cys_alkylation(paths):
     """estimate_params.py's `cys_alkylation` record (what was searched for cysteine, and on whose
     word) from the first of these params files whose .rationale.json sidecar holds one, else None.
@@ -3389,6 +3425,11 @@ def main():
 
 
 if __name__ == "__main__":
+    if sys.argv[1:2] == ["report-origin"]:
+        # make_screen_data.R's question: make_methods.py report-origin <report> -> JSON
+        rec, why = report_written_by(sys.argv[2] if len(sys.argv) > 2 else None)
+        print(json.dumps(dict(rec or {"why": why}, recorded=rec is not None)))
+        sys.exit(0)
     if sys.argv[1:2] == ["cont-quant-exclude"]:
         # contaminants.R's question: make_methods.py cont-quant-exclude <report> -> JSON
         rec, why = diann_cont_quant_exclude_why(sys.argv[2] if len(sys.argv) > 2 else None)

@@ -23,11 +23,11 @@ jobs** on HIVE — nothing depends on an interactive session staying open.
 - 357: Core staff — submission workflow prerequisites
 - 398: Rebuild on HIVE (non-Core users) — exact steps, no guessing
 - 432: Notes
-- 464: On HIVE: the login node or a compute node (golden rule 3, step 0a)
-- 513: Step 0a: the questions, the check and the modes
-- 592: Step 0: is this skill current? (every conversation)
-- 736: Step 1: locating the raw files
-- 741: Step 1: a path the user gave on a network drive
+- 465: On HIVE: the login node or a compute node (golden rule 3, step 0a)
+- 524: Step 0a: the questions, the check and the modes
+- 603: Step 0: is this skill current? (every conversation)
+- 747: Step 1: locating the raw files
+- 752: Step 1: a path the user gave on a network drive
 <!-- /contents -->
 
 ## Step 0a asks two questions (Core staff, three) → pick a mode

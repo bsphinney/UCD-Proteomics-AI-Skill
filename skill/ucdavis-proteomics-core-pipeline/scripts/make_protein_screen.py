@@ -14,7 +14,8 @@ when a checksum does not match, looks the protein up in UniProt, NCBI, HGNC, Ens
 Atlas (protein_facts.py is the only code that talks to them), and builds `D`, the object the page template renders. Exit 0 = written; exit 2 = refused, the reason
 on stderr (unknown or ambiguous protein, a changed file, supported: false, no manifest.json).
 
-`peptide_of` is the one place a DIA-NN precursor id becomes a peptide sequence; import it, don't copy it.
+`peptide_map` is the one place a precursor id becomes a peptide sequence (the report's own Stripped.Sequence
+when the rows carry it, else `peptide_of`, which reads a DIA-NN precursor id); import them, don't copy them.
 Standard library only; must run on Python 3.9.
 """
 import argparse
@@ -49,6 +50,64 @@ class Refused(Exception):
 def peptide_of(precursor_id):
     """DIA-NN Precursor.Id -> peptide sequence: drop `(UniMod:n)` and the trailing charge digits."""
     return re.sub(r"\d+$", "", re.sub(r"\(UniMod:\d+\)", "", precursor_id))
+
+
+def peptide_map(record):
+    """{precursor id: peptide sequence} for every precursor and report row of a record.
+
+    A declared report's rows carry the engine's own Stripped.Sequence (its precursor ids hold the engine's
+    modification names, e.g. Spectronaut's "C[Carbamidomethyl (C)]", which peptide_of does not read); a
+    DIA-NN id is read by peptide_of."""
+    out = {}
+    for r in record.get("rows", []):
+        seq = r.get("Stripped.Sequence")
+        out[r["Precursor.Id"]] = seq if isinstance(seq, str) and seq else peptide_of(r["Precursor.Id"])
+    for p in record.get("precursors", []):
+        out.setdefault(p["id"], peptide_of(p["id"]))
+    return out
+
+
+def report_block(manifest):
+    """The page's `report`: which program wrote the report and the record that says so (manifest
+    report_origin), whether DIA-NN's own columns and notes apply (`native`), and, for a declared report,
+    what it declares, the engine's own name for each column and the own columns the row table shows."""
+    o = manifest.get("report_origin") or {}
+    d = manifest.get("report_declared") if isinstance(manifest.get("report_declared"), dict) else {}
+    cols = d.get("columns") if isinstance(d.get("columns"), dict) else {}
+    cols = {k: v for k, v in cols.items() if isinstance(v, str)}
+    return {"engine": o.get("engine"), "source": o.get("source"), "native": o.get("engine") == "DIA-NN" and not d,
+            "declared": {k: d.get(k) for k in ("value", "identification", "q_columns", "version", "rows_removed",
+                                               "row_level", "source", "citation", "proteotypic")
+                         if d.get(k) is not None},
+            "columns": cols, "uniqueness": uniqueness_source(d, cols),
+            "row_columns": [c for c in manifest.get("row_columns") or [] if isinstance(c, str)]}
+
+
+def uniqueness_source(declared, columns):
+    """How the report tells whether a peptide is unique to its protein group: {"by": "ids"} for a report that
+    declares nothing (DIA-NN's Protein.Ids names every protein a precursor matches); for a declared report,
+    {"by": "flag", "column": <the engine's own column>} when its column map holds the engine's proteotypic flag
+    (Proteotypic), else {"by": "none"}: it cannot be told. A declared report's Protein.Ids is not read for this
+    (Spectronaut's, PG.ProteinAccessions, lists the group's own accessions, so it would call every peptide
+    unique)."""
+    if not declared:
+        return {"by": "ids"}
+    src = columns.get("Proteotypic")
+    return {"by": "flag", "column": src.split(" (")[0]} if src else {"by": "none"}
+
+
+def not_unique(shared, uq):
+    """Whether some peptide of a protein is not unique to it -> True / False / None (cannot be told).
+    `shared`: _shared(); `uq`: uniqueness_source(). DIA-NN: another protein in a precursor's Protein.Ids; a
+    declared report: the engine's flag says not proteotypic (unflagged peptides leave it untold)."""
+    if uq.get("by") == "ids":
+        return any(v["others"] for v in shared.values())
+    if uq.get("by") != "flag":
+        return None
+    flags = [v.get("proteotypic") for v in shared.values()]
+    if any(f is not None and not f for f in flags):
+        return True
+    return False if flags and all(f is not None for f in flags) else None
 
 
 # ---- the folder ----------------------------------------------------------------------------
@@ -104,6 +163,10 @@ def load_manifest(screen_dir):
         raise Refused("the protein screen does not cover this analysis: %s.%s No page was made; say so, and "
                       "do not describe the protein's data another way." %
                       ((m.get("unsupported_reason") or "no reason recorded").rstrip("."), route))
+    if not isinstance((m.get("report_origin") or {}).get("engine"), str):
+        raise Refused("%s does not record which program wrote the report (report_origin): this screen data was made "
+                      "by an older version of the skill, whose pages described every report as DIA-NN's. Rebuild it "
+                      "with make_screen_data.R (step 8g)." % path)
     return m
 
 
@@ -191,17 +254,20 @@ def read_record(screen_dir, index_row, manifest):
 # ---- page data -------------------------------------------------------------------------------
 
 def _shared(pg, record, index_rows):
-    """{peptide: {proteotypic, others: [{acc, gene}]}} from the report rows' Protein.Ids; genes from index.tsv."""
+    """{peptide: {proteotypic, others: [{acc, gene}]}} from the report rows' Protein.Ids; genes from index.tsv.
+    `proteotypic`: the rows' Proteotypic flag (0 when any row of the peptide says 0; None when none says)."""
     gene_of = {}
     for r in index_rows or []:
         accs, genes = r["Protein.Group"].split(";"), (r.get("Genes") or "").split(";")
         for n, a in enumerate(accs):
             gene_of[a] = genes[n] if len(genes) == len(accs) else (r.get("Genes") or None)
     own = set(pg.split(";"))
-    shared = {}
+    shared, pep = {}, peptide_map(record)
     for r in record.get("rows", []):
-        s = shared.setdefault(peptide_of(r["Precursor.Id"]),
-                              {"proteotypic": r.get("Proteotypic"), "others": []})
+        s = shared.setdefault(pep[r["Precursor.Id"]], {"proteotypic": None, "others": []})
+        p = r.get("Proteotypic")
+        if p is not None and (s["proteotypic"] is None or not p):
+            s["proteotypic"] = p
         for a in (r.get("Protein.Ids") or "").split(";"):
             if a and a not in own and all(o["acc"] != a for o in s["others"]):
                 s["others"].append({"acc": a, "gene": gene_of.get(a)})
@@ -227,10 +293,11 @@ def _info(pg, record, uniprot, index_rows):
     """The card's UniProt block. Coverage and positions are None when the group's accession is an isoform."""
     cov, pos = None, None
     if _isoform_reason(pg) is None:
-        pep_order = list(dict.fromkeys([peptide_of(p["id"]) for p in record["precursors"]]
-                                       + [peptide_of(r["Precursor.Id"]) for r in record.get("rows", [])]))
+        pmap = peptide_map(record)
+        pep_order = list(dict.fromkeys([pmap[p["id"]] for p in record["precursors"]]
+                                       + [pmap[r["Precursor.Id"]] for r in record.get("rows", [])]))
         seq = uniprot["sequence"]
-        used = {peptide_of(p["id"]) for p in record["precursors"]}
+        used = {pmap[p["id"]] for p in record["precursors"]}
         cov, pos = [0] * len(seq), {}
         for pep in pep_order:
             i = seq.find(pep)
@@ -334,6 +401,10 @@ def page_data(manifest, record, contrast, uniprot, index_rows=None, verified=Non
         rows.append(r)
     files = dict(FILES)
     files.update({k: v for k, v in (manifest.get("files") or {}).items() if isinstance(v, str) and v})
+    if manifest.get("report_declared") and not manifest.get("run_stats"):
+        # report.stats.tsv is DIA-NN's file: a declared report's screen data read none (make_screen_data.R
+        # still records the default path it looked for), so the page must not list it as a source
+        files.pop("stats", None)
     files["de_table"] = table if table.startswith("tables/") else "tables/" + table
     return {
         "samples": manifest["samples"], "groups": manifest["groups"], "dpc": manifest.get("dpc"),
@@ -346,7 +417,7 @@ def page_data(manifest, record, contrast, uniprot, index_rows=None, verified=Non
         "files": files, "analysis": manifest.get("analysis"), "missing": missing,
         "shared": {pg: _shared(pg, record, index_rows)}, "share_method": _share_method(manifest),
         "lookup": {"accession": lookup_accession(pg), "accessions": pg.split(";")},
-        "peptides": {pid: peptide_of(pid) for pid in ids + [r["Precursor.Id"] for r in record.get("rows", [])]},
+        "peptides": peptide_map(record), "report": report_block(manifest),
         "provenance": {"written_by": manifest.get("written_by"), "written_at": manifest.get("written_at"),
                        "verified": list(verified or []), "not_checked": list(not_checked or [])}}
 
@@ -467,6 +538,8 @@ def list_data(manifest, contrast, adjp, direction, n, shown, n_called, record_of
     cname = contrast["name"]
     num, den = contrast.get("numerator"), contrast.get("denominator")
     groups = manifest["groups"]
+    rep = report_block(manifest)
+    uq = rep["uniqueness"]
     out = []
     for rank, r in enumerate(shown, 1):
         pg = r["Protein.Group"]
@@ -474,7 +547,7 @@ def list_data(manifest, contrast, adjp, direction, n, shown, n_called, record_of
         de = (rec.get("de") or {}).get(cname) or {}
         nobs = (rec.get("values") or {}).get("n_obs") or []
         inferred = any(g in (num, den) and k < len(nobs) and nobs[k] == 0 for k, g in enumerate(groups))
-        shared = any(v["others"] for v in _shared(pg, rec, index_rows).values())
+        shared = not_unique(_shared(pg, rec, index_rows), uq)
         name, why = _recommended_name_of(facts_of[pg])
         uf = next((f for f in facts_of[pg] or [] if f.get("source") == "UniProt"), None) if name else None
         lfc = _num(r["logFC__" + cname])
@@ -490,7 +563,8 @@ def list_data(manifest, contrast, adjp, direction, n, shown, n_called, record_of
     return {"contrast": {"name": cname, "num": num, "den": den, "adjp": adjp, "default": by_default},
             "direction": direction,
             "asked": n, "called": n_called, "proteins": out, "analysis": manifest.get("analysis"),
-            "n_tested": contrast.get("n_tested"), "provenance": provenance}
+            "n_tested": contrast.get("n_tested"), "provenance": provenance,
+            "report": {k: rep[k] for k in ("engine", "native", "columns", "uniqueness")}}
 
 
 # ---- CLI -----------------------------------------------------------------------------------------
