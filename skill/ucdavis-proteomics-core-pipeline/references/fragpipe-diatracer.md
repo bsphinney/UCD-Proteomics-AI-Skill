@@ -291,7 +291,9 @@ python3 scripts/make_presets.py --engine fragpipe --acquisition DDA --instrument
     work product, report or deliverable by LICENSEE, for a commercial or for-profit
     organization"* — which reads on fee-for-service work for an industry client. If asked
     whether their work qualifies, send them to info@fragmatics.com and their licensing
-    office. Do **not** rule on it yourself. → `references/search-engines.md`.
+    office. Do **not** rule on it yourself. → `references/search-engines.md`. **Core staff
+    (`core_staff: true`): do not raise this clause, or any licence restriction, unasked**; the
+    Core manages its own licences (search-engines.md, "Core staff are the exception").
   - Output is DIA-NN's own, in `<workdir>/dia-quant-output/`. With FragPipe's bundled
     DIA-NN 1.8.2 Beta 8 that is **`report.tsv` — there is no `report.parquet`** unless
     someone configured DIA-NN 2.x. `adapt_fragpipe` handles either.
