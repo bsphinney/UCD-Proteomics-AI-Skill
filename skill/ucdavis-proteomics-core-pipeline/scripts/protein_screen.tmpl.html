@@ -317,7 +317,7 @@ const sgn = v => isNum(v) ? (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(2) : '�
 const mean = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
 const median = a => { if (!a.length) return null; const b = a.slice().sort((x, y) => x - y), m = b.length >> 1; return b.length % 2 ? b[m] : (b[m - 1] + b[m]) / 2; };
 const uniq = a => a.filter((x, i) => a.indexOf(x) === i);
-const plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
+const plural = (n, w) => (isNum(n) ? n.toLocaleString('en-US') : n) + ' ' + w + (n === 1 ? '' : 's');   // a count with its thousands separator
 const list = a => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1];
 const day = t => t ? String(t).slice(0, 10) : '';
 const loc = n => isNum(n) ? n.toLocaleString('en-US') : '—';
@@ -871,7 +871,7 @@ function pathHTML() {
   let h = '<div class="qt-path">';
   h += node('The number', TESTED ? esc(GENE) + ' ' + sgn(P.logFC) : 'not tested', TESTED ? 'log2 fold change, ' + esc(VS) : 'in ' + esc(VS), TESTED ? '' : 'na', 'qt-s1') + arr;
   h += node(esc(SHORT[si]) + ' protein value', f2(P.prot[si]) + ' ± ' + f2(P.se[si]),
-    (nobs === 0 ? 'inferred: 0 precursors found' : nobs + ' of ' + PREC.length + ' precursors found') + (INC(si) ? '' : ' · not in this comparison'), nobs === 0 ? 'inf' : '', 'qt-s2') + arr;
+    (nobs === 0 ? 'inferred: 0 precursors found' : loc(nobs) + ' of ' + loc(PREC.length) + ' precursors found') + (INC(si) ? '' : ' · not in this comparison'), nobs === 0 ? 'inf' : '', 'qt-s2') + arr;
   h += node('Precursor in ' + esc(SHORT[si]), esc(clip(q.seq, 16)) + ' ' + esc(q.z) + '+',
     lv != null ? 'log2 value ' + f2(lv) : (r ? 'reported, but not used' : 'not found in this sample'), lv != null ? '' : 'na', 'qt-s3') + arr;
   h += NATIVE ? node('DIA-NN', r ? big(r['Precursor.Quantity']) + ' × ' + (isNum(r['Normalisation.Factor']) ? r['Normalisation.Factor'].toFixed(3) : '—') : 'no value',
@@ -948,7 +948,7 @@ function step1HTML() {
 function limmaWeightsHTML() {
   const R = RT, w = Array.isArray(R.w) ? R.w : [];
   const rows = ORD.map(i => '<tr><td style="color:' + GTXT(G[i]) + ';font-weight:600">' + esc(SHORT[i]) + '</td><td class="mono">' + f2(P.prot[i]) + '</td><td class="mono">±' + f2(P.se[i]) + '</td><td>' +
-    (inferred(i) ? '<span style="color:var(--inf);font-weight:700">inferred</span>' : NOBS[i] + ' found') + '</td><td class="mono">' + fmtW(w[i]) + '</td><td>' +
+    (inferred(i) ? '<span style="color:var(--inf);font-weight:700">inferred</span>' : loc(NOBS[i]) + ' found') + '</td><td class="mono">' + fmtW(w[i]) + '</td><td>' +
     (R.wshare && isNum(R.wshare[i]) ? '<span class="qt-qbar"><i style="width:' + Math.round(R.wshare[i] * 100) + '%"></i></span><b>' + Math.round(R.wshare[i] * 100) + '%</b> of the ' + esc(G[i]) + ' mean' : '—') +
     (INC(i) ? '' : ' <span class="note">(not in this comparison)</span>') + '</td></tr>').join('');
   const told = WX
@@ -1023,7 +1023,7 @@ function profileSVG() {
   if (last != null && isNum(P.prot[last])) s += '<text class="qt-labs" x="' + (X(last) + 10) + '" y="' + (Y(P.prot[last]) - 10) + '" text-anchor="end">protein value</text>';
   ORD.forEach(i => {
     s += '<text class="qt-labs" x="' + X(i) + '" y="' + (H - 22) + '" text-anchor="middle" style="fill:' + GTXT(G[i]) + '">' + esc(clip(SHORT[i], 10)) + '</text>';
-    s += '<text class="qt-lab" x="' + X(i) + '" y="' + (H - 8) + '" text-anchor="middle"' + (inferred(i) ? ' style="fill:var(--inf);font-weight:700"' : '') + '>' + NOBS[i] + '/' + PREC.length + ' found</text>';
+    s += '<text class="qt-lab" x="' + X(i) + '" y="' + (H - 8) + '" text-anchor="middle"' + (inferred(i) ? ' style="fill:var(--inf);font-weight:700"' : '') + '>' + loc(NOBS[i]) + '/' + loc(PREC.length) + ' found</text>';
     s += '<rect class="qt-hit" data-s="' + i + '" x="' + (X(i) - cw / 2) + '" y="' + (H - 36) + '" width="' + cw + '" height="34" fill="transparent"/>';
   });
   return s + '</svg>';
@@ -1061,7 +1061,7 @@ function receiptHTML(si) {
       'It reads each gap through the detection curve below (a gap usually means “low”) and combines that with ' + esc(GENE) + '’s values in the other samples. ' +
       'Its best estimate is ' + f2(P.prot[si]) + ', with a wide error bar (±' + f2(P.se[si]) + ') because no precursor was found there.</div>';
   } else {
-    rc += '<p>Built from <b>' + nobs + ' of ' + n + '</b> precursors found in this sample. ' + topShareTxt(si) + (missing.length ? ' Not found here: ' + missing.map(pname).join(', ') + '.' : '') + '</p>';
+    rc += '<p>Built from <b>' + loc(nobs) + ' of ' + loc(n) + '</b> precursors found in this sample. ' + topShareTxt(si) + (missing.length ? ' Not found here: ' + missing.map(pname).join(', ') + '.' : '') + '</p>';
   }
   return rc + '</div>';
 }
@@ -1589,7 +1589,7 @@ function block1HTML() {
   if (KIND) out.push('<div class="qt-pat">' + [DEN, NUM].map(g => {
     const o = g === DEN ? KIND.a : KIND.b;
     return '<div class="g"><b style="color:' + GTXT(g) + '">' + esc(g) + '</b>: found in ' + o.k + ' of ' + o.n + '<div class="dots">' + o.idx.map(i =>
-      '<i class="' + (inferred(i) ? 'r' : 'f') + '"' + (inferred(i) ? '' : ' style="background:' + GCOL(g) + '"') + ' title="' + esc(SHORT[i]) + ': ' + (inferred(i) ? 'none of its precursors found; value inferred by limpa' : NOBS[i] + ' of ' + PREC.length + ' precursors found') + '"></i>').join('') + '</div></div>';
+      '<i class="' + (inferred(i) ? 'r' : 'f') + '"' + (inferred(i) ? '' : ' style="background:' + GCOL(g) + '"') + ' title="' + esc(SHORT[i]) + ': ' + (inferred(i) ? 'none of its precursors found; value inferred by limpa' : loc(NOBS[i]) + ' of ' + loc(PREC.length) + ' precursors found') + '"></i>').join('') + '</div></div>';
   }).join('') + '</div><p class="note" style="margin-top:-4px">Filled = at least one of its precursors found in that sample · ring = none found, so limpa inferred the value.</p>');
   if (TESTED) out.push('<p class="qt-size"><b>' + sgn(P.logFC) + ' log2</b> (' + foldTxt() + '), adjusted p ' + fmtP(P.adjP) + ': ' + (SIG ? 'called changed' : 'not called changed') + ' (cutoff ' + ADJP + ').' +
     ' <span class="note" id="qt-log2">On a log2 scale +1 is double and −1 is half.</span></p>');
@@ -1643,13 +1643,13 @@ function block2HTML() {
   rows.forEach(r => {
     t += '<tr><td>' + pname(r.id) + '</td>' + CMP.map(i => { const v = P.prec[r.k][i]; return isNum(v) ? '<td>' + f2(v) + '</td>' : '<td class="gap" title="not found in ' + esc(SHORT[i]) + '">gap</td>'; }).join('') + '</tr>';
   });
-  t += '<tr class="sub"><td>precursors found</td>' + CMP.map(i => '<td>' + (isNum(NOBS[i]) ? NOBS[i] : '—') + ' of ' + n + '</td>').join('') + '</tr>';
+  t += '<tr class="sub"><td>precursors found</td>' + CMP.map(i => '<td>' + (isNum(NOBS[i]) ? loc(NOBS[i]) : '—') + ' of ' + loc(n) + '</td>').join('') + '</tr>';
   t += '<tr class="pv"><td>limpa’s protein value</td>' + CMP.map(i => '<td' + (inferred(i) ? ' class="inf" title="inferred: none of its precursors was found here"' : '') + '>' + f2(P.prot[i]) + '</td>').join('') + '</tr>';
   t += '<tr class="sub"><td>± error bar</td>' + CMP.map(i => '<td>' + f2(P.se[i]) + '</td>').join('') + '</tr>';
   t += '<tr class="sub"><td>as an amount (2 to that power)</td>' + CMP.map(i => '<td>' + (isNum(P.prot[i]) ? big(Math.pow(2, P.prot[i])) : '—') + '</td>').join('') + '</tr>';
   t += '</tbody></table></div>';
-  const more = n > GRID_MAX ? '<p class="note">' + (st.open.allprec ? 'All ' + n + ' precursors limpa used are shown.' : 'Showing the ' + GRID_MAX + ' of ' + n + ' precursors found in the most samples of this comparison (limpa counts every found value equally, so these enter its fit most often).') +
-    ' <button class="qt-mini" data-act="det:allprec">' + (st.open.allprec ? 'show the ' + GRID_MAX + ' only' : 'show all ' + n) + '</button></p>' : '';
+  const more = n > GRID_MAX ? '<p class="note">' + (st.open.allprec ? 'All ' + loc(n) + ' precursors limpa used are shown.' : 'Showing the ' + loc(GRID_MAX) + ' of ' + loc(n) + ' precursors found in the most samples of this comparison (limpa counts every found value equally, so these enter its fit most often).') +
+    ' <button class="qt-mini" data-act="det:allprec">' + (st.open.allprec ? 'show the ' + loc(GRID_MAX) + ' only' : 'show all ' + loc(n)) + '</button></p>' : '';
   const lead = '<p>Each column is one sample of ' + esc(VS) + '. ' + (rows.length === 1 ? 'The top row is' : 'The top ' + (rows.length === n ? '' : rows.length + ' ') + 'rows are') + ' what ' + ENGINE + ' reported for ' + esc(GENE) + '’s ' + (rows.length === 1 ? 'precursor' : 'precursors') + ' (a precursor is a peptide at one charge state): the log2 of its ' + esc(QTY_NAME) + QTY_TAG + '. ' +
     'A gap means the precursor was not found in that sample. The bold row is the one value limpa makes for the protein in each sample; where none of its precursors was found, limpa infers it (amber, underlined).</p>';
   const fits = '<p class="note">' + (NATIVE ? 'Each precursor’s number is itself a fit inside DIA-NN: QuantUMS combines the precursor’s fragment and MS1 signals into one value and does not report how. '
@@ -2026,7 +2026,7 @@ function workedHTML() {
     const k = NOBS[si], gaps = PREC.length - (isNum(k) ? k : 0);
     const said = inferred(si)
       ? 'Nothing found. limpa infers the value from the detection curve, the protein’s values in the other samples and its prior, with a wide error bar.'
-      : k + ' of ' + PREC.length + ' ' + (PREC.length === 1 ? 'precursor' : 'precursors') + ' found' + (gaps ? ', ' + plural(gaps, 'gap') : '') + '. limpa fits one protein level to all of the protein’s precursors in all samples at once, each precursor with its own offset, and reads each gap as “probably low”.';
+      : loc(k) + ' of ' + loc(PREC.length) + ' ' + (PREC.length === 1 ? 'precursor' : 'precursors') + ' found' + (gaps ? ', ' + plural(gaps, 'gap') : '') + '. limpa fits one protein level to all of the protein’s precursors in all samples at once, each precursor with its own offset, and reads each gap as “probably low”.';
     return '<h4 style="margin:12px 0 4px;color:' + GTXT(G[si]) + '">' + esc(SHORT[si]) + ' <span class="note">(' + esc(S[si]) + '; ' + (inferred(si) ? 'nothing found' : 'found') + ')</span></h4>' +
       '<div class="qt-tblwrap"><table class="qt-tbl"><thead><tr>' + head + '</tr></thead><tbody>' + rows +
       '<tr><td><b>limpa’s protein value</b></td><td colspan="' + ncol + '" style="white-space:normal">' + said + ' <b>A model fit, not a sum: it cannot be redone by hand.</b></td><td class="mono"><b' + (inferred(si) ? ' style="color:var(--inf)"' : '') + '>' + f2(P.prot[si]) + '</b> ± ' + f2(P.se[si]) + '</td></tr></tbody></table></div>';

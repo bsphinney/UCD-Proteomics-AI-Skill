@@ -1386,6 +1386,31 @@ class ScreenWording(unittest.TestCase):
         self.assertIn("limpa code: dpcDE", text)
         self.assertNotIn("1.4.0", text)
 
+    def test_counts_in_the_page_text_have_the_thousands_separator(self):
+        D = mini_D()
+        D["n_tested"], D["n_sig"] = 2635, 1234
+        pr = D["proteins"]["P10001"]
+        extra = 2635 - len(pr["prec_ids"])                      # copies of the first precursor, under made-up sequences
+        names = ["".join(chr(65 + (i // 26 ** d) % 26) for d in range(3)) + "AAK2" for i in range(extra)]
+        pr["prec"] = pr["prec"] + [copy.deepcopy(pr["prec"][0]) for _ in names]
+        pr["prec_ids"] = pr["prec_ids"] + names
+        text = visible_text(page_from_D(D, ALL_OPEN))
+        self.assertIn("built from 2,635 precursors", text)
+        self.assertIn("1,234 proteins called changed", text)
+        self.assertNotIn("2635", text)
+        self.assertNotIn("1234", text)
+
+    def test_list_page_counts_have_the_thousands_separator(self):
+        d = copy.deepcopy(mini_list_D())
+        d["called"], d["asked"], d["n_tested"] = 2635, 2, 4321
+        out = os.path.join(_tmpdir("screen_list_"), "x.html")
+        with open(mps.LIST_TEMPLATE, encoding="utf-8") as fh:
+            open(out, "w", encoding="utf-8").write(mps.render(fh.read(), d))
+        text = visible_text(dump_dom(out))
+        self.assertIn("2,635 proteins are called changed", text)
+        self.assertIn("4,321 proteins tested", text)
+        self.assertNotRegex(text, r"(?<![\w,.-])\d{4,}(?![\d.-])")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -82,7 +82,8 @@ const fmtP = p => !isNum(p) ? '—' : p >= 0.001 ? String(+p.toPrecision(3)) : s
 const sgn = v => isNum(v) ? (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(2) : '—';
 const fold = v => !isNum(v) ? '—' : (v >= 100 ? v.toFixed(0) : v >= 10 ? v.toFixed(1) : v.toFixed(2)) + '×';
 const day = t => t ? String(t).slice(0, 10) : '';
-const plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
+const loc = n => isNum(n) ? n.toLocaleString('en-US') : String(n);      // a count in the page's text, with its thousands separator
+const plural = (n, w) => loc(n) + ' ' + w + (n === 1 ? '' : 's');
 const DIR = { up: 'up in ' + CT.num, down: 'down in ' + CT.num, both: '' }[D.direction] || '';
 /* which program wrote the report, and how it tells a peptide that is not unique (make_protein_screen.report_block):
    'ids' (DIA-NN's Protein.Ids) as before; 'flag' the engine's own proteotypic flag; 'none' it cannot be told */
@@ -94,11 +95,11 @@ const NO_NAME = /^empty: /.test(NAMES_SRC) ? NAMES_SRC.replace(/^empty: /, '') :
 
 const K = ROWS.length;
 let rule = '<div class="rule' + (K < D.asked ? ' only' : '') + '" id="lt-rule">' +
-  '<b>' + K + ' of ' + D.asked + '</b> requested' + (DIR ? ' (' + esc(DIR) + ')' : '') + '. ' +
+  '<b>' + loc(K) + ' of ' + loc(D.asked) + '</b> requested' + (DIR ? ' (' + esc(DIR) + ')' : '') + '. ' +
   'Called changed at adjusted p &lt; ' + esc(ADJP) + '; ranked by p-value; no fold-change cut.';
 if (K < D.asked) rule += ' <b>Only ' + plural(K, 'protein') + (K === 1 ? ' is' : ' are') + ' called changed in ' + esc(VS) + '</b>' +
   (DIR ? ' (' + esc(DIR) + ')' : '') + '; a protein that is not called is never added to fill the list.';
-else if (D.called > K) rule += ' ' + plural(D.called, 'protein') + ' are called changed in ' + esc(VS) + (DIR ? ' (' + esc(DIR) + ')' : '') + '; these are the first ' + K + ' by p-value.';
+else if (D.called > K) rule += ' ' + plural(D.called, 'protein') + ' are called changed in ' + esc(VS) + (DIR ? ' (' + esc(DIR) + ')' : '') + '; these are the first ' + loc(K) + ' by p-value.';
 rule += '</div>';
 
 const ACC_OK = a => typeof a === 'string' && /^([OPQ][0-9][A-Z0-9]{3}[0-9]|[A-NR-Z][0-9]([A-Z][A-Z0-9]{2}[0-9]){1,2})$/.test(a);
