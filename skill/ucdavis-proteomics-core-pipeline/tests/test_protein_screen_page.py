@@ -1367,5 +1367,25 @@ class XicScoreLine(unittest.TestCase):
         self.assertIn("MS2 XIC · 512.25 m/z", view)                             # and in the panel title
 
 
+@unittest.skipUnless(BROWSER, "no Chrome, Chromium or Edge found")
+class ScreenWording(unittest.TestCase):
+    """What the page says about limpa's version and how it writes a count come from the record and one format."""
+
+    def test_limpa_version_in_the_code_citations_is_the_one_the_run_recorded(self):
+        D = mini_D()
+        D["share_method"] = {"method": "derivative", "limpa_version": "9.8.7"}
+        text = visible_text(page_from_D(D, ALL_OPEN))
+        self.assertIn("limpa 9.8.7 code: dpcDE", text)
+        self.assertIn("limpa 9.8.7’s code (dpcDE", text)
+        self.assertNotIn("1.4.0", text)
+
+    def test_no_recorded_limpa_version_means_no_version_in_the_citations(self):
+        D = mini_D()
+        D.pop("share_method", None)
+        text = visible_text(page_from_D(D, ALL_OPEN))
+        self.assertIn("limpa code: dpcDE", text)
+        self.assertNotIn("1.4.0", text)
+
+
 if __name__ == "__main__":
     unittest.main()

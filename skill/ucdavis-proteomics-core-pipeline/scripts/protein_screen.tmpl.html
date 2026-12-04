@@ -383,6 +383,8 @@ const ENGINE = REP.engine ? esc(REP.engine) : 'the search engine';
 const isPlaceholder = k => /^placeholder/.test(String(SRC[k] || ''));
 const srcOf = k => SRC[k] && !isPlaceholder(k) ? String(SRC[k]) : k;      // the engine's own name for a column
 const QTY_NAME = NATIVE ? QTY : srcOf(QTY);
+/* the limpa the run used, as the screen data records it (its shares block); none recorded: the page names no version */
+const LIMPA_V = (D.share_method || {}).limpa_version ? 'limpa ' + esc((D.share_method || {}).limpa_version) : 'limpa';
 const OWN = Array.isArray(REP.row_columns) ? REP.row_columns : [];        // the engine's own columns the row table shows
 const removedTxt = () => { const r = DECL.rows_removed; if (!r || typeof r !== 'object') return '';
   const parts = Object.keys(r).map(k => loc(r[k]) + ' ' + esc(k.replace(/^removed_/, '').replace(/_/g, ' ')));
@@ -965,7 +967,7 @@ function limmaWeightsHTML() {
     '<p class="note">One more rule: limma leaves values out of a protein’s variance estimate and residual degrees of freedom when their group’s fit rests on inferred values only, so they can’t make the test look more certain than it is. ' +
     (ALL_INF_GROUPS.length ? 'It applies here: every value of ' + list(ALL_INF_GROUPS.map(esc)) + ' is inferred. ' : 'It does not apply here: no group of this protein is inferred throughout. ') +
     (isNum(R.df_res) ? 'limma has ' + R.df_res + ' residual degrees of freedom for this protein' + (isNum(R.df_prior) ? ', and borrows ' + f1(R.df_prior) + ' more from all the proteins (its prior degrees of freedom)' : '') + '. ' : '') +
-    'Weights read from the delivered fit (its vooma weights, kept by run_de.R in tables/set_test_inputs.rds), never recomputed; how they are made, read from limpa 1.4.0’s code (dpcDE, voomaLmFitWithImputation).</p></div>';
+    'Weights read from the delivered fit (its vooma weights, kept by run_de.R in tables/set_test_inputs.rds), never recomputed; how they are made, read from ' + LIMPA_V + '’s code (dpcDE, voomaLmFitWithImputation).</p></div>';
 }
 
 /* ---------- step 2: precursors -> protein ---------- */
@@ -1480,7 +1482,7 @@ function explainHTML() {
       HAS_XIC ? item('XIC (chromatogram)', 'The signal of each fragment ion and of the MS1 precursor over retention time, around the peak, as the engine stored it. Click a picture under the values to see one large.', NATIVE ? 'DIA-NN --xic files' : ENGINE + '’s chromatograms') : ''
     ]) +
     grp('2. From precursors to a protein value (limpa)', [
-      item('DPC-Quant', 'limpa’s method. On the log scale, each precursor value is modelled as the protein’s level in that sample plus the precursor’s own offset. Every found value counts equally: “all precursors, in fact all observations, are weighted equally by default”.', 'limpa paper (Li, Cobbold &amp; Smyth, bioRxiv 2025) p.17; limpa 1.4.0 code, peptides2ProteinBFGS'),
+      item('DPC-Quant', 'limpa’s method. On the log scale, each precursor value is modelled as the protein’s level in that sample plus the precursor’s own offset. Every found value counts equally: “all precursors, in fact all observations, are weighted equally by default”.', 'limpa paper (Li, Cobbold &amp; Smyth, bioRxiv 2025) p.17; ' + LIMPA_V + ' code, peptides2ProteinBFGS'),
       HAS_DPC ? item('Detection curve (DPC)', 'One curve for the whole experiment: the chance a precursor is found at a given intensity. Here it is found half the time at ' + Y50.toFixed(1) + (isNum(REF) ? ' and ' + Math.round(pFound(REF) * 100) + '% of the time at ' + REF.toFixed(1) + ', the middle of this protein’s found values' : '') + '. It is fitted from precursor-level data.', 'Li &amp; Smyth, Bioinformatics 2023; this analysis’s dpc_fit') : '',
       item('Gaps', 'A precursor not found in a sample is not dropped and not filled in. limpa reads it as “probably low”: the chance of missing it, from the detection curve. Gaps carry far less information than found values.', 'limpa code; Li &amp; Smyth 2023 §3.8'),
       item('Detection chance', 'Per precursor, per sample. For a found value: the chance a precursor at that intensity is found, read off the curve. This is descriptive: limpa’s fit uses found values only as values, and uses the curve only for gaps. For a gap: the chance of being found that limpa’s fit used, from the level it expects for that precursor there. A gap where the chance was high is surprising and pulls the value down.', 'our calculation with limpa’s own fit (make_screen_data.R); limpa code (peptides2ProteinBFGS: the missing-value term)'),
@@ -1491,7 +1493,7 @@ function explainHTML() {
     ]) +
     grp('3. The change (limma)', [
       item('log2 fold change', '+1 means twice as high in ' + esc(NUM) + ' as in ' + esc(DEN) + ', −1 half as high. limma fits it from the protein values of the two groups.', esc(FILES.de_table) + ' (logFC)'),
-      item('Weights', 'limma doesn’t treat the values equally: each gets a weight, and a group’s mean is the weighted mean of its values. A value’s weight is 1 / its predicted variance, from a trend (vooma) fitted across all the proteins of spread against level and limpa’s error bars, read at its group’s level and its own error bar. Whether an inferred value gets less weight than a found one is a question of the data, not a rule' + (WX ? ': for ' + esc(GENE) + ', ' + WX.short : '.') + ' If a group’s fit rests on inferred values only, those values are also left out of the protein’s variance estimate.', 'limpa 1.4.0 code: dpcDE, voomaLmFitWithImputation; weights from the delivered fit'),
+      item('Weights', 'limma doesn’t treat the values equally: each gets a weight, and a group’s mean is the weighted mean of its values. A value’s weight is 1 / its predicted variance, from a trend (vooma) fitted across all the proteins of spread against level and limpa’s error bars, read at its group’s level and its own error bar. Whether an inferred value gets less weight than a found one is a question of the data, not a rule' + (WX ? ': for ' + esc(GENE) + ', ' + WX.short : '.') + ' If a group’s fit rests on inferred values only, those values are also left out of the protein’s variance estimate.', LIMPA_V + ' code: dpcDE, voomaLmFitWithImputation; weights from the delivered fit'),
       item('Adjusted p', 'The p-value corrected for testing many proteins at once (Benjamini–Hochberg across the ' + loc(D.n_tested) + ' proteins tested in ' + esc(VS) + '). Below ' + ADJP + ' puts a protein in the changed list' + (NOFC ? '; no fold-change filter is applied' : '') + '.', 'this project’s de_provenance.json (adjp' + (A.significance_rule ? ', significance_rule: “' + esc(A.significance_rule) + '”' : '') + ')')
     ]) +
     grp('4. Checks and flags', [
