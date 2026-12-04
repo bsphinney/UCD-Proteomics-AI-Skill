@@ -1348,5 +1348,24 @@ document.body.dataset.small = w(); document.querySelector('[data-act="xbig"]').c
         d = body_data(dom)
         self.assertEqual((d["small"], d["big"]), ("66", "124"))
 
+@unittest.skipUnless(BROWSER, "no Chrome, Chromium or Edge found")
+class XicScoreLine(unittest.TestCase):
+    """The large XIC view's quality numbers list scores only: a predicted retention time and an m/z are not scores."""
+
+    def test_predicted_rt_and_precursor_mz_are_not_in_the_score_line(self):
+        D, ids, cmp_, _, _ = xic_view_D("Spectronaut")
+        D["report"].update(engine="Spectronaut", native=False)
+        D["report"]["row_columns"] = ["EG.PEP", "EG.RTPredicted", "FG.PrecMz"]
+        for r in D["rows"]:
+            r["EG.PEP"], r["EG.RTPredicted"] = 0.0123, 12.43
+        dom = page_from_D(D, xv_hash(ids[0], cmp_[1]))
+        view = visible_text(re.search(r'id="qt-xv".*?Esc close', rendered(dom), re.S).group(0))
+        self.assertIn("EG.PEP 0.0123", view)                                    # a score stays
+        self.assertNotIn("EG.RTPredicted 12.4", view)                           # not among the scores
+        self.assertNotIn("FG.PrecMz 512", view)
+        self.assertIn("predicted retention time (12.430 min), from EG.RTPredicted in ", view)   # shown as a marker
+        self.assertIn("MS2 XIC · 512.25 m/z", view)                             # and in the panel title
+
+
 if __name__ == "__main__":
     unittest.main()

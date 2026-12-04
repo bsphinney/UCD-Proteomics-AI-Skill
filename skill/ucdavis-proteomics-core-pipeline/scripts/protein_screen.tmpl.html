@@ -1888,7 +1888,9 @@ function xicDetailHTML() {
   xvGeo = {};
   const names = xvNames(pid), R = xvRuns(), k = R.indexOf(si), mz = xvMz(pid);
   const fmt = v => !isNum(v) ? '—' : Math.abs(v) >= 1000 ? big(v) : Math.abs(v) < 0.01 && v !== 0 ? v.toExponential(2) : (+v.toPrecision(3)).toString();
-  const cols = QCOLS.concat(NATIVE ? ['Quantity.Quality', 'Empirical.Quality'] : OWN).filter((kk, j, a) => a.indexOf(kk) === j && r && r[kk] != null);
+  /* a predicted retention time and a precursor m/z are not scores: the first is a marker in the plots, the second is in the panel titles */
+  const NOT_SCORES = ['EG.RTPredicted', 'Predicted.RT', 'FG.PrecMz', 'Precursor.Mz'];
+  const cols = QCOLS.concat(NATIVE ? ['Quantity.Quality', 'Empirical.Quality'] : OWN).filter((kk, j, a) => a.indexOf(kk) === j && r && r[kk] != null && NOT_SCORES.indexOf(kk) < 0);
   const nums = r ? '<p class="note">' + cols.map(kk => esc(kk) + ' ' + fmt(r[kk])).join(' · ') + (fails(r).length ? ' · failed: ' + fails(r).map(esc).join(', ') : '') + '</p>'
     : '<p class="note">The report has no row for this precursor in ' + esc(SHORT[si]) + ', so there are no quality numbers for it.</p>';
   const found = c && c.found === 0 ? '<span style="color:var(--inf);font-weight:700">not found here</span> <span class="note">(no row in the report: the trace ' + esc(ENGINE) + ' extracted anyway)</span>'
