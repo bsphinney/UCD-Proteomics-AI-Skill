@@ -4,6 +4,43 @@ Changes to the UC Davis Proteomics Core pipeline skill (`ucdavis-proteomics-core
 The entries before 2.15 were written in the DE-LIMP repository
 (https://github.com/bsphinney/DE-LIMP), whose CHANGELOG also holds the DE-LIMP app's own entries.
 
+## [Skill 2.16.0] — 2026-12-01
+
+2.16 fixes three things that reached clients, and adds two things the skill now does by itself.
+
+### What the client sees
+- **The Methods name the LC column that was on the instrument.** Before, Methods for timsTOF HT runs named the PepSep MAX column ten weeks after the switch to the Michrom column. Now:
+  - `make_methods.py --column-log stan` asks STAN's public maintenance log for the instrument the raw files name, and uses the column in place at the first run. Step 9d passes it for Core data, and finalize does the same when it has to write the Methods of a Core submission. A user's own data never gets the Core's column. `STAN_URL=off` turns the lookup off;
+  - when STAN has no answer, the built-in default goes by date (PepSep MAX until 2026-09-16, Michrom C18 since), still tagged `[facility default — confirm]`;
+  - a tagged blank with the reason, never a guess, for runs on the day of a change, a series that spans one, runs with no readable date, and a change STAN dates but does not name;
+  - with raw files unreadable, the dates come from step 2's `input/acquisition.json`.
+- **A Word Methods file is never built from the unpolished draft.** Before, when a polished `methods.md` had no "Sample preparation" heading, finalize built `methods.docx` and the deposit protocols from `methods_complete_draft.md`, with its `[confirm]` tags. Now nothing is built from the draft. For a Core submission, finalize exits 2 with `methods_incomplete`, makes no Word copy and no protocols, and removes ones left by an earlier finalize. Outside a submission the user's Methods are used as written, and `methods_to_fix` says what they lack.
+- **A reason typed by staff stays with staff.** Before, `normalization_check.py decide --reason` stored the typed reason in the check record, and the report's QC table, AUDIT.md, the Methods and `de_provenance.json` repeated it, so a typed staff name reached a client. Now the typed reason goes only to the staff-only record. Client files carry a sentence generated from the check: what was chosen, against which default, and what the check recommended. `normalization_check.py restate --check <json>` rewrites a record made before this change; the decision itself is untouched.
+- **"Prepared by" and "AI assistance" lines.** The report header, the session README, the delivery README and the Methods' Acknowledgments carry two generated lines, read from `output/credit.json` (new `scripts/credit.py record|show`).
+  - The name comes only from a `credit: <name>` field on that login's line of the Core staff list, which a Core admin adds when the person agrees. With no field there is no "Prepared by" line.
+  - The model is each model id in the session's saved conversations, so the conversation must be saved before rendering (step 9 says so). Subagents' models are not listed, and agents other than Claude Code get no model named.
+
+### For staff
+- **When the contaminant list took the sample's signal, the skill searches again unasked and records it.** This is the Core director's decision of 2026-11-25.
+  - `contaminant_competition.py` splits each run's contaminant share by whose signal it is (`contaminant_share_pct.by_kind`: `taken_from_sample`, `shared_with_present_contaminant`, `contaminant_only`).
+  - An entry that carries more of the sample's signal than signal of its own would give that signal back if it were left out. When the median run would get back at least 2% of its precursor signal, `search_again.advised` is true and `fetch_fasta_args` holds the `--drop-contaminant` list. A digestion enzyme, a keratin-family entry and the skin-handling proteins (filaggrin, filaggrin-2, hornerin, dermokine) are never dropped. It is advised once only.
+  - The agent rebuilds the FASTA, searches again in a new session, logs the decision, runs the DE on the second search and says so in the end summary (SKILL.md 7b, `references/audit.md`). The second search costs the first one's compute again.
+  - Measured on finished serum searches: pig serum had 13.79% of the median run's signal recoverable and mouse serum 5.97%; after the second search, 0.01% and 0.15%. One end-to-end run on HIVE (mouse serum): 69 entries dropped, 0.0% recoverable afterwards, no third search.
+- **`deliver` holds a delivery that carries staff-only text** (dry run included): text typed into a staff-only record found in any delivered text file or zip, or a Core staff login or name in a decision's text in a delivered JSON record. The hold names the file and place, never the words, and says how to regenerate.
+- **The DIA-NN `--semi-specific` refusal names a route.** `estimate_params.py --engine diann --semi-specific` still refuses: in DIA-NN 2.7.0 `--semi` only re-annotates a library and does not search semi-specific peptides. The message now says so and names FragPipe with diaTracer for DIA data. The InfinDIA `--semi` recipe in `references/diann_parallel.md` carries a warning that it is not verified to search semi-specific peptides.
+- **Installing starts with "ask Claude to install it".** The README and the web install guide lead with one message to paste into Claude Code, and `AGENTS.md` tells an agent how to install the skill and what to tell the person afterwards.
+
+### Known limitations
+- Methods delivered before this release that name the PepSep column for runs after 2026-09-16 are not corrected by updating; each has to be corrected and delivered again.
+- The delivery hold looks for staff names only in decision text, not in whole reports. PDF and .docx files are not read.
+- The 2% threshold for searching again comes from five searches of three submissions. No serum contaminant list is chosen before the first search.
+- STAN's log gives the Michrom column without a part number, so the Methods print it without one.
+
+### How it was checked
+- The repository's test suite on GitHub for each of the six pull requests (4 to 9); pull requests 6 and 7 were also reviewed by a separate agent, and the defects found were fixed with tests.
+- On HIVE: the search-again route end to end on one mouse serum submission, and the STAN column lookup on four delivered sessions (all four returned the Michrom column, sourced to the change of 2026-09-16).
+- Not run on a real session on HIVE: the credit lines, the delivery hold, and finalize's refusal of incomplete Methods. The install message was not tried on a computer without the skill.
+
 ## [Skill 2.15.1] — 2026-11-19
 
 - **The update check says when this computer still updates from DE-LIMP.** Before, a 2.14 copy that updated to 2.15.0 and then ran `/reload-plugins` was told nothing: `skill_version.sh --check-update` found the version current, returned `"moved": true` with no message, and the plugin catalogue stayed on the old repository until a new session started. Now its `say` names the new repository and the command that moves the catalogue (`skill_version.sh --session-start`). The check itself still changes nothing. DE-LIMP's `skill/` folder carries 2.15.1 too, so a computer still on 2.14 gets this fix with its update.
