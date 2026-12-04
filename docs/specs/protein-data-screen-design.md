@@ -12,7 +12,9 @@ The mockup is the reference for layout and wording; this document is the referen
 Status (2026-12-02): the page opens on the three-block layout (section 3); the rest of the page is folded.
 
 Status (2.15): part 1 is built (`scripts/make_screen_data.R`, `scripts/make_protein_screen.py`; how to run it and
-which analyses it covers: `skill/ucdavis-proteomics-core-pipeline/references/protein-screen.md`). The mockup and the
+which analyses it covers: `skill/ucdavis-proteomics-core-pipeline/references/protein-screen.md`). Of part 2, the XICs
+are built (`scripts/screen_xic.py`: DIA-NN's `--xic` files and Spectronaut's `.xic.db` databases; section 5.9);
+library uniqueness, Skyline's traces and delivery are not. The mockup and the
 part-1 build plan named below are working files outside this repository (the mockup on the Core director's Mac, the
 plan on the branch the screen was built on); they are kept as named for the record.
 
@@ -160,7 +162,8 @@ as in a skill 2.14.0 session; the builder must confirm they are in what the coll
 |---|---|
 | `search/report.parquet` | per precursor and run: quantities, normalisation factor, quality scores, MS1 area, RT, the six q-value columns, Protein.Ids, Proteotypic, PG.MaxLFQ |
 | `search/report.stats.tsv` | per run: precursors and proteins identified, normalisation instability, MS1/MS2 mass error |
-| `search/xic/t*_xic/<run>.xic.parquet` | XICs (long format: `pr`, `feature`, `info`, `rt`, `value`; 12 fragments + `ms1`, about ±10 s). Written by `--xic 10 --mobilograms`, which every skill search sets |
+| `search/xic/t*_xic/<run>.xic.parquet` | XICs (long format: `pr`, `feature`, `info`, `rt`, `value`; 12 fragments + `ms1`, about ±10 s; plus one `index` row per precursor, rt 0, value 0, not a trace). Written by `--xic 10 --mobilograms`, which every skill search sets |
+| Spectronaut `<name>_XIC-DBs/<run>.xic.db` | XICs of a Spectronaut search (SQLite: `Run`, `RTAxis`, `IonTraces`; base64 float32 arrays; joined on the report's `FG.XICDBID`; up to 6 fragments and 4-5 MS1 isotope traces, about ±0.25 min, read 2026-12-02 on Spectronaut 21.3 files) |
 | `search/empirical.parquet` | the library searched in the final pass: is any peptide unique to a protein? (section 5.6) |
 | `tables/DE-LIMP_session.rds` | `raw_data` (precursor log2 values, exactly log2 of Precursor.Normalised), `y_protein` (values, standard errors, n.observations), `dpc_fit`, `fit` |
 | `tables/DE_dpc_<contrast>.csv`, `tables/de_provenance.json` | the delivered result, cutoffs, filters, input checksum |
@@ -306,6 +309,17 @@ before → after DIA-NN's correction.
 ### 5.9 XICs
 Read the run's XIC parquet for the protein's precursors. Show raw intensities; never smooth, never fill. A panel
 for a sample with no trace says so. The mockup's shared-scale default is what makes weak samples look weak.
+Built (2026-12-02): `scripts/screen_xic.py`, one reader with a source per engine (DIA-NN `--xic` parquet, Spectronaut
+`.xic.db`), chosen by the report's own record; called by `make_screen_data.R`, written to `screen_data/xic/`.
+Intensities and times are kept as stored, unrounded (from 2026-12-02; earlier screen data held 4 significant digits
+and says so on the page). Skyline's traces are a later source.
+On the three-block page (proposal, not yet approved): thumbnails under block 2, laid out like its grid (rows
+`gridRows()`, columns the comparison's samples), one time axis and intensity scale per row, not-found cells drawn
+when the file holds a trace and stated when not; a click opens a large view (asked for by Brett, 2026-12-02: readable
+at full size, zoomable, laid out like Spectronaut's own XIC window): MS2 above MS1 on one time axis, drag to zoom,
+by default the intensity axis fits 1.2 x the tallest point between the peak's start and stop (around the apex
+where there is none), as Spectronaut's window does, with cut traces marked; or fit to the tallest; legend toggles, hover readout of the stored values, previous / next
+run with an optional shared scale, the report's apex, peak window and predicted RT each named with its column.
 
 ## 6. Flags, and where they go
 
@@ -467,6 +481,7 @@ Each part ships working software on its own, on branch `feat/skill-protein-scree
    the local page for one protein from that folder, with the UniProt card. Blocks whose data come in a later part
    say so on the page. Both run on an existing session, so the HeLa mockup data and PXD063416 are the first tests.
 2. **XICs and library uniqueness** in the screen data, and delivery (`core_submission.py` ships `screen_data/`).
+   XICs built (DIA-NN and Spectronaut, section 5.9); library uniqueness, Skyline's traces and delivery are not.
 3. **Check routes:** fix the referee route's normalisation (10b), add the Moschem route and the flags, and re-score
    them on PXD063416.
 4. **FRAN facts, the short answer, the picture, and report-text tracing** (blocks 3, 4 and 10).

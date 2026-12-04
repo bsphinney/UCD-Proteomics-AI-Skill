@@ -30,7 +30,7 @@ GROUPS = ["A"] * 3 + ["B"] * 3 + ["C"] * 3
 HEADER = ["E.LFQMethod", "R.FileName", "PG.LibraryQvalue", "PG.Qvalue", "PG.QValue (Run-Wise)", "PG.PEP (Run-Wise)",
           "PG.ProteinGroups", "PG.ProteinAccessions", "PG.Genes", "PG.ProteinNames", "PG.Quantity",
           "PEP.StrippedSequence", "PEP.IsProteotypic", "EG.GlobalPrecursorQvalue", "EG.LibraryQvalue",
-          "EG.ModifiedSequence", "EG.IsDecoy", "EG.ApexRT", "EG.Qvalue", "EG.PEP", "EG.Cscore", "EG.IsImputed",
+          "EG.ModifiedSequence", "EG.IsDecoy", "EG.ApexRT", "EG.RTPredicted", "FG.PrecMz", "EG.Qvalue", "EG.PEP", "EG.Cscore", "EG.IsImputed",
           "FG.XICDBID", "FG.Charge", "FG.MS2Quantity", "FG.MS2RawQuantity", "FG.Quantity"]
 SETUP = ("BGS Factory Settings\n"
          "   │  ├─ Precursor Qvalue Cutoff:\t0.01\n"
@@ -51,8 +51,9 @@ def _peptide(rng, tag):
     return mod + "K", mod.replace("[Carbamidomethyl (C)]", "") + "K"
 
 
-def write_report(path, precursors=4, seed=11):
-    """The synthetic Spectronaut report; -> the number of rows written."""
+def write_report(path, precursors=4, seed=11, boundaries=False):
+    """The synthetic Spectronaut report; -> the number of rows written. `boundaries`: also EG.StartRT and EG.EndRT
+    (the apex -/+ 0.06 min), the columns a GUI-made report schema can add."""
     rng = random.Random(seed)
     rows, xic = [], 144000000
 
@@ -73,6 +74,8 @@ def write_report(path, precursors=4, seed=11):
                          "PG.Quantity": "%.4f" % (qty * 3), "PEP.StrippedSequence": stripped, "PEP.IsProteotypic": "True",
                          "EG.GlobalPrecursorQvalue": "0.001", "EG.LibraryQvalue": "0.001",
                          "EG.ModifiedSequence": "_%s_" % mod, "EG.IsDecoy": "False", "EG.ApexRT": "%.3f" % (10 + k % 7),
+                         "EG.RTPredicted": "%.3f" % (9.95 + k % 7),
+                         "FG.PrecMz": "%.4f" % (400.2 + 37.5 * k),
                          "EG.Qvalue": "0.001", "EG.PEP": "0.004", "EG.Cscore": "55.5", "EG.IsImputed": "False",
                          "FG.XICDBID": str(xic), "FG.Charge": "2", "FG.MS2Quantity": repr(qty),
                          "FG.MS2RawQuantity": repr(qty * 1.1), "FG.Quantity": repr(qty)})
@@ -96,20 +99,24 @@ def write_report(path, precursors=4, seed=11):
     for r in rows:
         if r["PG.ProteinGroups"] == "P00006" and r["PEP.StrippedSequence"] == first:
             r["PEP.IsProteotypic"] = "False"
+    header = HEADER + (["EG.StartRT", "EG.EndRT"] if boundaries else [])
+    for r in rows:
+        r["EG.StartRT"] = "%.3f" % (float(r["EG.ApexRT"]) - 0.06)
+        r["EG.EndRT"] = "%.3f" % (float(r["EG.ApexRT"]) + 0.06)
     with open(path, "w") as fh:
-        fh.write("\t".join(HEADER) + "\n")
+        fh.write("\t".join(header) + "\n")
         for r in rows:
-            fh.write("\t".join(r[c] for c in HEADER) + "\n")
+            fh.write("\t".join(r[c] for c in header) + "\n")
     return len(rows)
 
 
-def make_session(tmp, precursors=4, contrasts=None, de_args=()):
+def make_session(tmp, precursors=4, contrasts=None, de_args=(), boundaries=False):
     """Build the session in <tmp>/sn_session: report -> spectronaut_report.py -> run_de.R. Raises on failure."""
     root = os.path.join(tmp, "sn_session")
     inp, output = os.path.join(root, "input"), os.path.join(root, "output")
     os.makedirs(inp, exist_ok=True)
     tsv = os.path.join(inp, "synthetic_Report_BGS Factory Report (Normal).tsv")
-    write_report(tsv, precursors)
+    write_report(tsv, precursors, boundaries=boundaries)
     with open(os.path.join(inp, "synthetic_ExperimentSetupOverview_BGS Factory Settings.txt"), "w") as fh:
         fh.write(SETUP)
     with open(os.path.join(root, "conditions.csv"), "w") as fh:

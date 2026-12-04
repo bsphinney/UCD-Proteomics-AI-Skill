@@ -90,7 +90,7 @@ GROUPS = (
      "\"Show me the data for <protein>\": the data behind it, the facts looked up for each protein, "
      "and the pages that draw it.",
      (r"/protein_screen", r"/make_protein_screen\.py$", r"/make_screen_data\.R$",
-      r"/screen_shares\.R$", r"/protein_facts\.py$", r"/protein-card-sources\.md$",
+      r"/screen_shares\.R$", r"/screen_xic\.py$", r"/protein_facts\.py$", r"/protein-card-sources\.md$",
       r"/protein-screen\.md$")),
     ("Reproducibility and finalize",
      "The session folder, the reproducibility bundle, the decisions log and the conversation "

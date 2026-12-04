@@ -118,6 +118,28 @@ class SpectronautReport(unittest.TestCase):
         self.assertNotIn("PG.MaxLFQ", d)
         self.assertNotIn("Precursor.Quantity", d)
 
+    def test_peak_start_and_stop_are_carried_when_the_report_has_both(self):
+        # EG.StartRT / EG.EndRT (a GUI-made report schema can add them; the factory report has neither)
+        rows = [row("run1", "P00001", "LLGGK", 2, 50.0, **{"EG.StartRT": "12.41", "EG.EndRT": "12.62",
+                                                          "EG.StartQuantRT": "12.43", "EG.EndQuantRT": "12.6",
+                                                          "EG.RTPredicted": "12.47", "FG.PrecMz": "488.2665"})]
+        extra = ["EG.StartRT", "EG.EndRT", "EG.StartQuantRT", "EG.EndQuantRT", "EG.RTPredicted", "FG.PrecMz"]
+        write_tsv(self.rep, rows, FACTORY + extra)
+        p = self.run_cli()
+        self.assertEqual(p.returncode, 0, p.stderr)
+        d, meta = self.read()
+        self.assertEqual((d["RT.Start"], d["RT.Stop"]), ([12.41], [12.62]))
+        cols = json.loads(meta["columns"])
+        self.assertEqual((cols["RT.Start"], cols["RT.Stop"]), ("EG.StartRT", "EG.EndRT"))
+        for c, v in (("EG.StartQuantRT", 12.43), ("EG.EndQuantRT", 12.6), ("EG.RTPredicted", 12.47), ("FG.PrecMz", 488.2665)):
+            self.assertEqual(d[c], [v])                         # kept under Spectronaut's own names
+        # only one of the pair: neither is renamed, nothing made up
+        write_tsv(self.rep, rows, FACTORY + ["EG.StartRT"])
+        self.assertEqual(self.run_cli().returncode, 0)
+        d, meta = self.read()
+        self.assertNotIn("RT.Start", d)
+        self.assertNotIn("RT.Start", json.loads(meta["columns"]))
+
     def test_rows_left_out_are_counted(self):
         write_tsv(self.rep, ROWS)
         summ = os.path.join(self.tmp, "s.json")
