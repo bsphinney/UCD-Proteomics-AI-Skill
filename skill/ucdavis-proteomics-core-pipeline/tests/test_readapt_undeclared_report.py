@@ -158,6 +158,30 @@ class ReadaptUndeclaredReport(unittest.TestCase):
         self.assertEqual(s.stale(), [])
         self.assertFalse(os.path.exists(os.path.join(s.sess, "logs")))
 
+    def assess_without_pyarrow(self, report):
+        """check's decision on a Python that cannot import pyarrow (in-process, the import mocked)."""
+        import readapt_report
+        from unittest import mock
+        with mock.patch.object(readapt_report, "declares_quantity",
+                               side_effect=ImportError("No module named 'pyarrow'")):
+            return readapt_report.assess(report)
+
+    def test_without_pyarrow_a_diann_report_still_proceeds(self):
+        s = self.make(record=False, adapt=False)
+        for f in ("lfq.parquet", "results.json"):
+            os.remove(os.path.join(s.search, f))
+        pq.write_table(pa.table({"Run": ["r1"], "Protein.Group": ["P1"], "PG.MaxLFQ": [1.0]}),
+                       s.report)
+        with open(os.path.join(s.search, "report.log.txt"), "w") as fh:
+            fh.write(DIANN_BANNER)
+        c = self.assess_without_pyarrow(s.report)
+        self.assertEqual(c["action"], "proceed", c)
+
+    def test_without_pyarrow_an_adapters_report_stops_and_says_why(self):
+        c = self.assess_without_pyarrow(self.make().report)
+        self.assertEqual(c["action"], "stop", c)
+        self.assertIn("pyarrow", c["why"])
+
     def test_no_search_record_stops_with_the_reason_and_the_command(self):
         s = self.make(record=False)
         before = sha(s.report)

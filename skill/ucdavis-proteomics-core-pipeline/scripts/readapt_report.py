@@ -140,11 +140,11 @@ def assess(report):
 
     if not (report.endswith(".parquet") and os.path.isfile(report)):
         return done("proceed", "not a parquet report: nothing here declares anything")
+    noarrow = None
     try:
         declared = declares_quantity(report)
-    except ImportError as e:
-        return done("stop", f"cannot read what the report declares: {e}. Install pyarrow for "
-                            f"{sys.executable}, then run the DE again.")
+    except ImportError as e:            # decided from the records below; stops only an adapter's report
+        declared, noarrow = None, e
     except Exception as e:                                   # an unreadable parquet: run_de.R says so
         return done("proceed", f"the report's metadata could not be read ({e}); the DE reads it")
     if declared:
@@ -168,6 +168,10 @@ def assess(report):
     if not engine:
         return done("proceed", "the search record names no engine: nothing says who wrote this "
                                "report, read as before")
+    if noarrow is not None:
+        return done("stop", f"the search record names {engine}, and what the report declares cannot "
+                            f"be read here ({noarrow}). Install pyarrow for {sys.executable}, then "
+                            f"run the DE again.")
     if engine not in ADAPTERS:
         return done("stop", f"this report declares nothing and the search record names "
                             f"{engine}, which run_search.py cannot adapt again.",
