@@ -4,6 +4,28 @@ Changes to the UC Davis Proteomics Core pipeline skill (`ucdavis-proteomics-core
 The entries before 2.15 were written in the DE-LIMP repository
 (https://github.com/bsphinney/DE-LIMP), whose CHANGELOG also holds the DE-LIMP app's own entries.
 
+## [Skill 2.16.1] — 2026-12-04
+
+2.16.1 lets the protein screen cover an analysis made from a Spectronaut report, and stops the screen describing a report as DIA-NN's when nothing records that it is. It changes nothing in a search, in the differential expression of a DIA-NN, FragPipe or Sage analysis, or in delivery.
+
+### What the client sees
+- **A Spectronaut analysis is worded as Spectronaut's.** When the differential expression reads a report converted by `spectronaut_report.py` (below), the DE record, the Methods wording and the reproducibility log name Spectronaut and its own columns (FG.Quantity, its q-values). Before, such a report was described as DIA-NN's. A DIA-NN analysis keeps its text.
+- **The protein screen covers a Spectronaut analysis** (limpa DPC-Quant over a declared Spectronaut precursor report, plain group design). The page takes the engine's name, its quantity column and its q-value names from the record; DIA-NN's own notes (QuantUMS, quality score, normalisation factor) show for DIA-NN only.
+  - Whether a peptide is unique to the protein is read from Spectronaut's own flag (PEP.IsProteotypic). A report without the flag gets "not checked", never a pass.
+  - A q-value column the report does not have is named as missing and is not counted as a check.
+
+### For staff
+- **New: `scripts/spectronaut_report.py`** turns a Spectronaut long-format report (one row per run and precursor, or per run, precursor and fragment) into the precursor report the DE reads, and declares it as Spectronaut's: the column map, what FG.Quantity is (read from Spectronaut's ExperimentSetupOverview file; "not recorded" where that file is silent), and the rows left out with their counts (decoys, imputed values, rows without a positive quantity). It refuses a file that is not such a report or lacks a column the DE needs.
+- **The screen refuses a report of unknown origin.** A report that declares nothing counts as DIA-NN's only when DIA-NN's log or the search record says so. A report copied without its log, or converted outside the skill, is now refused with that reason (`make_screen_data.R`, exit 2). Before, it passed as DIA-NN's and its pages said so.
+- **Screen data built with 2.16.0 must be rebuilt.** It has no record of the report's origin, so `make_protein_screen.py` refuses it and says to run step 8g again.
+
+### Tested
+- The reader, the DE wording and the Spectronaut pages have tests on synthetic fixtures (`test_spectronaut_report`, `test_spectronaut_de`, `test_spectronaut_screen`), and were run on two real Spectronaut 21.3 label-free analyses.
+- Not tested: a Spectronaut PTM (site-level) analysis, a library-based (non-directDIA) analysis, and Spectronaut versions other than 21.3.
+
+### Not included
+- The skill does not run a Spectronaut search; it reads a report Spectronaut wrote.
+
 ## [Skill 2.16.0] — 2026-12-01
 
 2.16 fixes three things that reached clients, and adds two things the skill now does by itself.

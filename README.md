@@ -68,7 +68,7 @@ from your own data. *(Video to follow.)*
 ## Why you can trust it
 
 - **Pinned engines.** One version of the skill always runs the same engine versions. In this
-  release (2.16.0) they are DIA-NN 2.7.0, Sage 0.14.7, FragPipe 24.0, Radiant 2.3.3 (container), and Skyline 26.1.0.266 for the peak check. It never swaps in a different version without telling you.
+  release (2.16.1) they are DIA-NN 2.7.0, Sage 0.14.7, FragPipe 24.0, Radiant 2.3.3 (container), and Skyline 26.1.0.266 for the peak check. It never swaps in a different version without telling you.
 - **Every setting has a source.** The search parameters come from your data type and instrument,
   not from a template. Each value records where it came from (measured from your files, the
   instrument's table, or a default, marked as a default), so you can see why it chose 15 ppm.
@@ -363,7 +363,7 @@ reference files are in
 
 ## What's new
 
-This is version **2.16.0** (2026-12-01). What changed in it and in every earlier release is in the
+This is version **2.16.1** (2026-12-04). What changed in it and in every earlier release is in the
 [CHANGELOG](CHANGELOG.md).
 
 ## License and citation
