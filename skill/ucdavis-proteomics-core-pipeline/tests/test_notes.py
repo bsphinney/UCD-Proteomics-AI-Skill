@@ -742,12 +742,14 @@ class Hardening(People):
         os.makedirs(os.path.join(self.root, "Bad Name"))
         rep = self.box("bstaff").replies()
         text = "\n".join(rep["problems"])
-        for want in ("1 dot-names, which the notes never use: '.sneaky'",
-                     "1 files where folders belong: 'stray.txt'", "1 links: 'linky'",
-                     "1 folders not named for a user: 'Bad Name'"):
+        for want in ("holds 1 dot-names, which the notes never use",
+                     "holds 1 files where folders belong", "holds 1 links",
+                     "holds 1 folders not named for a user"):
             self.assertIn(want, text)
+        for name in ("sneaky", "stray", "linky", "Bad Name"):
+            self.assertNotIn(name, text, "no part of a planted name is shown")
         self.assertEqual(len(rep["sent"]), 1, "and the real note is still there")
-        self.assertIn("'.sneaky'", "\n".join(self.box("bstaff").status()["problems"]))
+        self.assertIn("1 dot-names", "\n".join(self.box("bstaff").status()["problems"]))
 
     # M2: a bad entry is named, never the end of the check
     def test_a_senders_that_is_a_folder_is_reported_not_fatal(self):
@@ -910,13 +912,49 @@ class Hardening(People):
         for text in rep["problems"] + [rep["say"]]:
             self.assertNotIn("\n", text)
             self.assertNotIn("\x1b", text)
-        dots = [p for p in rep["problems"] if "dot-names" in p][0]
-        self.assertIn("1 dot-names", dots)
-        self.assertLessEqual(len(dots.split(": ", 1)[1]), 40)
-        self.assertIn("7 files where folders belong", "\n".join(rep["problems"]))
-        self.assertIn("and more", "\n".join(rep["problems"]))
+        out = "\n".join(rep["problems"])
+        self.assertIn("holds 1 dot-names", out)
+        self.assertIn("holds 7 files where folders belong", out)
+        for words in ("FAKE", "delete the raw", "stray0", "stray6"):
+            self.assertNotIn(words, out + rep["say"], "a planted name's text never appears")
         self.assertEqual(notes.as_user("mstaff"), "mstaff")
         self.assertEqual(notes.as_user("uid 7\nFAKE"), "'uid 7\\nFAKE'")
+
+    # a pre-planted receipt or reply name cannot make `ack` fail
+    def test_ack_works_when_the_first_choice_receipt_name_is_planted(self):
+        r = self.send("bstaff", "mstaff", "Real")
+        now = at(30)
+        folder = os.path.join(self.root, "mstaff")
+        first = os.path.join(folder, f"{r['id']}.read.mstaff.{notes.stamp(now)}")
+        first_reply = os.path.join(folder, f"{r['id']}.reply.mstaff.{notes.stamp(now)}.md")
+        for path in (first, first_reply):
+            self.plant("mstaff", os.path.basename(path), "planted by mallory", "mallory")
+        with mock.patch.object(notes, "utc_now", return_value=now):
+            a = self.ack("mstaff", r["id"], reply="ok")
+        for path in (first, first_reply):
+            with open(path) as fh:
+                self.assertEqual(fh.read(), "planted by mallory", "the planted file is untouched")
+        self.assertNotIn(a["receipt"], (first, first_reply))
+        self.assertTrue(os.path.isfile(a["receipt"]) and os.path.isfile(a["reply"]))
+        self.assertEqual([f for f in os.listdir(folder) if f.startswith(".")], [],
+                         "no temp file is left")
+        self.assertEqual(self.unread("mstaff"), [])
+        rep = self.box("bstaff").replies()
+        self.assertIn("ok", [x["text"] for x in rep["sent"][0]["replies"]])
+
+    def test_ack_gives_up_clearly_when_every_receipt_name_is_taken(self):
+        r = self.send("bstaff", "mstaff", "Real")
+        now = at(31)
+        for k in range(notes.NAME_TRIES):
+            ts = notes.stamp(now + datetime.timedelta(seconds=k))
+            self.plant("mstaff", f"{r['id']}.read.mstaff.{ts}", "x", "mallory")
+        folder = os.path.join(self.root, "mstaff")
+        before = sorted(os.listdir(folder))
+        with mock.patch.object(notes, "utc_now", return_value=now):
+            with self.assertRaises(notes.NotesError) as cm:
+                self.box("mstaff").ack(r["id"])
+        self.assertIn("all taken", str(cm.exception))
+        self.assertEqual(sorted(os.listdir(folder)), before, "nothing written, no temp left")
 
     # R10: SENDERS is judged by the file opened, not whatever is at the path
     def test_senders_is_judged_by_the_file_opened(self):
