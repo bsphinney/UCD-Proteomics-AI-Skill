@@ -902,7 +902,8 @@ if (method == "dpc") {
       keratin$n_precursors_kept <- sum((is_contaminant(dat$genes[[cont_col]]) & !.flag)[.seen])
     cont_census <- contaminant_census(group = dat$genes$Protein.Group[.seen],
                                       is_cont = .flag[.seen], feature = rownames(dat$E)[.seen],
-                                      genes = dat$genes$Genes[.seen], exempt = cont_exempt)
+                                      genes = dat$genes$Genes[.seen], exempt = cont_exempt,
+                                      ids = dat$genes[[cont_col]][.seen])
     # which tags (Cont_, FragPipe's contam_) the removed precursors carried; for a keratin
     # sample, any the database check did not cover is said (keratin_unchecked)
     cont_tag <- contaminant_tag_label(contaminant_tag_counts(dat$genes[[cont_col]][.seen],
@@ -1123,6 +1124,12 @@ if (!is.null(cont_share)) {
 }
 if (isTRUE(cont_rec$removed))
   utils::write.csv(cont_census$groups, file.path(outdir, cont_rec$removed_table), row.names = FALSE)
+if (!is.null(cont_rec$sample_lost_table))     # the named list of cont_rec$sample_lost_entirely
+  utils::write.csv(data.frame(
+    Accession = vapply(cont_rec$sample_lost_entirely, `[[`, "", "accession"),
+    Genes = vapply(cont_rec$sample_lost_entirely, function(x) if (is.null(x$genes)) "" else x$genes, ""),
+    Taken.By = vapply(cont_rec$sample_lost_entirely, function(x) paste(unlist(x$taken_by), collapse = ";"), ""),
+    stringsAsFactors = FALSE), file.path(outdir, cont_rec$sample_lost_table), row.names = FALSE)
 
 # ---- align metadata to the matrix columns -----------------------------------
 # A design run with no quantities is not a run the design left out: it is in the metadata, but

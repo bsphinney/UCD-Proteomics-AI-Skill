@@ -56,7 +56,7 @@ The orchestrator asks where results should live (SKILL.md step 3b):
                             #   observed, 0 = inferred; MaxLFQ = 1/0 quantified/missing; which
                             #   applies is de_provenance.json detection_matrix), QC_detected_vs_inferred.csv,
                             #   QC_contaminant_share.csv + contaminants_removed.csv (the Cont_
-                            #   filter), methods.txt, sessionInfo.txt, de_provenance.json,
+                            #   filter) + contaminants_sample_lost.csv (sample proteins it took whole), methods.txt, sessionInfo.txt, de_provenance.json,
                             #   DE-LIMP_session.rds (DPC runs: load it in the DE-LIMP app), and
                             #   reproducibility_log.R — the analysis as plain R, runnable with
                             #   just R + limpa/limma (point users here when they ask for "the code")
