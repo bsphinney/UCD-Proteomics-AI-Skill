@@ -81,7 +81,8 @@ here="$(cd "$(dirname "$0")" && pwd)"
 if [ -z "${SLURM_JOB_ID:-}" ] && [ -z "${PROTEOMICS_ON_COMPUTE:-}" ]; then
   if command -v python3 >/dev/null 2>&1 && [ -f "$here/on_compute.py" ]; then
     if python3 "$here/on_compute.py" --is-login-node; then
-      exec python3 "$here/on_compute.py" --time 30 --mem 4G --name pp_dotnet8 \
+      # --no-preempt: an install stopped half way is not requeued (an srun is cancelled)
+      exec python3 "$here/on_compute.py" --time 30 --mem 4G --no-preempt --name pp_dotnet8 \
         --why "ensure_dotnet8.sh downloads and installs .NET 8" -- "${BASH:-bash}" "$here/ensure_dotnet8.sh" "$@"
     fi
   elif command -v sbatch >/dev/null 2>&1 \

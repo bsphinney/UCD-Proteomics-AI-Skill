@@ -67,7 +67,8 @@ download_here() {
   if [ -n "${SLURM_JOB_ID:-}" ] || [ -n "${PROTEOMICS_ON_COMPUTE:-}" ]; then return 0; fi
   if have python3 && [ -f "$SCRIPT_DIR/on_compute.py" ]; then
     python3 "$SCRIPT_DIR/on_compute.py" --is-login-node || return 0
-    exec python3 "$SCRIPT_DIR/on_compute.py" --time 60 --mem 4G --name pp_acquire \
+    # --no-preempt: a download that is stopped half way leaves a partial tool, and an srun is not requeued
+    exec python3 "$SCRIPT_DIR/on_compute.py" --time 60 --mem 4G --no-preempt --name pp_acquire \
       --why "acquire_tools.sh downloads $1" -- "${BASH:-bash}" "$SCRIPT_DIR/acquire_tools.sh" "${ACQUIRE_ARGS[@]}"
   fi
   if have sbatch || [ -x "${HPCCF_SLURM_BIN:-/cvmfs/hpc.ucdavis.edu/sw/spack/environments/core/view/generic/slurm/bin}/sbatch" ] \
@@ -364,7 +365,7 @@ acquire_radiant() {
       done
       local again="re-run acquire_tools.sh"
       [ -z "$into" ] && { into="<a folder on your group storage>"; again="re-run acquire_tools.sh with RADIANT_HIVE_DIRS=<that folder>"; }
-      NOTES+=("Radiant $ver: no .sif found under $searched. Build one in a job, never on the login node: python3 $SCRIPT_DIR/on_compute.py --time 120 --mem 16G --cpus 8 -- bash -lc 'APPTAINER_CACHEDIR=\"\$TMPDIR/apptainer-cache\" apptainer build $into/radiant-fulcrum-$ver.sif docker://$image', then $again.")
+      NOTES+=("Radiant $ver: no .sif found under $searched. Build one in a job, never on the login node: python3 $SCRIPT_DIR/on_compute.py --time 120 --mem 16G --cpus 8 --no-preempt -- bash -lc 'APPTAINER_CACHEDIR=\"\$TMPDIR/apptainer-cache\" apptainer build $into/radiant-fulcrum-$ver.sif docker://$image', then $again.")
       ;;
     mac|linux)
       # The release recorded is read from the image REFERENCE -- the thing that is stored and
@@ -498,7 +499,7 @@ acquire_alphadia() {
   # in a job.
   if [ "$CLASS" = "hpc" ]; then
     local envpy="${PROTEOMICS_PIPELINE_HOME:-$HOME/.proteomics-pipeline}/micromamba/envs/proteomics-pipeline/bin/python"
-    NOTES+=("AlphaDIA: not installed (on a cluster it is never pip-installed where this runs). Install it into the pipeline env, in a job: python3 $SCRIPT_DIR/on_compute.py --time 60 --mem 8G -- $envpy -m pip install '$spec' (Apache-2.0, commercial-OK; GPU recommended). https://github.com/MannLabs/alphadia")
+    NOTES+=("AlphaDIA: not installed (on a cluster it is never pip-installed where this runs). Install it into the pipeline env, in a job: python3 $SCRIPT_DIR/on_compute.py --time 60 --mem 8G --no-preempt -- $envpy -m pip install '$spec' (Apache-2.0, commercial-OK; GPU recommended). https://github.com/MannLabs/alphadia")
     return
   fi
   if have pip || have pip3; then

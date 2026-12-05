@@ -305,7 +305,8 @@ class Srun(Runner):
                   f"{shlex.quote(note)}\n" + script)
         try:
             argv = on_compute.srun_argv(["bash", "-c", script], minutes, mem, cpus,
-                                        name=f"pp_podcast_{step}")
+                                        name=f"pp_podcast_{step}",
+                                        no_preempt=True)   # writes the episode's files
         except (ValueError, on_compute.QueueChoice) as e:
             raise LocalError(f"HIVE did not give the local voice a job: {e}")
 
@@ -375,7 +376,7 @@ class Remote(Runner):
 
     def run(self, script, step, log=None):
         cpus, mem, minutes = STEPS[step]
-        return self._hx("--job", "--time", str(minutes), "--mem", mem, "--cpus", str(cpus),
+        return self._hx("--job", "--no-preempt", "--time", str(minutes), "--mem", mem, "--cpus", str(cpus),
                         script, timeout=(minutes + 30) * 60)
 
     def fetch(self, local, names):
