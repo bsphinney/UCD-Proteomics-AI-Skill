@@ -24,9 +24,11 @@ import getpass
 import json
 import ntpath
 import os
+import shutil
 import stat
 import sys
 import tempfile
+import types
 import unittest
 from unittest import mock
 
@@ -649,6 +651,74 @@ class TestCommandBuilders(unittest.TestCase):
         self.assertIn('--task "$SLURM_ARRAY_TASK_ID"', arr)
         low = sp.job_script(p, "join", ("low", "publicgrp", "publicgrp-low-qos"))
         self.assertIn("#SBATCH --requeue", low)
+        self.assertIn("#SBATCH --open-mode=append", low)      # a requeue adds to the log
+        self.assertNotIn("--open-mode", build)
+
+    def test_plan_defaults_to_low_requeued_and_an_explicit_queue_wins(self):
+        """Core policy (staff report 2026-11-25): the peak-check jobs went to genome-center-grp/
+        high. Low (publicgrp) now, with --requeue, when it has idle CPUs; --partition/--account/
+        --qos from the caller still win."""
+        lab, pub = ("genome-center-grp", "high", "genome-center-grp-high-qos"), \
+                   ("publicgrp", "low", "publicgrp-low-qos")
+        import run_search
+        with mock.patch("run_search._associations", return_value=[lab, pub]), \
+                mock.patch("run_search._partition_idle_cpus", return_value=4000), \
+                mock.patch("sys.stderr", new=io.StringIO()):
+            queue = run_search.helper_job_queue(peak_cpus=sp.JOB_CPUS)
+            self.assertEqual(queue, ("low", "publicgrp", "publicgrp-low-qos"))
+            for step in ("build", "join"):
+                t = sp.job_script(plan_for(), step, queue)
+                for want in ("#SBATCH --account=publicgrp", "#SBATCH --partition=low",
+                             "#SBATCH --qos=publicgrp-low-qos", "#SBATCH --requeue",
+                             "#SBATCH --time=", "#SBATCH --mem="):
+                    self.assertIn(want, t)
+                self.assertNotIn("--exclusive", t)
+            named = run_search.helper_job_queue("high", "genome-center-grp", None,
+                                                peak_cpus=sp.JOB_CPUS)
+            self.assertEqual(named[:2], ("high", "genome-center-grp"))
+        with mock.patch("run_search._associations", return_value=[lab, pub]), \
+                mock.patch("run_search._partition_idle_cpus", return_value=0), \
+                mock.patch("run_search._lab_cpus_available", return_value=64), \
+                mock.patch("sys.stderr", new=io.StringIO()) as err:
+            self.assertEqual(run_search.helper_job_queue(peak_cpus=sp.JOB_CPUS)[:2],
+                             ("high", "genome-center-grp"))     # low is full: the usual queue
+            self.assertIn("not using low", err.getvalue())
+        with mock.patch("run_search._associations", return_value=[lab]), \
+                mock.patch("run_search._partition_idle_cpus", return_value=4000):
+            self.assertEqual(run_search.helper_job_queue(peak_cpus=sp.JOB_CPUS)[:2],
+                             ("high", "genome-center-grp"))     # no low association
+
+    def test_the_follow_up_job_never_takes_low_by_default(self):
+        """prm-run deletes the last request's files before Skyline runs: a preempt would lose a
+        good earlier result, so cmd_prm asks for the non-preemptible queue rule."""
+        import run_search
+        self.td = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.td, True)
+        seen = {}
+        high = ("high", "genome-center-grp", "genome-center-grp-high-qos")
+        plan = {"work": os.path.join(self.td, "w"), "doc": "d.sky"}
+        args = types.SimpleNamespace(out=os.path.join(self.td, "skyline"), session=None,
+                                     no_staff_check=True, instrument="x", same_gradient=False,
+                                     run_length=None, dest=os.path.join(self.td, "fu"),
+                                     partition=None, account=None, qos=None)
+
+        def slurm_queue(*a, **k):
+            seen["slurm_queue"] = k
+            return high
+        with mock.patch.object(sp, "load_record", return_value={"status": "ok", "work": plan["work"]}), \
+                mock.patch.object(sp, "prm_plan", return_value=[{"kind": "peptide", "instrument": "x",
+                                                                 "scheduled": False, "why": "",
+                                                                 "file": "f.csv"}]), \
+                mock.patch.object(sp, "_plan_of", return_value=plan), \
+                mock.patch.object(sp, "prm_batch", return_value="b"), \
+                mock.patch.object(sp, "job_script", side_effect=lambda p, s, q, **k: seen.update(q=q) or "#!\n"), \
+                mock.patch.object(run_search, "slurm_queue", slurm_queue), \
+                mock.patch.object(run_search, "helper_job_queue",
+                                  side_effect=AssertionError("prm must not use the low-by-default rule")), \
+                mock.patch("sys.stdout", new=io.StringIO()):
+            self.assertEqual(sp.cmd_prm(args), 0)
+        self.assertIs(seen["slurm_queue"]["preemptible_ok"], False)
+        self.assertEqual(seen["q"], high)
 
     def test_every_job_runs_a_subcommand_that_exists(self):
         p = plan_for()

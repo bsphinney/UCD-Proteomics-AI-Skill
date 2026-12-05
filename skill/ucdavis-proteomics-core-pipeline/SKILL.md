@@ -106,7 +106,7 @@ members reuse the Core's software, others rebuild their own — list those steps
 false`, Windows) → never run a skill script locally. `ucd_hpc_skill` required but not installed →
 tell the user, ask, run its `install` line, then `/reload-plugins`. **On HIVE**, the login node only
 for seconds of light work; anything that reads raw files or `report.parquet`, runs R, walks a share,
-installs, renders or zips → `hive_exec.sh --job [--time MIN] [--mem SIZE] '<cmd>'` or an sbatch job.
+installs, renders or zips → `hive_exec.sh --job [--time MIN] [--mem SIZE] --no-preempt '<cmd>'` or an sbatch job (`--no-preempt` for installs, zips and anything that writes results: the default is the preemptible `low` queue, and a stopped srun is cancelled, not requeued; the bare form only for a command that is safe to run again).
 These move themselves to a compute node and block until it ends: setup.sh, ensure_dotnet8.sh,
 `fetch_fasta.py fetch`/`check-db`, `core_submission.py locate`/`stage`/`deliver`, provenance.py,
 `session.py finalize`, `checkpoint.py find`, acquire_tools.sh (a download). Run each in the

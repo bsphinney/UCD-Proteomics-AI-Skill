@@ -1819,7 +1819,7 @@ def _srun_shown(minutes):
     try:
         import on_compute
         line = on_compute.srun_argv(["python3", os.path.abspath(__file__), "<the same files>"],
-                                    minutes=minutes, mem="2G", preemptible_ok=True)
+                                    minutes=minutes, mem="2G", preemptible_ok=True, prefer_low=True)   # = --preemptible
         return f"  which is: {on_compute.shown(line)}\n"
     except Exception:
         return ("  (or srun --cpus-per-task=1 --mem=2G with the --account/--partition/--qos your "

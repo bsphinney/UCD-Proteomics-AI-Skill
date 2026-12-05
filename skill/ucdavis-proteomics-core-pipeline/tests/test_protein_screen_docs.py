@@ -71,7 +71,7 @@ class StepEightGRunsAsWritten(unittest.TestCase):
         self.assertIn("bash scripts/hive_exec.sh 'sbatch --constraint=<that family> <S>/logs/screen_data.sbatch'", sb)
         self.assertIn("bash scripts/hive_exec.sh 'bash -s -- <S>/logs/screen_data.sbatch' < \"$U\"/lint-jobscript.sh", sb)
         self.assertLess(sb.index("lint-jobscript.sh"), sb.index("sbatch --constraint"))
-        self.assertIn("bash scripts/hive_exec.sh --job --time 120 --mem 16G --cpus 8 "
+        self.assertIn("bash scripts/hive_exec.sh --job --no-preempt --time 120 --mem 16G --cpus 8 "
                       "'" + ENV + " && Rscript " + SCRIPT + " --session <S> --cpus 8'", fb)
         self.assertRegex(flat(s), r"(?i)login shell[^.]*PATH")
 
@@ -92,7 +92,7 @@ class ShowMeTheData(unittest.TestCase):
         # it hashes the search report (gigabytes): on HIVE a compute node, never the login node
         s = flat(SHOW_ME)
         self.assertRegex(s, r"(?i)never on the login node")
-        self.assertIn("bash scripts/hive_exec.sh --job --time 60 --mem 4G 'python3 ~/proteomics-pipeline/scripts/"
+        self.assertIn("bash scripts/hive_exec.sh --job --no-preempt --time 60 --mem 4G 'python3 ~/proteomics-pipeline/scripts/"
                       "make_protein_screen.py --screen-data <S>/output/screen_data", s)
         self.assertIn("bash scripts/hive_exec.sh --get '<S>/output/protein_screens/", s)
         self.assertIn("on_compute.py", s)                # hive_local: the Flow section's split

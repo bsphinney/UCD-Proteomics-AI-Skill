@@ -64,6 +64,22 @@ class SetupOnAComputeNode(limpa_t.SetupLimpaGate):
         self.assertIs(s["check_only"], False)                # and it ran, in the "job"
         self.assertIn("compute node", r.stderr)
 
+    def test_with_low_idle_an_install_still_asks_for_high_and_the_check_takes_low(self):
+        """Core policy is low by default, but an install stopped half way is cancelled, not
+        requeued: setup.sh passes --no-preempt; --check only reads and takes the default."""
+        self.prebuilt_env("1.4.1")
+        env = self.login_node()
+        _exe(os.path.join(self.sys, "sinfo"), "#!/bin/sh\necho 0/4000/0/4000\n")
+        env["FAKE_ASSOC"] = f"{LAB};publicgrp|low|publicgrp-low-qos"
+        r, _s = self.run_setup(**env)
+        self.assertEqual(r.returncode, 0, r.stderr[-2000:])
+        (call,) = srun_calls(self.srun_log)
+        self.assertIn("--partition=high", call)
+        os.remove(self.srun_log)
+        r, _s = self.run_setup("--check", **env)
+        (call,) = srun_calls(self.srun_log)
+        self.assertIn("--partition=low", call)
+
     def test_the_check_runs_under_srun_too_with_less(self):
         """--check loads R and limpa, nanoparquet, AnnotationDbi, GO.db, org.*.eg.db and starts
         the .NET parser: more than a few seconds of CPU."""
