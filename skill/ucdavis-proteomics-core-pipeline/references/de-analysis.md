@@ -10,22 +10,22 @@ bundle's `de.method` says `maxlfq`).
 - 31: Invocation
 - 103: `--method dpc` (limpa DPC-Quant + limma) — DE-LIMP default, use with DIA-NN
 - 122: `--method maxlfq` (MaxLFQ + limma) — use with Sage/FragPipe (or DIA-NN MaxLFQ)
-- 203: DE-input contract (§8.3)
-- 208: Design matrix
-- 260: Paired / repeated designs — `--block <column>`
-- 380: Method choice — limpa/DPC is the default
-- 416: Normalised or non-normalised quantities: the experiment type and the data check
-- 516: Contaminant filter (both paths, on by default)
-- 612: Coverage filter (maxlfq path)
-- 626: Provenance (self-describing — DE-LIMP architectural rule #1)
-- 639: Top-protein violins (`make_figures.R` → `violin_top_<contrast>.png`)
-- 670: Citations (verified June 2026)
-- 688: Less-used flags
-- 692: Step 8: the normalisation check and the final DE
-- 799: Step 8: blocks and numeric covariates
-- 832: Step 8: keratin samples and contaminants
-- 868: Step 8: the method, what `run_de.R` writes, QuantUMS
-- 940: 8b. Figures, and what counts as significant (step 8b)
+- 223: DE-input contract (§8.3)
+- 228: Design matrix
+- 280: Paired / repeated designs — `--block <column>`
+- 400: Method choice — limpa/DPC is the default
+- 436: Normalised or non-normalised quantities: the experiment type and the data check
+- 536: Contaminant filter (both paths, on by default)
+- 632: Coverage filter (maxlfq path)
+- 646: Provenance (self-describing — DE-LIMP architectural rule #1)
+- 659: Top-protein violins (`make_figures.R` → `violin_top_<contrast>.png`)
+- 690: Citations (verified June 2026)
+- 708: Less-used flags
+- 712: Step 8: the normalisation check and the final DE
+- 819: Step 8: blocks and numeric covariates
+- 852: Step 8: keratin samples and contaminants
+- 888: Step 8: the method, what `run_de.R` writes, QuantUMS
+- 960: 8b. Figures, and what counts as significant (step 8b)
 <!-- /contents -->
 
 ## Invocation
@@ -179,6 +179,26 @@ reproducibility_log.R all quote these, so none of them says "DIA-NN" or "MaxLFQ"
 DE. A real peptide → protein rollup for Sage is a backlog item (`docs/SKILL_OPEN_DEFECTS.md`
 in the DE-LIMP repo). DIA-NN's own report declares nothing and is described as DIA-NN
 PG.MaxLFQ, as before.
+
+**An adapted report made before 2.9 declares nothing, so it is re-adapted before its DE.** Left
+alone it would be described as DIA-NN's. `run_de.R` asks `readapt_report.py check` first (the
+DIA-NN question is `make_methods.py report_written_by()`, the same one the protein screen asks:
+DIA-NN's log beside the report, or a search record naming DIA-NN), and for such a report stops
+with exit status 4 and the exact command: `python3 scripts/readapt_report.py run --report
+<report.parquet>`. Run it (in the DE job on a cluster, never on a login node: `--adapt-only`
+reads the engine's output), then the DE again; do not ask staff. It moves the old report aside
+as `report.parquet.stale-<time>` (kept, never deleted), runs the search's own `run_search.py
+--adapt-only` built from `search_provenance.json` (`engine`, `tools`, `bundle`, `params_file`,
+`fasta`, `files`; without a recorded `tools` it uses `~/.proteomics-pipeline/tools/tools.json`),
+and records what it found and ran with the old and new sha256 in `search_provenance.json`
+`readapt` and `logs/decisions.md`. It **stops, with the reason and the command to run by hand**,
+when the record cannot rebuild the command (a field missing, or the params file or bundle gone),
+when `--adapt-only` fails or still declares nothing (the old report is put back), when the
+report has engine output beside it but no search record, and in a **finalized session**
+(`output/FINALIZED.json`): that is never written to; re-run in a new session (`session.py init
+--reanalysis-of <prior> --beside`). A report DIA-NN wrote, or one that declares itself, is not
+touched. A report with no search record and no engine output beside it, so nothing to say where it
+came from, is read as before.
 
 **The other adapters declare too, at level `protein`**:
 - `adapt_fragpipe_dda`: FragPipe/IonQuant MaxLFQ from `combined_protein.tsv`, with the

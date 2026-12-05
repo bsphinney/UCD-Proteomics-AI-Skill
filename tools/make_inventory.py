@@ -79,7 +79,7 @@ GROUPS = (
       r"/experiment_type", r"/normalization_check", r"/collect_conditions", r"/conditions\.md$",
       r"/sample_type", r"/sample_quality", r"/audit", r"/anomaly-checks\.md$",
       r"/compare_analyses", r"/de-analysis\.md$", r"/no-de-route\.md$", r"/study-questions\.md$",
-      r"/compute_record\.R$", r"/run_name\.R$")),
+      r"/compute_record\.R$", r"/run_name\.R$", r"/readapt_report\.py$")),
     ("Report and Methods",
      "The report of record, its figures and wording, the Methods, the podcast and the peak check.",
      (r"/make_report", r"/credit\.py$", r"/make_analysis_html", r"/make_figures", r"/make_methods", r"/methods\.md$",
