@@ -33,16 +33,6 @@ Also for 2.10, from sage-review's check of b1b94f5 (2026-09-30):
   `run_search.py` command again with `--adapt-only` first (it takes the search's usual required
   arguments and only reads the existing output), then the DE. A guard that refuses an
   undeclared report whose folder holds no DIA-NN log would close it.
-- **N6: `Protein.Names` is not position-aligned with `Protein.Group`.**
-  `protein_ids.group_entry_names()` (b1b94f5) drops repeated names, and members whose header
-  has no `db|ACC|NAME` entry name. `group_accessions()` drops repeats separately. So name *i* is
-  not always the name of accession *i*. `sp|P02769|ALBU_BOVIN;sp|Cont_P02769|ALBU_BOVIN` gives
-  `Protein.Group` `P02769;Cont_P02769` but `Protein.Names` `ALBU_BOVIN`, and a proteogenomics
-  header with no entry name drops out of the names list. No harm today: `make_analysis_html`,
-  `analysis_prompt`, `audit_results` and build_maxlfq's annotation use only the whole string or
-  its first member. **Fix (2.10):** write one name per accession, "" where there is none, with no
-  dedup, as DIA-NN's own `Protein.Names` does. Otherwise, document that the two lists are not
-  aligned.
 
 From keratin-fixer's real-data test of 979dfd5 (a Q Exactive Plus hair DDA set, 2026-09-30):
 - **A sample protein seen only through peptides it shares with a non-keratin contaminant is

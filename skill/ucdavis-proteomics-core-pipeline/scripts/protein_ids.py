@@ -119,7 +119,14 @@ def header_entry_name(token):
 
 
 def group_entry_names(group):
-    """The entry names of a ';' list, as DIA-NN's Protein.Names writes them; '' when no member
-    carries one."""
-    names = [header_entry_name(t) for t in str(group or "").split(";")]
-    return ";".join(dict.fromkeys(n for n in names if n))
+    """The entry names of a ';' list, as DIA-NN's Protein.Names writes them: one per accession
+    group_accessions() returns for the same input, in the same order, '' where a member has no
+    `db|ACCESSION|NAME` entry name (a repeated accession keeps its first member's name). So name i
+    is the name of accession i; '' when no member carries a name."""
+    out, seen = [], set()
+    for t in str(group or "").split(";"):
+        acc = header_accession(t)
+        if acc and acc not in seen:
+            seen.add(acc)
+            out.append(header_entry_name(t))
+    return ";".join(out) if any(out) else ""

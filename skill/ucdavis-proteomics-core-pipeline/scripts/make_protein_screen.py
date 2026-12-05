@@ -356,7 +356,7 @@ def page_data(manifest, record, contrast, uniprot, index_rows=None, verified=Non
     ids = [p["id"] for p in record["precursors"]]
     table = c.get("table") or ""
     proteins = {pg: {
-        "gene": record.get("genes"), "name": record.get("names"), "tested": tested,
+        "gene": record.get("genes"), "name": _shown_names(record.get("names")), "tested": tested,
         "logFC": de.get("logFC"), "P": de.get("P.Value"), "adjP": de.get("adj.P.Val"),
         "CI": [de.get("CI.L"), de.get("CI.R")], "t": de.get("t"), "df_total": de.get("df_total"),
         "evidence": de.get("evidence"), "det": de.get("detected") or {}, "nprec": record.get("n_precursors"),
@@ -507,6 +507,12 @@ def file_labels(rows):
     return out
 
 
+def _shown_names(names):
+    """A Protein.Names cell as the page shows it: the names are aligned with Protein.Group (one per
+    accession, blank where there is none), so blanks and repeats are left out here; None if none."""
+    return ";".join(dict.fromkeys(t.strip() for t in str(names or "").split(";") if t.strip())) or None
+
+
 def _recommended_name_of(facts):
     """(name, why not): UniProt's recommended name, verbatim from the UniProt Fact."""
     for f in facts or []:
@@ -551,7 +557,7 @@ def list_data(manifest, contrast, adjp, direction, n, shown, n_called, record_of
         name, why = _recommended_name_of(facts_of[pg])
         uf = next((f for f in facts_of[pg] or [] if f.get("source") == "UniProt"), None) if name else None
         lfc = _num(r["logFC__" + cname])
-        out.append({"rank": rank, "pg": pg, "gene": r.get("Genes") or None, "names": r.get("Protein.Names") or None,
+        out.append({"rank": rank, "pg": pg, "gene": r.get("Genes") or None, "names": _shown_names(r.get("Protein.Names")),
                     "logFC": lfc, "fold": 2.0 ** lfc, "P": _num(r["P.Value__" + cname]),
                     "adjP": _num(r["adj.P.Val__" + cname]),
                     "det": [[g, (de.get("detected") or {}).get(g)] for g in (den, num)],
