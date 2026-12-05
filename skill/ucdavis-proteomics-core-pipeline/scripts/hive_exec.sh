@@ -18,7 +18,12 @@
 #   Run a command on a HIVE COMPUTE node (one blocking srun, the queue spelled out) -- for
 #   anything heavier than seconds of light work (HPC@UCD's ucd-hpc rules):
 #     bash hive_exec.sh --job --time 30 --mem 4G 'python3 ~/proteomics-pipeline/scripts/...'
-#   --preemptible: the command can be run again, so it runs on the preemptible queue (publicgrp/low).
+#   Core policy: the command goes to the preemptible queue (publicgrp/low) by default when you have
+#   it and low has idle CPUs (a stopped srun is cancelled, not requeued: run it again); otherwise
+#   to high (genome-center-grp), and the line says why.
+#   --no-preempt: the command must not be stopped half way (an install, a copy, an --apply): never
+#   low, the queue that never preempts.
+#   --preemptible: the command can be run again, so low whenever you have it, idle count or not.
 #   --session DIR: the session folder it serves; the job starts there and carries
 #   --comment=session:<name> (otherwise it runs in your home and cannot be traced to its session).
 #
@@ -124,7 +129,7 @@ winpath() {
   printf '%s\n' "$1"
 }
 
-usage() { echo "usage: hive_exec.sh '<command>' | --job [--time MIN] [--mem SIZE] [--cpus N] [--preemptible] [--session DIR] '<command>' | --put <local> <remote> | --get <remote> <local> | --put-skill" >&2; exit 2; }
+usage() { echo "usage: hive_exec.sh '<command>' | --job [--time MIN] [--mem SIZE] [--cpus N] [--preemptible | --no-preempt] [--session DIR] '<command>' | --put <local> <remote> | --get <remote> <local> | --put-skill" >&2; exit 2; }
 
 # A Core member, 2026-09-23: T:\Data\lab\service\... went up by scp (7.1 GB, ~20 min) although T: is
 # the Flinders share HIVE mounts at /nfs/lssc0/flinders/proteomics. hive_path.sh makes no
@@ -311,7 +316,7 @@ case "${1:-}" in
   # (--account/--partition/--qos from run_search.slurm_queue) and waits; its output and exit
   # status are the command's. --time in minutes (default 30), --mem with a unit (default 4G),
   # --cpus (default 1). Checked here, before any connection is spent.
-  --job) shift; jopts=""
+  --job) shift; jopts=""; j_pre=0; j_nopre=0
          while [ $# -gt 0 ]; do
            case "$1" in
              --time|--cpus)
@@ -324,7 +329,9 @@ case "${1:-}" in
                jopts="$jopts $1 $2"; shift 2 ;;
              # a restartable, read-only command: at the user's own CPU cap on high it may run
              # on low (preemptible) instead of waiting behind their searches (on_compute.py)
-             --preemptible) jopts="$jopts $1"; shift ;;
+             --preemptible) j_pre=1; jopts="$jopts $1"; shift ;;
+             # must not be stopped half way (an install, a copy, an --apply): never on low
+             --no-preempt) j_nopre=1; jopts="$jopts $1"; shift ;;
              # the session this serves: the job starts in it (--chdir) and carries
              # --comment=session:<name>, so it can be traced (it runs in the user's home otherwise)
              --session)
@@ -334,6 +341,8 @@ case "${1:-}" in
            esac
          done
          [ $# -ge 1 ] || usage
+         [ "$j_pre$j_nopre" = "11" ] \
+           && { echo "hive_exec.sh --job: --preemptible and --no-preempt contradict each other: give one" >&2; exit 2; }
          remote="python3 ~/proteomics-pipeline/scripts/on_compute.py$jopts -- bash -lc $(printf '%q' "$*")"
          MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' "${SSH[@]}" "bash -l -c $(printf '%q' "$remote")" ;;
   "")    usage ;;

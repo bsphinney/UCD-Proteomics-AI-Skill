@@ -448,7 +448,7 @@ class AlphaDiaVersionTests(AcquireHarness):
         self.assertFalse(os.path.exists(log), "pip ran on the cluster")
         self.assertIsNone(t["alphadia"])
         (note,) = [n for n in t["notes"] if n.startswith("AlphaDIA: not installed")]
-        self.assertIn("on_compute.py --time 60 --mem 8G --", note)
+        self.assertIn("on_compute.py --time 60 --mem 8G --no-preempt --", note)
         self.assertIn("-m pip install 'alphadia==1.10.0'", note)
         self.assertIn("micromamba/envs/proteomics-pipeline/bin/python", note)
 
@@ -557,7 +557,7 @@ class HiveRadiantSifTests(AcquireHarness):
         bare `srun -c 8 --mem 16G --pty apptainer build ...` into the current folder."""
         t = self.acquire("hpc", "radiant", "2.3.3")
         (note,) = [n for n in t["notes"] if "no .sif found" in n]
-        self.assertIn("on_compute.py --time 120 --mem 16G --cpus 8 --", note)
+        self.assertIn("on_compute.py --time 120 --mem 16G --cpus 8 --no-preempt --", note)
         self.assertIn('APPTAINER_CACHEDIR="$TMPDIR/apptainer-cache"', note)
         self.assertIn(f"apptainer build {self.radiant_dirs[0]}/radiant-fulcrum-2.3.3.sif", note)
         self.assertNotIn("srun -c 8", note)

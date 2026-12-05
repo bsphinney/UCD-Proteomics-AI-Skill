@@ -3364,7 +3364,8 @@ def main():
                 f"fetch_fasta.py {a.cmd} " + ("downloads and digests the proteome" if a.cmd == "fetch"
                                               else "reads the search's database"),
                 minutes=60 if a.cmd == "fetch" else 30, mem="8G",
-                preemptible_ok=a.cmd == "check-db", script=__file__)  # check-db only reads
+                preemptible_ok=a.cmd == "check-db", script=__file__,   # check-db only reads
+                no_preempt=a.cmd == "fetch")   # a download stopped half way leaves a partial file
         except ImportError:
             pass                          # a partial scripts/ without on_compute.py: as before
     if a.cmd == "keratin-db":
