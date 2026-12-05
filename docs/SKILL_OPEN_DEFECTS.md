@@ -45,11 +45,6 @@ Also for 2.10, from sage-review's check of b1b94f5 (2026-09-30):
   aligned.
 
 From keratin-fixer's real-data test of 979dfd5 (a Q Exactive Plus hair DDA set, 2026-09-30):
-- **A sample protein seen only through peptides it shares with a non-keratin contaminant is
-  removed entirely.** When every detected peptide of a human protein is shared with a `Cont_`
-  entry that has unique peptides of its own (ALDOA and rabbit ALDOA, GSN, CYCS), all of them go
-  with the contaminant, and the protein leaves the DE. The count is disclosed in the methods.
-  **Consider (2.10):** naming those proteins in the report, not only counting them.
 - **The Q Exactive Plus is not in `make_methods`' acknowledgment registry** (`ACKS`: the
   Fusion Lumos, the Exploris 480 and the timsTOFs), so its Methods carry a placeholder
   acknowledgment. Pending Brett's answer on which grant, if any, covers it.

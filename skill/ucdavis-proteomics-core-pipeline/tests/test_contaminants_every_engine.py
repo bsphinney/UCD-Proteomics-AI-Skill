@@ -280,6 +280,31 @@ class EveryEngineFiltersAndSaysWhatItDid(unittest.TestCase):
         self.assertIn(c["sample_loss"], para)
         self.assertIn(c["rule"], para)          # the rule text is contaminants.R's (rule 3)
 
+    def test_the_sample_proteins_lost_entirely_are_named_as_many_as_counted(self):
+        """The record names the sample proteins counted in `n_sample_groups_all_shared`: as many
+        as the count, with the entry that took them, and the same names in the table that
+        holds them all and in the Methods' pointer to it."""
+        c = self.prov("sage", "plain")["contaminants"]
+        lost = c["sample_lost_entirely"]
+        self.assertEqual(len(lost), c["n_sample_groups_all_shared"])
+        self.assertEqual([x["accession"] for x in lost], ["P31000"])
+        self.assertTrue(lost[0]["taken_by"], lost)
+        self.assertTrue(all(t.startswith("Cont_") for t in lost[0]["taken_by"]))
+        self.assertEqual(c["sample_lost_table"], "contaminants_sample_lost.csv")
+        with open(os.path.join(self.out("sage", "plain"), c["sample_lost_table"]),
+                  newline="") as fh:
+            rows = list(csv.DictReader(fh))
+        self.assertEqual([r["Accession"] for r in rows], ["P31000"])
+        self.assertEqual(rows[0]["Taken.By"], ";".join(lost[0]["taken_by"]))
+        import make_methods
+        para = make_methods._de_contaminant_sentence(self.prov("sage", "plain"))
+        self.assertIn("named in the report and in contaminants_sample_lost.csv", para)
+        self.assertNotIn("P31000", para)             # a long list never goes into the Methods
+
+    def test_a_protein_level_report_names_them_too(self):
+        c = self.prov("fragpipe", "plain")["contaminants"]
+        self.assertEqual(len(c["sample_lost_entirely"]), c["n_sample_groups_all_shared"])
+
     def test_a_fragpipe_protein_report_never_says_precursors(self):
         """A protein-level report has no precursors: methods.txt, make_methods' paragraphs and the
         keratin lines count protein groups, and which sample proteins lost peptides inside the
@@ -426,6 +451,110 @@ class UnitsPerLevel(unittest.TestCase):
 
 
 @unittest.skipUnless(r_has("jsonlite"), "needs R with jsonlite")
+@unittest.skipUnless(r_has("jsonlite"), "needs R with jsonlite")
+class SampleProteinsLostAreNamed(unittest.TestCase):
+    """The census names the sample proteins it counts as lost entirely (as many as the count),
+    the report page names them from the record, and a record without the list is not read as
+    "none"."""
+
+    def census(self, level, has_feature, group, ids, feature, genes):
+        expr = (f'.script_dir <- "{SCRIPTS}"; source(file.path(.script_dir, "contaminants.R")); '
+                f'u <- contaminant_unit({level}, has_feature = {has_feature}); '
+                f'g <- c({group}); i <- c({ids}); '
+                f'cs <- contaminant_census(g, is_contaminant(i), feature = {feature if feature == 'NULL' else f'c({feature})'}, '
+                f'genes = c({genes}), unit = u, ids = i); '
+                f'cat(jsonlite::toJSON(list(whole = cs$n_groups_sample_whole, '
+                f'lost = cs$lost_entirely), auto_unbox = TRUE, na = "null", null = "null"))')
+        p = subprocess.run(["Rscript", "-e", expr], capture_output=True, text=True, timeout=120)
+        self.assertEqual(p.returncode, 0, p.stderr[-1500:])
+        return json.loads(p.stdout)
+
+    def test_precursor_level_names_the_group_its_gene_and_the_entry_that_took_it(self):
+        # P00001: both precursors shared with Cont_P00883 (lost entirely); P00002 keeps one
+        out = self.census("NULL", "TRUE",
+                          '"P00001", "P00001", "P00002", "P00002", "Cont_P02070"',
+                          '"P00001;Cont_P00883", "P00001;Cont_P00883", "P00002", '
+                          '"P00002;Cont_P00884", "Cont_P02070"',
+                          '"a", "b", "c", "d", "e"',
+                          '"ALDOA", "ALDOA", "GSN", "GSN", "HBB"')
+        self.assertEqual(out["whole"], 1)
+        self.assertEqual(out["lost"], [{"accession": "P00001", "genes": "ALDOA",
+                                        "taken_by": ["Cont_P00883"]}])
+
+    def test_peptide_level_names_each_accession_and_none_is_an_empty_list(self):
+        out = self.census('"peptide"', "TRUE", '"P00001", "P00001;Cont_P00883", "P00003"',
+                          '"P00001", "P00001;Cont_P00883", "P00003"', '"a", "b", "c"',
+                          '"GSN", "GSN", "CYCS"')
+        self.assertEqual(out["whole"], 0)             # P00001 keeps its own peptide "a"
+        self.assertEqual(out["lost"], [])
+        out = self.census('"peptide"', "TRUE", '"P00004;Cont_P00883", "P00005;Cont_P00884"',
+                          '"P00004;Cont_P00883", "P00005;Cont_P00884"', '"a", "b"',
+                          '"ALDOA", "CYCS"')
+        self.assertEqual([x["accession"] for x in out["lost"]], ["P00004", "P00005"])
+        self.assertEqual(out["whole"], len(out["lost"]))
+
+    def test_a_report_without_features_has_no_list_not_an_empty_one(self):
+        out = self.census("NULL", "FALSE", '"P00001", "Cont_P2"', '"P00001", "Cont_P2"',
+                          "NULL", '"A", "B"')
+        self.assertIsNone(out["whole"])
+        self.assertIsNone(out["lost"])
+
+    @staticmethod
+    def record(n, **kw):
+        names = ["ALDOA", "GSN", "CYCS"] + [f"G{i}" for i in range(n)]
+        lost = [{"accession": f"P{i + 1:05d}", "genes": names[i], "taken_by": [f"Cont_Q{i:05d}"]}
+                for i in range(n)]
+        c = {"policy": "removed", "tag": "Cont_", "unit_singular": "peptide",
+             "sample_scope": "proteins", "n_sample_groups_all_shared": n,
+             "sample_lost_entirely": lost, "sample_lost_table": "contaminants_sample_lost.csv"}
+        c.update(kw)
+        return {"contaminants": c}
+
+    def test_the_report_names_three_proteins_from_the_record(self):
+        import make_analysis_html as mah
+        note = mah.sample_lost_note(self.record(3))
+        self.assertEqual(note["title"], "Sample proteins removed with a contaminant entry")
+        self.assertEqual(
+            note["text"],
+            "3 sample proteins had every peptide removed with Cont_-tagged contaminant entries "
+            "and have no quantity in the differential-expression tables: P00001 (ALDOA; with "
+            "Cont_Q00000), P00002 (GSN; with Cont_Q00001), P00003 (CYCS; with Cont_Q00002) "
+            "(also in `contaminants_sample_lost.csv`).")
+
+    def test_more_than_twenty_are_cut_and_the_rest_counted(self):
+        import make_analysis_html as mah
+        text = mah.sample_lost_note(self.record(25))["text"]
+        self.assertIn("P00020 (", text)
+        self.assertNotIn("P00021", text)
+        self.assertIn(", and 5 more (all 25 are in `contaminants_sample_lost.csv`).", text)
+        self.assertTrue(text.startswith("25 sample proteins had every peptide"))
+
+    def test_an_old_record_or_an_empty_list_says_nothing_new(self):
+        import make_analysis_html as mah
+        old = self.record(3)
+        del old["contaminants"]["sample_lost_entirely"]
+        self.assertIsNone(mah.sample_lost_note(old))        # no list recorded: the count stays
+        self.assertIsNone(mah.sample_lost_note(self.record(0)))
+        none = self.record(3)
+        none["contaminants"]["sample_lost_entirely"] = None  # null: not computed
+        self.assertIsNone(mah.sample_lost_note(none))
+
+    def test_the_methods_point_to_the_names_only_when_there_are_some(self):
+        import make_methods
+        rec = self.record(3)
+        rec["contaminants"].update(sample_loss="Sample proteins named by a removed peptide: ...",
+                                   n_precursors=5, n_protein_groups=2, unit="peptides")
+        para = make_methods._de_contaminant_sentence(rec)
+        self.assertIn("are named in the report and in contaminants_sample_lost.csv.", para)
+        self.assertNotIn("P00001", para)
+        rec["contaminants"]["sample_lost_entirely"] = []
+        self.assertNotIn("named in the report",
+                         make_methods._de_contaminant_sentence(rec))
+        del rec["contaminants"]["sample_lost_entirely"]
+        self.assertNotIn("named in the report",
+                         make_methods._de_contaminant_sentence(rec))
+
+
 class DiannContQuantExcludeIsRead(unittest.TestCase):
     """sage-review N1: what DIA-NN's --cont-quant-exclude left out is said only when the run
     recorded the flag -- the command line in the DIA-NN log beside the report, else the parameters

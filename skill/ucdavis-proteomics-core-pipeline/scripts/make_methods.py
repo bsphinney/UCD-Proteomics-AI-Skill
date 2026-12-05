@@ -2342,6 +2342,11 @@ def _de_contaminant_sentence(prov):
                  "multiple-testing correction.")
         if c.get("sample_loss"):
             out += f" {c['sample_loss']}"
+            if isinstance(c.get("sample_lost_entirely"), list) and c["sample_lost_entirely"]:
+                # the names are the report's, never the Methods' (a long list)
+                out += (" The sample proteins that lost all of them are named in the report"
+                        + (f" and in {c['sample_lost_table']}" if c.get("sample_lost_table")
+                           else "") + ".")
         elif c.get("n_sample_groups_sharing") or c.get("n_sample_groups_all_shared"):
             out += (f" Sample protein groups sharing precursors with a contaminant entry lost "
                     f"those precursors ({fmt('n_sample_groups_sharing')} lost some, "

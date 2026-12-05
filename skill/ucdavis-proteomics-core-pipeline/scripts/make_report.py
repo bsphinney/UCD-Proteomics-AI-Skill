@@ -212,6 +212,10 @@ CATALOG = [
     (r"^contaminants_removed\.csv$", "Differential expression",
      "The contaminant protein groups removed before quantification. A real protein that sat "
      "in the database only as a contaminant entry is listed here, not in the DE tables."),
+    (r"^contaminants_sample_lost\.csv$", "Differential expression",
+     "The sample proteins that lost every peptide, precursor or protein group they had to a "
+     "contaminant entry, so have no quantity: accession, gene and the contaminant entries that "
+     "took them."),
     (r"^Sets_baitnorm_.*\.csv$", "Protein-set tests",
      "Pulldown only: protein-set tests between conditions for one bait, relative to its complex "
      "(each IP offset by its bait's interactome median; the bait protein as a cross-check). "
