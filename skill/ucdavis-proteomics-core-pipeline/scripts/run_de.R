@@ -548,6 +548,25 @@ if (length(.qrec)) {
          call. = FALSE)
   if (isTRUE(.lfq$res$refused)) stop(.lfq$res$message, call. = FALSE)
 }
+# An adapted report made before 2.9 declares no quantity (delimp.quantity.*) and nothing shows DIA-NN
+# wrote it: a DE on it would be described as DIA-NN's. readapt_report.py decides (the one rule, asked
+# here -- never re-decided); this refuses with exit status 4, the reason and the exact command to run
+# first (it re-adapts the report with run_search.py --adapt-only and records that it did). A report
+# DIA-NN wrote, or one that declares itself, is not asked anything further.
+.ra <- python_json("readapt_report.py", "check", c("--report", shQuote(normalizePath(input, mustWork = FALSE))),
+                   "ask whether the report needs to be re-adapted")
+if (is.null(.ra$res))
+  stop("could not ask whether the report needs to be re-adapted (", .ra$why, "): fix that, then run ",
+       "the DE again", call. = FALSE)
+if (!identical(.ra$res$action, "proceed")) {
+  cat("run_de.R: REFUSED, nothing was written. ", .ra$res$why, "\n",
+      if (identical(.ra$res$action, "readapt"))
+        paste0("  Run this first (it re-adapts the report, keeps the old one beside it and records the decision):\n    ",
+               .ra$res$command, "\n  then run this DE again.\n")
+      else if (!is.null(.ra$res$command)) paste0("  The command: ", .ra$res$command, "\n"),
+      sep = "", file = stderr())
+  quit(save = "no", status = 4L)
+}
 # The normalisation decision (normalization_check.py): the DE reads the quantities it decided --
 # never the other ones silently, in either direction -- and records the check. Its rule is
 # normalization_check.gate(), asked here. Without a check the record says it was not run.
