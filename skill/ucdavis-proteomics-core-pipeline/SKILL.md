@@ -330,7 +330,7 @@ search-engines.md "Per-engine invocation & output adapter" (quantity rule, `--di
 `--faims-split`) and parameters.md "FragPipe DDA: digest" (`--semi-specific`); FragPipe DIA:
 fragpipe-diatracer.md "7."; a cluster: search-engines.md "7. On a cluster"). In short:
 - **Ask "Is this academic/non-profit, or commercial?"** before DIA-NN (commercial: search-engines.md
-  "7. Licensing"). FragPipe licensing: **never tell them the route is closed to them**; do not rule on it.
+  "7. Licensing"). FragPipe licensing: **never tell them the route is closed**; do not rule on it. **Core staff: never ask this or raise a licence restriction.**
 - A keratin sample whose FASTA holds keratin `Cont_` entries is REFUSED.
 - >5 DIA-NN files on SLURM: **exit 3 = the chain generated** → `bash <out>/submit.sh`; otherwise
   what it prints under "submit with:". Never resubmit a search that failed its run check, nor edit

@@ -9,19 +9,19 @@ DE-input contract.
 - 199: Parameters
 - 204: Routing
 - 214: Licensing — pick a commercial-OK engine for non-academic users
-- 227: Public program sources (anyone, any OS — cite these for non-Core / external users)
-- 250: Per-engine invocation & output adapter (`run_search.py`)
-- 1029: Finishing a FAIMS-split session
-- 1049: The adapters are the test surface
-- 1056: Less-used flags
-- 1075: 2. Detect acquisition + instrument (step 2)
-- 1175: 4a. DIA: the three routes (step 4a)
-- 1213: 4c. DDA: the routes (step 4c)
-- 1295: 7. Running the search: the command, `--` paths, keratin (step 7)
-- 1331: 7. Radiant + Fulcrum in the pipeline (step 7)
-- 1373: 7. Licensing, AlphaDIA, chromatograms and DIA-NN settings (step 7)
-- 1406: 7. On a cluster: submitting, Sage conversion and the LFQ gate (step 7)
-- 1464: 7. After submitting: the DE contract and the conversation (step 7)
+- 236: Public program sources (anyone, any OS — cite these for non-Core / external users)
+- 259: Per-engine invocation & output adapter (`run_search.py`)
+- 1040: Finishing a FAIMS-split session
+- 1060: The adapters are the test surface
+- 1067: Less-used flags
+- 1086: 2. Detect acquisition + instrument (step 2)
+- 1186: 4a. DIA: the three routes (step 4a)
+- 1224: 4c. DDA: the routes (step 4c)
+- 1306: 7. Running the search: the command, `--` paths, keratin (step 7)
+- 1342: 7. Radiant + Fulcrum in the pipeline (step 7)
+- 1384: 7. Licensing, AlphaDIA, chromatograms and DIA-NN settings (step 7)
+- 1418: 7. On a cluster: submitting, Sage conversion and the LFQ gate (step 7)
+- 1476: 7. After submitting: the DE contract and the conversation (step 7)
 <!-- /contents -->
 
 ## Acquisition detection (`detect_acquisition.py`)
@@ -223,6 +223,15 @@ in full: "4c." below.
 **For commercial / non-academic DIA users, route to AlphaDIA** (`--engine alphadia`)
 instead of DIA-NN — same job, no license problem. Ask "academic or commercial?" before
 a DIA run if it isn't already clear.
+
+**Core staff are the exception (Core director, 2026-12-02).** For Core staff (step 0a: yes to
+question 2 and `core_staff: true`) do not ask "academic or commercial?", do not route to another
+engine on licence grounds, and do not raise a licence restriction during an analysis, in the
+chat, the report, the Methods or a hand-off note. That covers every engine and the
+core-facility clause below. The Core holds and manages its own licences, and which licence
+covers a submission is the Core director's decision, made outside the analysis. The licence
+facts stay in this file: answer from them when a staff member asks. Everyone else is asked and
+told as before.
 
 ## Public program sources (anyone, any OS — cite these for non-Core / external users)
 
@@ -854,7 +863,9 @@ for-profit organization."* That wording reaches an **academic core delivering re
 industry client**, which is ordinary fee-for-service work. The quote is verbatim; whether it
 binds a given engagement is a legal question, not one for this skill. If a user asks whether
 their fee-for-service or industry-funded work is covered, tell them to ask
-info@fragmatics.com and their own licensing office. **Do not answer it for them.**
+info@fragmatics.com and their own licensing office. **Do not answer it for them.** Core staff:
+this clause is not raised unasked ("Core staff are the exception", under "Licensing — pick a
+commercial-OK engine for non-academic users").
 
 **You cannot fully script the install.** MSFragger/IonQuant/diaTracer come from a web form
 requiring name, academic email, organization and licence acceptance. There is a separate
@@ -1377,7 +1388,8 @@ python3 scripts/run_search.py --tools ~/.proteomics-pipeline/tools/tools.json \
   non-academic** setting, do NOT use DIA-NN — **offer AlphaDIA** (`--engine alphadia`,
   Apache-2.0, commercial-OK; the open-source DIA alternative) or Sage (MIT, also
   commercial-OK). A quick question: *"Is this academic/non-profit, or commercial?"* —
-  commercial → AlphaDIA. (AlphaDIA is deep-learning based; a GPU is strongly
+  commercial → AlphaDIA (Core staff are not asked: "Core staff are the exception", under
+  "Licensing — pick a commercial-OK engine for non-academic users"). (AlphaDIA is deep-learning based; a GPU is strongly
   recommended — best on a HIVE GPU node or a GPU workstation.)
 - **⚠ AlphaDIA limitation — timsTOF whole-proteome directDIA:** AlphaDIA does **not**
   work on **timsTOF** `.d` files for **whole-proteome library-free (directDIA)**
