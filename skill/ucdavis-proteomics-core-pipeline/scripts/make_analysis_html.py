@@ -716,6 +716,12 @@ class Tables:
                                            else float("inf")))[:k]
 
 
+def first_name(names):
+    """The first non-blank member of a ';'-joined Protein.Names cell: the names are aligned with
+    Protein.Group, so a member without an entry name is blank and the first is not always set."""
+    return next((t.strip() for t in str(names or "").split(";") if t.strip()), "")
+
+
 def gene_label(r, describe=True):
     """THE name a DE row is shown by (top tables, figure summaries, the brief): its first gene,
     else its first UniProt entry name (DIA-NN's Protein.Names, e.g. HVM51_MOUSE for a gene-less
@@ -723,7 +729,7 @@ def gene_label(r, describe=True):
     NCBI database has no gene names: run_silac.R blanks DIA-NN's first-word guess), else its
     accession -- never the accession where a name exists."""
     g = (r.get("Genes") or "").split(";")[0].strip()
-    n = (r.get("Protein.Names") or "").split(";")[0].strip()
+    n = first_name(r.get("Protein.Names"))
     d = short_description(r.get("Description")) if describe else ""
     return g or n or d or (r.get("Protein.Group") or "?").split(";")[0]
 
@@ -906,7 +912,7 @@ def is_ig_chain(gene, names=None):
     """THE Ig-chain test (one definition: the top tables and the brief's background list).
     gene: the row's first gene; names: its Protein.Names (DIA-NN: UniProt entry names)."""
     g = (gene or "").split(";")[0].strip()
-    n = (names or "").split(";")[0].strip()
+    n = first_name(names)
     return bool(_IG_GENE.match(g) or _IG_ENTRY.match(n) or _IG_DESC.search(n))
 
 
