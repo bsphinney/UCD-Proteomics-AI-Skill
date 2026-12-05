@@ -57,7 +57,9 @@ WRITES ON /quobyte
 ------------------
 flock does not lock across HIVE nodes on /quobyte (measured 2026-09-24: 578 of 800 writes
 lost), so no two people ever write one file. Every note, receipt and reply is its own file,
-written under a dot-name and os.replace'd into place, so a reader sees all of it or nothing.
+written under a dot-name and then put in place, so a reader sees all of it or nothing: a note
+by os.replace, a receipt or reply by a hard link that never takes over a name already there
+(a taken name moves on a second; hard links on /quobyte checked on HIVE 2026-12-04).
 Folders are 3770 (setgid + sticky: only a file's owner may delete or rename it) and files 0640,
 in the skill_notes folder's group (proteomics-grp). Both modes are set with chmod after the
 write: on /quobyte a new folder follows the umask (umask 027 gave drwxr-s---, measured
