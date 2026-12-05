@@ -25,8 +25,6 @@ reusable, add a row there instead. A shrinking file is the point.
   confirm it (below).
 Details below.
 
-Also for 2.10, from sage-review's check of b1b94f5 (2026-09-30):
-
 From keratin-fixer's real-data test of 979dfd5 (a Q Exactive Plus hair DDA set, 2026-09-30):
 - **A sample protein seen only through peptides it shares with a non-keratin contaminant is
   removed entirely.** When every detected peptide of a human protein is shared with a `Cont_`
