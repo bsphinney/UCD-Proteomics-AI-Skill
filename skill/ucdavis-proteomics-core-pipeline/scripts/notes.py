@@ -166,6 +166,10 @@ STATUS_EXIT = {"ok": 0, "no_hive": 0, "no_access": 0, "unreachable": 5, "error":
 QUIET = ("no_hive", "no_access")
 
 
+#: How many names (one second apart) a receipt or reply tries before it gives up.
+NAME_TRIES = 20
+
+
 class NotesError(Exception):
     """A send / ack that cannot be done as asked (exit 2), with the reason in plain words."""
 
@@ -526,9 +530,9 @@ class Inbox:
 
     def root_entries(self):
         """What in skill_notes/ is not what the skill puts there -- a dot-name, a link, a file
-        (but SENDERS), a name that is no user -- as one line per kind: how many, and a few of
-        their names through safe(). Anyone in the group can name a file there, so a name is
-        never shown as it is; and nothing is skipped silently."""
+        (but SENDERS), a name that is no user -- as one line per kind: how many, and where.
+        Anyone in the group can name a file there, so no part of a name is ever shown, only the
+        count; and nothing is skipped silently."""
         kinds = {}
         for name in sorted(os.listdir(self.root)):
             try:
@@ -547,8 +551,8 @@ class Inbox:
                 kinds.setdefault("files where folders belong", []).append(name)
             elif name != ALL and not USER_RE.match(name):
                 kinds.setdefault("folders not named for a user", []).append(name)
-        return [f"skill_notes/ holds {len(names)} {kind}: "
-                + ", ".join(safe(n) for n in names[:5]) + (" and more" if len(names) > 5 else "")
+        return [f"skill_notes/ holds {len(names)} {kind} (names not shown; a Core admin can "
+                "list them with ls -la on that folder)"
                 for kind, names in sorted(kinds.items())]
 
     # ---- reading
@@ -767,6 +771,42 @@ class Inbox:
             raise
         return os.path.join(d, name)
 
+    def _put_new(self, d, make_name, text, now):
+        """Write `text` to a name `make_name(stamp)` gives that is not taken, and never replace
+        anything: all of it or none (a dot-name, then a hard link, then the dot-name is
+        removed). In a sticky folder a rename cannot take over a name another user owns, so a
+        member who plants the first-choice name would make `ack` fail; the link fails with
+        FileExistsError instead, and the next second's stamp is tried. Returns the path."""
+        fd, tmp = tempfile.mkstemp(prefix=".new.", suffix=".part", dir=d)
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as fh:
+                fh.write(text)
+            self._finish(tmp, FILE_MODE)
+            for k in range(NAME_TRIES):
+                path = os.path.join(d, make_name(stamp(now + datetime.timedelta(seconds=k))))
+                try:
+                    os.link(tmp, path)
+                except FileExistsError:
+                    continue
+                return path
+            raise NotesError(f"could not write a receipt or reply in {os.path.basename(d)}/: "
+                             f"the {NAME_TRIES} names tried are all taken. A Core admin should "
+                             "look at that folder (ls -la)")
+        finally:
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
+
+    def _free(self, d, make_name, now):
+        """The first of the names `make_name` gives that nothing is at (for a dry run)."""
+        for k in range(NAME_TRIES):
+            name = make_name(stamp(now + datetime.timedelta(seconds=k)))
+            if not os.path.lexists(os.path.join(d, name)):
+                return os.path.join(d, name)
+        raise NotesError(f"all {NAME_TRIES} names for a receipt or reply are taken in "
+                         f"{os.path.basename(d)}/: a Core admin should look at it (ls -la)")
+
     def ack(self, note_id, reply=None, session=None, skill_version=None, dry_run=False):
         """Mark a note read (a receipt), and write the reply when there is one -- only for a
         note `check` shows: trusted, and unread. Anything else is refused and nothing is
@@ -808,23 +848,28 @@ class Inbox:
         if self._mine(d, classify(os.listdir(d))[1], note_id):
             raise NotesError(f"{note_id} is already acknowledged")
         now = utc_now()
-        # a name of its own: never replaces a file, anyone's, under another receipt's name
-        rpath = os.path.join(d, f"{note_id}.read.{self.me}.{stamp(now)}")
+        # a name of its own: never replaces a file, anyone's; a taken name moves on a second
+        def rname(ts):
+            return f"{note_id}.read.{self.me}.{ts}"
+
+        def pname(ts):
+            return f"{note_id}.reply.{self.me}.{ts}.md"
         receipt = {"note": note_id, "folder": folder, "user": self.me, "read_at": iso(now),
                    "session": session or None, "skill_version": skill_version or None,
                    "replied": bool(reply)}
-        reply_path = None
-        if reply:
-            reply_path = os.path.join(d, f"{note_id}.reply.{self.me}.{stamp(now)}.md")
-        if not dry_run:
+        rpath = reply_path = None
+        if dry_run:
+            rpath = self._free(d, rname, now)
+            reply_path = self._free(d, pname, now) if reply else None
+        else:
             if reply:
                 text = (f"From: {self.me}\nTo: {n['sender']}\nDate: {iso(now)}\n"
                         f"In-Reply-To: {note_id}\n"
                         f"Subject: Re: {one_line(n['subject'] or '', MAX_SUBJECT)}\n"
                         + (f"Session: {one_line(session, 500)}\n" if session else "")
                         + "\n" + reply.rstrip("\n") + "\n")
-                self._put(d, os.path.basename(reply_path), text)
-            self._put(d, os.path.basename(rpath), json.dumps(receipt, indent=2) + "\n")
+                reply_path = self._put_new(d, pname, text, now)
+            rpath = self._put_new(d, rname, json.dumps(receipt, indent=2) + "\n", now)
         return {"status": "ok", "note": note_id, "folder": folder, "user": self.me,
                 "sender": n["sender"], "subject": n["subject"], "trusted": True,
                 "receipt": rpath, "reply": reply_path, "dry_run": dry_run, "say": None}

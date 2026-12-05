@@ -36,18 +36,9 @@ Also for 2.10, from sage-review's check of b1b94f5 (2026-09-30):
 
 From notes-reviewer's final verdict on `feat/skill-2.9-notes` 8e4da34 (SHIP, 2026-09-30), for
 2.9.x:
-- **A stray name in the inbox can still carry a few words into Brett's Claude.** `notes.py`
-  `safe()` quotes a stray entry's name as `ascii(name)[:40]`, so a member who plants a file in
-  `skill_notes/` can put about 38 characters of their own words into what `replies` and `list`
-  show. **Fix:** show strays as counts by kind only, never their names.
 - **Two name-rule edge cases (the review's N2/N3)** need the right to rename a note inside its
   folder, which the folder rule (sticky, owned by an admin or the sender) now blocks; they stay
   documented, not fixed.
-- **Pre-planted receipt names can block an ack.** `ack` writes `<id>.read.<user>.<ts>` (the
-  second it runs) with `os.replace`, which in a sticky folder cannot replace a file someone else
-  owns. A member who pre-plants those names (about 86,000 per note per day) makes the
-  recipient's `ack` fail. **Fix:** create receipts with `link()` / `O_EXCL`, and on a taken name
-  retry with the next timestamp.
 
 From the 2.9 integration's check of `fix/2.9-coreomics-key` 9fb14df (2026-09-30), for 2.10:
 
@@ -103,13 +94,6 @@ Evidence: the SET28 test chain on HIVE (6 Exploris 480 DDA hair runs, DIA-NN 2.7
      win; they disagree only on an inconsistent provenance no writer produces. **Fix (2.10):**
      unify by matching only the `scan_window` / `mass_acc` mode vocabulary, not any `"mode":`
      (a first attempt, 3a37ff0, matched every `"mode": "parallel_5step"` and was not shipped).
-7. **The chain's recovery notes can land outside the session.** `submit.sh` writes
-   `RECOVERY.md` and `.recovery.json` two folders above the output folder
-   (`diann_parallel.py`: `sess = os.path.dirname(os.path.dirname(out))`), which is the session
-   root only for the usual `<session>/output/search` layout. For any other output folder they
-   land in an unrelated directory: dda-fixer's HIVE chain test (2026-09-30) wrote them into
-   Brett's `Data/lab/4brett/`. **Fix (2.10):** write them to the session root when there is one
-   (a `session.json` above the output folder), else to the output folder itself.
 
 Every entry from the 2026-08-17 audit has been fixed; those are listed below and in
 `docs/GOTCHAS.md`. The run-restriction defect was found afterwards, by an end-to-end
@@ -172,61 +156,6 @@ It needs a decision first. A wider window also admits more co-eluting interferen
 target/decoy separation of the re-run must be compared, not assumed better. And a changed
 search setting is a new search to confirm (golden rule 1), not a silent retry. Validate it on
 the staff HeL50 cohort against the MSFragger CVs before shipping.
-
----
-
-
-**What.** `--method dpc` reads the entire report, then subsets:
-
-```r
-# scripts/run_de.R:248-267
-dat <- limpa::readDIANN(dpc_input, format = format, q.cutoffs = ..., q.columns = q_use)
-...
-.keep <- .rep_runs %in% meta$File.Name
-if (any(!.keep)) dat <- dat[, .keep]        # <-- columns dropped AFTER the matrix is built
-```
-
-`readDIANN()` builds the precursor matrix over **all** runs in the report, so the precursor set
-— and therefore the protein set that `dpcQuant()` rolls up — is decided using runs the metadata
-excludes. Subsetting afterwards drops those columns but keeps the rows they justified.
-
-`build_maxlfq.R` does the opposite, and is right: `keep_runs` is applied to the arrow query at
-line 88, **before** `collect()` and the pivot, so the protein set is decided on the analysed
-runs only. **This is the same class of defect as #48 — the two `--method` values disagreeing
-about the same report — this time about which runs define the protein set rather than which
-q-columns are applied.**
-
-**Measured.** Found by the end-to-end confirmation run of the #48 fix, which tested 6,629
-protein groups where an otherwise identical arm tested 6,531. With the q-columns now equal, that
-gap is entirely this: the 6,531 set is an exact subset — **98 extra, 0 lost**.
-
-The report has 399 runs; the analysis used 373 (22 UE, 2 DDA and 2 others excluded by design).
-
-| protein groups | median peptides | median fraction of analysed runs observed | called significant (BH < 0.05) |
-|---|---|---|---|
-| in both sets (6,531) | 12 | 25.6% | 71.4% |
-| **admitted only by the 399-run read (98)** | **5** | **6.8%** | **40.8% — 40 proteins** |
-
-Eleven of the 98 are observed in ≤1% of the analysed samples. **Forty of them reach the results
-table**, tested on data that barely contains them.
-
-**Why it matters.** Excluding runs from an analysis is a deliberate act — here a fourth
-preparation present in only one cohort, plus two DDA acquisitions inside a DIA search. The
-exclusion should mean those runs cannot influence the result. At present they still decide which
-proteins are eligible to be tested, which is a quieter kind of influence than contributing data
-and harder to notice.
-
-**Proposed fix.** Restrict before the protein set is decided, matching the maxlfq path: pre-filter
-the report to `meta$File.Name` and hand `readDIANN()` the filtered input, as the session wrapper
-that produced 6,531 did. If pre-filtering the input is awkward for the tsv route, the fallback is
-to drop precursor rows with no observations in the retained runs immediately after `dat[, .keep]`
-— narrower, and it would not catch precursors that are merely sparse rather than absent.
-
-**Not urgent for existing results.** Any workflow whose report contains only the runs being
-analysed is unaffected, which is the common case. It bites exactly when a report deliberately
-contains more runs than the design uses.
-
----
 
 ---
 
