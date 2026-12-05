@@ -451,17 +451,17 @@ class UnitsPerLevel(unittest.TestCase):
 
 
 @unittest.skipUnless(r_has("jsonlite"), "needs R with jsonlite")
-@unittest.skipUnless(r_has("jsonlite"), "needs R with jsonlite")
 class SampleProteinsLostAreNamed(unittest.TestCase):
     """The census names the sample proteins it counts as lost entirely (as many as the count),
     the report page names them from the record, and a record without the list is not read as
     "none"."""
 
     def census(self, level, has_feature, group, ids, feature, genes):
+        feat = feature if feature == "NULL" else "c(%s)" % feature   # one quote style: Python 3.9
         expr = (f'.script_dir <- "{SCRIPTS}"; source(file.path(.script_dir, "contaminants.R")); '
                 f'u <- contaminant_unit({level}, has_feature = {has_feature}); '
                 f'g <- c({group}); i <- c({ids}); '
-                f'cs <- contaminant_census(g, is_contaminant(i), feature = {feature if feature == 'NULL' else f'c({feature})'}, '
+                f'cs <- contaminant_census(g, is_contaminant(i), feature = {feat}, '
                 f'genes = c({genes}), unit = u, ids = i); '
                 f'cat(jsonlite::toJSON(list(whole = cs$n_groups_sample_whole, '
                 f'lost = cs$lost_entirely), auto_unbox = TRUE, na = "null", null = "null"))')
@@ -498,6 +498,10 @@ class SampleProteinsLostAreNamed(unittest.TestCase):
                           "NULL", '"A", "B"')
         self.assertIsNone(out["whole"])
         self.assertIsNone(out["lost"])
+
+
+class SampleProteinsLostAreShown(unittest.TestCase):
+    """The report note and the Methods pointer for the named list (Python only: no R needed)."""
 
     @staticmethod
     def record(n, **kw):
@@ -555,6 +559,7 @@ class SampleProteinsLostAreNamed(unittest.TestCase):
                          make_methods._de_contaminant_sentence(rec))
 
 
+@unittest.skipUnless(r_has("jsonlite"), "needs R with jsonlite")
 class DiannContQuantExcludeIsRead(unittest.TestCase):
     """sage-review N1: what DIA-NN's --cont-quant-exclude left out is said only when the run
     recorded the flag -- the command line in the DIA-NN log beside the report, else the parameters
