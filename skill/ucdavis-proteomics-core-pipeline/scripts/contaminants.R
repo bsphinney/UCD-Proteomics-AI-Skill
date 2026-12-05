@@ -175,11 +175,15 @@ count_verb <- function(n, plural = "were", singular = "was")
 # removed group lost that peptide/group -- counted per sample accession: "part" = keeps other
 # items, "whole" = has none left. A Sage DE used to print "0 lost some" for
 # 101 mixed Cont_ groups (sage-review): the group-level count cannot see them there.
+#
+# `ids`: the accessions the tag was read from (the id column), one per row, when that is not
+# `group` -- it names the contaminant entries that took a sample protein (`lost_entirely`).
 contaminant_census <- function(group, is_cont, feature = NULL, genes = NULL, exempt = NULL,
-                               unit = contaminant_unit()) {
+                               unit = contaminant_unit(), ids = NULL) {
   if (is.null(feature)) feature <- seq_along(group)
   d <- data.frame(feature = feature, group = as.character(group), cont = is_cont,
                   genes = if (is.null(genes)) NA_character_ else as.character(genes),
+                  ids = if (is.null(ids)) as.character(group) else as.character(ids),
                   stringsAsFactors = FALSE)
   d <- d[!duplicated(d$feature), , drop = FALSE]
   n      <- tapply(rep(1L, nrow(d)), d$group, sum)
@@ -204,6 +208,8 @@ contaminant_census <- function(group, is_cont, feature = NULL, genes = NULL, exe
     part  <- sum(!groups$Contaminant.Group & !groups$Removed.Entirely)
     whole <- sum(!groups$Contaminant.Group & groups$Removed.Entirely)
     scope <- "protein groups"
+    lost <- groups$Protein.Group[!groups$Contaminant.Group & groups$Removed.Entirely]
+    lost_rows <- lapply(lost, function(g) which(d$cont & d$group == g))
   } else {
     untag <- lapply(strsplit(d$group, ";", fixed = TRUE), function(x) {
       x <- trimws(x); x[nzchar(x) & !is_tagged_accession(x)] })
@@ -216,13 +222,32 @@ contaminant_census <- function(group, is_cont, feature = NULL, genes = NULL, exe
     part  <- if (identical(unit$level, "protein")) NA_integer_ else length(intersect(rm_acc, kept))
     scope <- "proteins"
     if (identical(unit$level, "row")) part <- whole <- NA_integer_   # no feature: not computed
+    lost <- sort(setdiff(rm_acc, kept))
+    cont_rows <- which(d$cont)
+    keys <- untag[cont_rows]
+    acc <- unlist(keys); idx <- rep(cont_rows, lengths(keys)); inl <- acc %in% lost
+    lost_rows <- unname(split(idx[inl], factor(acc[inl], levels = lost)))
   }
+  # THE sample proteins that lost every item they had to the filter, by name: accession (a
+  # protein group's accessions, at precursor level), its gene as the report gave it, and the
+  # tagged entries of the removed items that took them. NULL = not computed (NA count); an
+  # empty list is a real "none" -- the count is always length(lost_entirely).
+  lost_entirely <- if (is.na(whole)) NULL else lapply(seq_along(lost), function(i) {
+    r <- lost_rows[[i]]
+    tk <- unique(trimws(unlist(strsplit(d$ids[r], ";", fixed = TRUE))))
+    tk <- sort(tk[nzchar(tk) & is_tagged_accession(tk)])
+    g <- d$genes[r]; g <- g[!is.na(g) & nzchar(g)]
+    list(accession = lost[i], genes = if (length(g)) g[1] else NULL, taken_by = as.list(tk))
+  })
+  if (length(lost_entirely))
+    lost_entirely <- lost_entirely[order(vapply(lost_entirely, `[[`, "", "accession"))]
   list(n_precursors          = sum(d$cont),
        n_precursors_total    = nrow(d),
        n_groups_contaminant  = sum(groups$Contaminant.Group),
        n_groups_mixed        = sum(mixed),
        n_groups_sample_whole = whole,
        n_groups_sample_part  = part,
+       lost_entirely         = lost_entirely,
        sample_scope          = scope,
        unit                  = unit,
        groups                = groups)
@@ -638,6 +663,7 @@ contaminant_record <- function(census, share, keep, id_column, intensity_column,
                                risk = NULL, fasta_meta = NULL,
                                share_table = "QC_contaminant_share.csv",
                                removed_table = "contaminants_removed.csv",
+                               lost_table = "contaminants_sample_lost.csv",
                                keratin = NULL, tag = CONTAMINANT_TAG, rule_origin = NULL) {
   ker <- if (!is.null(keratin)) {
     k <- keratin
@@ -680,6 +706,11 @@ contaminant_record <- function(census, share, keep, id_column, intensity_column,
     # NA (JSON null) = not computed for this unit -- never a 0 by default (rule 2)
     n_sample_groups_all_shared = census$n_groups_sample_whole,
     n_sample_groups_sharing = census$n_groups_sample_part,
+    # the sample proteins counted in n_sample_groups_all_shared, by name (accession, genes, the
+    # contaminant entries that took them): always as many as that count; absent (null) = not
+    # recorded or not computed, [] = none. All of them are in `sample_lost_table`.
+    sample_lost_entirely = census$lost_entirely,
+    sample_lost_table = if (length(census$lost_entirely) && !keep) lost_table else NULL,
     sample_scope = census$sample_scope,
     sample_loss = contaminant_sample_loss(census, tag),
     intensity_column = intensity_column,

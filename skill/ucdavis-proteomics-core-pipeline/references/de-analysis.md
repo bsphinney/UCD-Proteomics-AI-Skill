@@ -16,16 +16,16 @@ bundle's `de.method` says `maxlfq`).
 - 380: Method choice — limpa/DPC is the default
 - 416: Normalised or non-normalised quantities: the experiment type and the data check
 - 516: Contaminant filter (both paths, on by default)
-- 605: Coverage filter (maxlfq path)
-- 619: Provenance (self-describing — DE-LIMP architectural rule #1)
-- 632: Top-protein violins (`make_figures.R` → `violin_top_<contrast>.png`)
-- 663: Citations (verified June 2026)
-- 681: Less-used flags
-- 685: Step 8: the normalisation check and the final DE
-- 792: Step 8: blocks and numeric covariates
-- 825: Step 8: keratin samples and contaminants
-- 861: Step 8: the method, what `run_de.R` writes, QuantUMS
-- 933: 8b. Figures, and what counts as significant (step 8b)
+- 612: Coverage filter (maxlfq path)
+- 626: Provenance (self-describing — DE-LIMP architectural rule #1)
+- 639: Top-protein violins (`make_figures.R` → `violin_top_<contrast>.png`)
+- 670: Citations (verified June 2026)
+- 688: Less-used flags
+- 692: Step 8: the normalisation check and the final DE
+- 799: Step 8: blocks and numeric covariates
+- 832: Step 8: keratin samples and contaminants
+- 868: Step 8: the method, what `run_de.R` writes, QuantUMS
+- 940: 8b. Figures, and what counts as significant (step 8b)
 <!-- /contents -->
 
 ## Invocation
@@ -576,6 +576,13 @@ What it records, so nothing downstream restates the policy (architectural rules 
 - `contaminants_removed.csv` — every protein group that lost precursors, and whether it
   lost all of them. `audit_results.py` reads it, so a real protein removed as `Cont_`
   is still named.
+- `contaminants_sample_lost.csv` — the sample proteins that lost every precursor, peptide or
+  protein group they had to a contaminant entry, so have no quantity (ALDOA with rabbit ALDOA,
+  GSN, CYCS): accession, gene, and the contaminant entries that took them. The same names are in
+  `de_provenance.json` → `contaminants.sample_lost_entirely` (a list as long as
+  `n_sample_groups_all_shared`; `[]` = none, absent or `null` = a record made before 2.17 or a
+  report that names no feature, never read as none). The report page names the first 20 by
+  accession and counts the rest; the Methods keep the count and point here.
 - `QC_contaminant_share.csv` — per run, the contaminant share of `Precursor.Quantity`
   (measured signal; `Precursor.Normalised` only if the report lacks it — DIA-NN's
   RT-dependent normalisation does not keep a run's signal fractions: 12.7% vs 28.3%

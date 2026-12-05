@@ -45,7 +45,7 @@ bash scripts/hive_exec.sh 'sbatch --constraint=<that family> <S>/logs/screen_dat
 Only when no family is recorded, run it as one blocking job; `manifest.json` `compute.de` and
 `compute.here` then say whether the two matched:
 ```
-bash scripts/hive_exec.sh --job --time 120 --mem 16G --cpus 8 'source ~/.proteomics-pipeline/activate.sh && Rscript ~/proteomics-pipeline/scripts/make_screen_data.R --session <S> --cpus 8'
+bash scripts/hive_exec.sh --job --no-preempt --time 120 --mem 16G --cpus 8 'source ~/.proteomics-pipeline/activate.sh && Rscript ~/proteomics-pipeline/scripts/make_screen_data.R --session <S> --cpus 8'
 ```
 Log each command to `commands.log` like every other. It writes `output/screen_data/` (`manifest.json`,
 `index.tsv`, gzipped `parts/`). On PXD063416 it took 2-3 minutes for 8,500-10,300 proteins and the
@@ -130,11 +130,11 @@ It runs on the user's own computer (Python only, no R); then open the page for t
 hashes the search report (gigabytes), which golden rule 3 and the `ucd-hpc` rules keep off it. Run it
 as one blocking job, as step 8g's own fallback does, write the page into the session, then fetch it:
 ```
-bash scripts/hive_exec.sh --job --time 60 --mem 4G 'python3 ~/proteomics-pipeline/scripts/make_protein_screen.py --screen-data <S>/output/screen_data --protein BASP1 --out <S>/output/protein_screens/BASP1.html'
+bash scripts/hive_exec.sh --job --no-preempt --time 60 --mem 4G 'python3 ~/proteomics-pipeline/scripts/make_protein_screen.py --screen-data <S>/output/screen_data --protein BASP1 --out <S>/output/protein_screens/BASP1.html'
 bash scripts/hive_exec.sh --get '<S>/output/protein_screens/BASP1.html' ./
 ```
 `--top N` takes `--out-dir <S>/output/protein_screens/top10` instead; `--get` that folder. In
-`hive_local` the same command goes through `python3 scripts/on_compute.py --time 60 --mem 4G -- ...`
+`hive_local` the same command goes through `python3 scripts/on_compute.py --no-preempt --time 60 --mem 4G -- ...`
 (the Flow section's split). A source the compute node cannot reach is marked "not reached" on the
 page; say so. Like `screen_data/`, the pages are not delivered with the results. If there is no
 `screen_data/` folder, run step 8g for a session you can reach; otherwise say it has not been built

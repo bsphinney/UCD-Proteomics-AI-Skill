@@ -437,7 +437,8 @@ build_maxlfq <- function(report_path, format = "parquet", q_cutoff = 0.01,
     }
     cont$census <- contaminant_census(group = rows$Protein.Group, is_cont = .flag,
                                       feature = .feat, genes = rows$Genes,
-                                      exempt = contaminant_exempt, unit = .unit)
+                                      exempt = contaminant_exempt, unit = .unit,
+                                      ids = rows[[cont$id_column]])
     cont$tag <- contaminant_tag_label(contaminant_tag_counts(rows[[cont$id_column]], .flag, .feat))
     cont$flagged_ids <- .flagged_ids(rows[[cont$id_column]], .flag, .feat)
     .sc <- intersect(CONTAMINANT_SHARE_COLUMNS, names(rows))[1]

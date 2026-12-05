@@ -360,7 +360,7 @@ def venv_python():
 def builder_command():
     """The one line that builds the venv, for a refusal's fix."""
     return (f"python3 {os.path.join(HERE, 'on_compute.py')} --time 30 --mem 8G --cpus 2 "
-            f"--why 'build directLFQ venv' -- bash {os.path.join(HERE, BUILDER)}")
+            f"--no-preempt --why 'build directLFQ venv' -- bash {os.path.join(HERE, BUILDER)}")
 
 
 # ------------------------------------------------------- reading the tables -----
@@ -675,7 +675,8 @@ def run_directlfq(folder, experiments, runner=None):
         res = directlfq_resources(os.path.getsize(ion), len(experiments))
         cmd = [sys.executable or "python3", os.path.join(HERE, "on_compute.py"),
                "--time", str(res["minutes"]), "--mem", res["mem"], "--cpus", str(res["cpus"]),
-               "--name", "directlfq", "--why", "directLFQ on combined_ion.tsv", "--",
+               "--name", "directlfq", "--no-preempt",   # writes the record beside the search: not stopped half way
+               "--why", "directLFQ on combined_ion.tsv", "--",
                py, "-I", os.path.abspath(__file__), "directlfq", "--out",
                os.path.abspath(folder), "--cores", str(res["cpus"])]
         p = (runner or subprocess.run)(cmd, capture_output=True, text=True)

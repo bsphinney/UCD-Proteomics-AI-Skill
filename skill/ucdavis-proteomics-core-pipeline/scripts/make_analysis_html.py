@@ -716,6 +716,12 @@ class Tables:
                                            else float("inf")))[:k]
 
 
+def first_name(names):
+    """The first non-blank member of a ';'-joined Protein.Names cell: the names are aligned with
+    Protein.Group, so a member without an entry name is blank and the first is not always set."""
+    return next((t.strip() for t in str(names or "").split(";") if t.strip()), "")
+
+
 def gene_label(r, describe=True):
     """THE name a DE row is shown by (top tables, figure summaries, the brief): its first gene,
     else its first UniProt entry name (DIA-NN's Protein.Names, e.g. HVM51_MOUSE for a gene-less
@@ -723,7 +729,7 @@ def gene_label(r, describe=True):
     NCBI database has no gene names: run_silac.R blanks DIA-NN's first-word guess), else its
     accession -- never the accession where a name exists."""
     g = (r.get("Genes") or "").split(";")[0].strip()
-    n = (r.get("Protein.Names") or "").split(";")[0].strip()
+    n = first_name(r.get("Protein.Names"))
     d = short_description(r.get("Description")) if describe else ""
     return g or n or d or (r.get("Protein.Group") or "?").split(";")[0]
 
@@ -906,7 +912,7 @@ def is_ig_chain(gene, names=None):
     """THE Ig-chain test (one definition: the top tables and the brief's background list).
     gene: the row's first gene; names: its Protein.Names (DIA-NN: UniProt entry names)."""
     g = (gene or "").split(";")[0].strip()
-    n = (names or "").split(";")[0].strip()
+    n = first_name(names)
     return bool(_IG_GENE.match(g) or _IG_ENTRY.match(n) or _IG_DESC.search(n))
 
 
@@ -1223,7 +1229,8 @@ def glance_data(prov, tables, tables_dir, session=None):
                          runs_left_out_note(prov),
                          added_sequences_note(session), inferred_note(prov, tables_dir),
                          not_measured_note(prov),
-                         database_note(prov, tables_dir, session), keratin_note(prov),
+                         database_note(prov, tables_dir, session), sample_lost_note(prov),
+                         keratin_note(prov),
                          covariate_note(prov))
              if n]
     return {"tiles": tiles, "contrasts": rows, "adjp": tables.adjp, "adjp_src": tables.src,
@@ -1344,6 +1351,45 @@ def database_note(prov, tables_dir, session=None):
         text += f" Proteins affected ({how}; {len(named)}): {', '.join(named)}."
     return {"kind": "warning", "title": "Real proteins may have been removed as contaminants",
             "text": text}
+
+
+LOST_NAMED_MAX = 20     # sample proteins named on the page; the rest are counted and tabled
+
+
+def sample_lost_note(prov):
+    """The sample proteins the contaminant filter took every item of, BY NAME (run_de.R's
+    `contaminants.sample_lost_entirely`, as many as `n_sample_groups_all_shared`): the unit, the
+    tag and the entries that took them are the record's. The first LOST_NAMED_MAX by accession,
+    then how many more and the table that holds them all. None when the record has no such list
+    (an older record: methods.txt and the Methods still give the count) or the list is empty."""
+    cont = prov.get("contaminants") if isinstance(prov.get("contaminants"), dict) else {}
+    lost = cont.get("sample_lost_entirely")
+    items = [x for x in lost if isinstance(x, dict) and x.get("accession")] \
+        if isinstance(lost, list) else []
+    if not items or cont.get("policy") != "removed":
+        return None
+    items.sort(key=lambda x: str(x["accession"]))
+    tag = cont.get("tag") or "Cont_"
+    unit = cont.get("unit_singular") or "precursor"
+    scope = "protein group" if cont.get("sample_scope") == "protein groups" else "protein"
+
+    def one(x):
+        taken = [str(t) for t in (x.get("taken_by") or [])]
+        extra = "; ".join(p for p in ((str(x["genes"]).split(";")[0] if x.get("genes") else ""),
+                                      ("with " + ", ".join(taken) if taken else "")) if p)
+        return f"{x['accession']}" + (f" ({extra})" if extra else "")
+    n, shown = len(items), items[:LOST_NAMED_MAX]
+    table = cont.get("sample_lost_table")
+    text = (f"{n:,} sample {scope}{'' if n == 1 else 's'} had every {unit} removed with "
+            f"{tag}-tagged contaminant entries and {'has' if n == 1 else 'have'} no quantity in "
+            f"the differential-expression tables: {', '.join(one(x) for x in shown)}")
+    if n > len(shown):
+        text += (f", and {n - len(shown):,} more" +
+                 (f" (all {n:,} are in `{table}`)" if table else ""))
+    elif table:
+        text += f" (also in `{table}`)"
+    return {"kind": "warning", "title": "Sample proteins removed with a contaminant entry",
+            "text": text + "."}
 
 
 def search_record(prov, session=None):

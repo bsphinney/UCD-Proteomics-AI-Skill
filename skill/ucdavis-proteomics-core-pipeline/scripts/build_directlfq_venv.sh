@@ -6,7 +6,7 @@
 # skips its between-sample normalisation, so its venv pins pandas (fragpipe_quant.DIRECTLFQ_PINS,
 # the one list: `python3 fragpipe_quant.py pins`).
 #
-#   python3 on_compute.py --time 30 --mem 8G --cpus 2 --why 'build directLFQ venv' -- \
+#   python3 on_compute.py --time 30 --mem 8G --cpus 2 --no-preempt --why 'build directLFQ venv' -- \
 #       bash build_directlfq_venv.sh [--prefix DIR] [--python PY]
 #   (or: sbatch --account=... --partition=... --time=30 --mem=8G --cpus-per-task=2 \
 #        --wrap "bash <this file's full path> [--prefix DIR]")
@@ -45,7 +45,7 @@ if [ ! -f "$HERE/fragpipe_quant.py" ]; then
 fi
 if python3 "$HERE/on_compute.py" --is-login-node 2>/dev/null; then
   say "this is a cluster login node, and a pip install is compute (HPC@UCD's ucd-hpc rules). Run:"
-  say "  python3 $HERE/on_compute.py --time 30 --mem 8G --cpus 2 --why 'build directLFQ venv' -- bash $HERE/build_directlfq_venv.sh $*"
+  say "  python3 $HERE/on_compute.py --time 30 --mem 8G --cpus 2 --no-preempt --why 'build directLFQ venv' -- bash $HERE/build_directlfq_venv.sh $*"
   exit 2
 fi
 

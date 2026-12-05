@@ -57,6 +57,8 @@ ACK_SOURCE = "https://proteomics.ucdavis.edu/instrument-grant-acknowledgments"
 # covers the timsTOF HT too, so every timsTOF gets it.
 # The filename prefixes are the facility's Thermo naming (FL*.raw, Ex*.raw) and are only a
 # fallback for a .raw whose instrument no record names -- never for a .d (pick_ack).
+# The Q Exactive Plus is deliberately not here (Core director, 2026-12-04: too old to need an
+# acknowledgment); its Methods keep the placeholder pick_ack() returns for an unlisted instrument.
 ACKS = [
     (("fusion lumos", "lumos"), ("FL",), "Thermo Orbitrap Fusion Lumos",
      "Mass spectrometry was performed at the UC Davis Proteomics Core on an "
@@ -2342,6 +2344,11 @@ def _de_contaminant_sentence(prov):
                  "multiple-testing correction.")
         if c.get("sample_loss"):
             out += f" {c['sample_loss']}"
+            if isinstance(c.get("sample_lost_entirely"), list) and c["sample_lost_entirely"]:
+                # the names are the report's, never the Methods' (a long list)
+                out += (" The sample proteins that lost all of them are named in the report"
+                        + (f" and in {c['sample_lost_table']}" if c.get("sample_lost_table")
+                           else "") + ".")
         elif c.get("n_sample_groups_sharing") or c.get("n_sample_groups_all_shared"):
             out += (f" Sample protein groups sharing precursors with a contaminant entry lost "
                     f"those precursors ({fmt('n_sample_groups_sharing')} lost some, "

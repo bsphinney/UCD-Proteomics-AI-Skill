@@ -3091,7 +3091,8 @@ def main():
             on_compute.ensure_compute_node("session.py finalize builds the documents and zips the "
                                            "session", minutes=120 if gate.get("build_bundle")
                                            else 60, mem="8G", script=__file__,
-                                           session=getattr(a, "dir", None))
+                                           session=getattr(a, "dir", None),
+                                           no_preempt=True)   # writes and zips the session
         except ImportError:
             pass                          # a partial scripts/ without on_compute.py: as before
     a.func(a)

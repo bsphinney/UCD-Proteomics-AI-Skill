@@ -8,7 +8,8 @@ analysis on the login node ... anything past a few seconds of CPU or much I/O --
 The searches and DEs are sbatch jobs already; this is the skill's one way to send any OTHER
 command to a compute node (a walk of a share, an install, a zip of a session, hashing raw files):
 
-  python3 on_compute.py [--time MIN] [--mem SIZE] [--cpus N] [--name NAME] [--preemptible]
+  python3 on_compute.py [--time MIN] [--mem SIZE] [--cpus N] [--name NAME]
+                        [--preemptible | --no-preempt]
                         [--partition P] [--account A] [--qos Q] [--why TEXT] [--session DIR]
                         [--print]
                         -- COMMAND [ARG ...]
@@ -19,12 +20,19 @@ command to a compute node (a walk of a share, an install, a zip of a session, ha
     out -- --account, --partition, --qos -- and --time (minutes, default 30), --mem (default 4G),
     --ntasks=1, --cpus-per-task (default 1). stdin, stdout and the exit status are the
     command's. The srun line is printed on stderr first.
-  * The queue is one that does not preempt: an srun that is preempted is cancelled, not
-    requeued, and these commands install, copy or write. genome-center-grp/high when the account
-    has it, else another account's `high`; only an account with nothing but `low` gets low (and
-    is told so). --preemptible says the command can be run again: it goes to the user's
-    preemptible queue (publicgrp/low) whenever there is one, whatever high is doing. A named
-    --partition/--account/--qos is used as given.
+  * The queue follows the Core's policy: the preemptible `low` queue (publicgrp, QOS
+    publicgrp-low-qos) by default, `high` (genome-center-grp) only when asked for or needed. With
+    no --partition/--account/--qos, the srun goes to publicgrp/low when the user has that
+    association AND low has at least --cpus CPUs idle (`sinfo`), and says so in one line. A
+    preempted srun is cancelled, not requeued: if it is stopped, run it again. Otherwise (no low
+    association, or no idle CPUs on low) it falls back to a queue that does not preempt --
+    genome-center-grp/high when the account has it, else another account's `high` -- and says why;
+    only an account with nothing but `low` gets low (and is told so).
+  * --no-preempt: the command must not be stopped half way (an install, a copy into a share, an
+    --apply): never low; the non-preemptible queue above, whatever low has idle. Callers inside
+    the skill pass it for those. --preemptible says the command can be run again: low whenever
+    the user has it, even with no idle count to show. A named --partition/--account/--qos is used
+    as given.
   * --session DIR: the session folder the command serves. The srun starts there (--chdir, when
     DIR exists on this machine) and carries --comment=session:<name>, so the job can be traced
     to its session (it otherwise runs in the user's home).
@@ -135,13 +143,19 @@ def _low_queue(lows):
 
 
 def pick_queue(cpus=1, preemptible_ok=False, partition=None, account=None, qos=None,
-               prefer_low=False):
-    """(partition, account, qos) for an srun. A preempted srun is CANCELLED, not requeued, so:
-      * not preemptible (the default: an install, an --apply copy, a write): a queue that never
+               prefer_low=False, no_preempt=False, mem=None):
+    """(partition, account, qos) for an srun. Core policy: `low` (publicgrp, preemptible) by
+    default, `high` only when asked for or needed. With no named queue and no_preempt False, the
+    user's low queue is used when it exists and has at least `cpus` CPUs idle (sinfo, the way
+    run_search.slurm_queue reads it); a stopped srun is CANCELLED, not requeued, and the line says
+    so. Otherwise (no low association, or low is full) it falls back to the rest of this docstring
+    and says why. `no_preempt` (a caller that installs, copies or writes) skips low.
+    A preempted srun is CANCELLED, not requeued, so, for the fallback:
+      * not preemptible (the fallback: an install, an --apply copy, a write): a queue that never
         preempts -- genome-center-grp/high, else the one account's `high` (the free tier within its
         8 CPUs per job), Farm's `bmh` after `high`. When the user's own jobs fill their per-user
         cap on genome-center-grp/high, it says it waits behind them.
-      * preemptible_ok (a restartable, read-only step: checkpoint find, locate, provenance,
+      * preemptible_ok (a restartable, read-only step: checkpoint find,
         fetch_fasta check-db, step 2): the same, except that at that cap it runs on publicgrp/low
         now instead of waiting behind the user's own searches, and says so.
     Two accounts that could both run it, neither genome-center-grp: QueueChoice (who is billed is
@@ -151,6 +165,9 @@ def pick_queue(cpus=1, preemptible_ok=False, partition=None, account=None, qos=N
     the command can be run again): the preemptible queue whenever the user has one, whether or
     not their own jobs fill high -- it was staying on high below the cap (a test job, 2026-11)."""
     import run_search
+    if prefer_low and no_preempt:
+        raise ValueError("--preemptible (low) and --no-preempt (never low) contradict each other: "
+                         "give one")
     account = account or os.environ.get(ACCOUNT_ENV) or None
     if partition or account or qos:
         return run_search.slurm_queue(partition, account, qos, peak_cpus=cpus,
@@ -175,12 +192,32 @@ def pick_queue(cpus=1, preemptible_ok=False, partition=None, account=None, qos=N
             _say(f"--preemptible: this command can be run again, so it runs on {la}/{lp} (a "
                  f"stopped srun is cancelled, not requeued: run it again if it is).")
         return lp, la, lq
+    if not prefer_low and not no_preempt:
+        # the default is publicgrp/low only (as run_search.helper_job_queue): another account's
+        # low, or Farm's bml, is never taken silently, and two lab accounts stay a QueueChoice
+        pub = [x for x in lows if x[:2] == ("publicgrp", "low")]
+        if pub:
+            idle = run_search._partition_idle_cpus("low", unknown=None)
+            if idle is not None and idle >= cpus:
+                lp, la, lq = _low_queue(pub)
+                _say(f"Core policy: low by default. {la}/{lp} has {idle} idle CPUs, so this runs "
+                     f"there (preemptible: a stopped srun is cancelled, not requeued -- run it "
+                     f"again if it is; --no-preempt asks for high).")
+                return lp, la, lq
+            why = ("its idle CPU count could not be read (sinfo)" if idle is None
+                   else f"it has {idle} idle CPUs and this asks for {cpus}")
+            _say(f"not using low: {why}; falling back to a queue that never preempts.")
+        else:
+            _say(f"not using low: {user} has no publicgrp/low association; using a queue that "
+                 f"never preempts.")
     nonpre = [x for x in assoc if x[1] and x[1] not in PREEMPTIBLE_PARTITIONS and "gpu" not in x[1]]
-    over_free_cap = [x for x in nonpre if x[0] == "publicgrp" and x[1] == "high" and cpus > 8]
+    mem_gb = _gb(mem)
+    too_big = cpus > 8 or (mem_gb is not None and mem_gb > 128)   # publicgrp/high: 8 CPUs, 128 GB per job
+    over_free_cap = [x for x in nonpre if x[0] == "publicgrp" and x[1] == "high" and too_big]
     nonpre = [x for x in nonpre if x not in over_free_cap]
     if not nonpre:
-        why = (f"publicgrp's `high` allows 8 CPUs per job and this asks for {cpus}"
-               if over_free_cap else f"{user} can use only a preemptible queue")
+        why = (f"publicgrp's `high` allows 8 CPUs and 128 GB per job and this asks for {cpus} CPUs, "
+               f"{mem or '?'}" if over_free_cap else f"{user} can use only a preemptible queue")
         p, a, q = run_search.slurm_queue(peak_cpus=cpus, preemptible_ok=True)
         _say(f"{why}: using {a}/{p}. A preempted srun is cancelled, not requeued -- run it again "
              f"if it is.")
@@ -210,6 +247,13 @@ def pick_queue(cpus=1, preemptible_ok=False, partition=None, account=None, qos=N
     return p, a, q
 
 
+def _gb(mem):
+    """A size like 4G, 512M or 1T in GB, or None."""
+    m = re.match(r"^([0-9]+)([KMGT])$", str(mem or ""))
+    return (int(m.group(1)) * {"K": 1 / 1024 ** 2, "M": 1 / 1024, "G": 1, "T": 1024}[m.group(2)]
+            if m else None)
+
+
 def check_size(mem):
     if not SIZE.match(str(mem)):
         raise ValueError(f"--mem {mem!r} needs a unit (K, M, G or T), e.g. 4G: SLURM reads a bare "
@@ -219,7 +263,7 @@ def check_size(mem):
 
 def srun_argv(command, minutes=DEFAULT_MINUTES, mem=DEFAULT_MEM, cpus=1, name=None,
               preemptible_ok=False, partition=None, account=None, qos=None, prefer_low=False,
-              session=None, chdir=False):
+              session=None, chdir=False, no_preempt=False):
     """The srun line for `command` (a list), the queue written out. Asks SLURM (sacctmgr) which
     queue this user can submit to (pick_queue). `session`: the session folder this serves --
     --comment=session:<its name>, so the job can be traced to its session (a job otherwise runs
@@ -230,7 +274,8 @@ def srun_argv(command, minutes=DEFAULT_MINUTES, mem=DEFAULT_MEM, cpus=1, name=No
     minutes, cpus = int(minutes), int(cpus)
     if minutes < 1 or cpus < 1:
         raise ValueError("--time and --cpus must be at least 1")
-    part, acct, q = pick_queue(cpus, preemptible_ok, partition, account, qos, prefer_low)
+    part, acct, q = pick_queue(cpus, preemptible_ok, partition, account, qos, prefer_low, no_preempt,
+                               mem=mem)
     name = name or "pp_" + re.sub(r"[^A-Za-z0-9_.-]", "_", os.path.basename(str(command[0])))[:40]
     argv = [_srun_path()]
     argv += [f"--account={acct}"] if acct else []
@@ -265,13 +310,18 @@ def _exec(argv, srun=False):
 
 def ensure_compute_node(why, minutes=DEFAULT_MINUTES, mem=DEFAULT_MEM, cpus=1,
                         preemptible_ok=False, argv=None, script=None, partition=None,
-                        account=None, qos=None, session=None):
+                        account=None, qos=None, session=None, no_preempt=None):
     """First thing in a script whose work does not belong on a login node: there, replace this
     process with the same command under srun (never returns). Anywhere else, return. `script`
     (the caller's __file__): only when that script IS this process's program -- a test or
     another script calling its main() in-process is left alone, never re-run under srun.
     `partition` / `account` / `qos`: the queue the script was given on its own command line
-    (run_search.py --account ...), used as given, as on_compute.py's own flags are."""
+    (run_search.py --account ...), used as given, as on_compute.py's own flags are.
+    `no_preempt`: the work must not be stopped half way, so never low. None (the default) follows
+    `preemptible_ok`: a caller that said its work is restartable takes the Core's default (low,
+    when it has idle CPUs); one that did not stays on a queue that never preempts."""
+    if no_preempt is None:
+        no_preempt = not preemptible_ok
     if not on_login_node():
         return
     if script and (not sys.argv or os.path.realpath(sys.argv[0]) != os.path.realpath(script)):
@@ -281,7 +331,8 @@ def ensure_compute_node(why, minutes=DEFAULT_MINUTES, mem=DEFAULT_MEM, cpus=1,
     try:
         line = srun_argv(cmd, minutes, mem, cpus, preemptible_ok=preemptible_ok,
                          name="pp_" + os.path.splitext(os.path.basename(argv[0]))[0],
-                         partition=partition, account=account, qos=qos, session=session)
+                         partition=partition, account=account, qos=qos, session=session,
+                         no_preempt=no_preempt)
     except QueueChoice as e:
         sys.stderr.write(f"[on_compute] {why}, which is work for a compute node, but {e}\n")
         sys.exit(2)
@@ -294,7 +345,7 @@ def ensure_compute_node(why, minutes=DEFAULT_MINUTES, mem=DEFAULT_MEM, cpus=1,
 def _usage(msg):
     sys.stderr.write(f"on_compute.py: {msg}\n"
                      "usage: on_compute.py [--time MIN] [--mem SIZE] [--cpus N] [--name NAME] "
-                     "[--preemptible] [--partition P] [--account A] [--qos Q] [--why TEXT] "
+                     "[--preemptible | --no-preempt] [--partition P] [--account A] [--qos Q] [--why TEXT] "
                      "[--session DIR] [--print] -- COMMAND [ARG ...]\n"
                      "       on_compute.py --header LOGDIR --name NAME [--time MIN] [--mem SIZE] "
                      "[--cpus N] [--no-preempt]\n"
@@ -355,6 +406,8 @@ def main(args):
             return _usage(f"unknown or incomplete option {f!r}")
     if flags["is-login-node"]:
         return 0 if on_login_node() else 1
+    if flags["preemptible"] and flags["no-preempt"]:
+        return _usage("--preemptible and --no-preempt contradict each other: give one")
     if o["header"] is not None:
         try:
             print("\n".join(sbatch_header(o["name"] or "pp_job", o["header"], o["time"], o["mem"],
@@ -372,7 +425,7 @@ def main(args):
         line = srun_argv(cmd, o["time"], o["mem"], o["cpus"], o["name"],
                          preemptible_ok=flags["preemptible"], partition=o["partition"],
                          account=o["account"], qos=o["qos"], prefer_low=flags["preemptible"],
-                         session=o["session"], chdir=True) if (flags["print"] or on_login_node()) \
+                         session=o["session"], chdir=True, no_preempt=flags["no-preempt"]) if (flags["print"] or on_login_node()) \
             else None
     except ValueError as e:
         return _usage(str(e))
