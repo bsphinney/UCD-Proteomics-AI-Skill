@@ -57,6 +57,8 @@ ACK_SOURCE = "https://proteomics.ucdavis.edu/instrument-grant-acknowledgments"
 # covers the timsTOF HT too, so every timsTOF gets it.
 # The filename prefixes are the facility's Thermo naming (FL*.raw, Ex*.raw) and are only a
 # fallback for a .raw whose instrument no record names -- never for a .d (pick_ack).
+# The Q Exactive Plus is deliberately not here (Core director, 2026-12-04: too old to need an
+# acknowledgment); its Methods keep the placeholder pick_ack() returns for an unlisted instrument.
 ACKS = [
     (("fusion lumos", "lumos"), ("FL",), "Thermo Orbitrap Fusion Lumos",
      "Mass spectrometry was performed at the UC Davis Proteomics Core on an "

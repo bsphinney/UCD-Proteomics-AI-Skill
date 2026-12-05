@@ -44,11 +44,6 @@ Also for 2.10, from sage-review's check of b1b94f5 (2026-09-30):
   dedup, as DIA-NN's own `Protein.Names` does. Otherwise, document that the two lists are not
   aligned.
 
-From keratin-fixer's real-data test of 979dfd5 (a Q Exactive Plus hair DDA set, 2026-09-30):
-- **The Q Exactive Plus is not in `make_methods`' acknowledgment registry** (`ACKS`: the
-  Fusion Lumos, the Exploris 480 and the timsTOFs), so its Methods carry a placeholder
-  acknowledgment. Pending Brett's answer on which grant, if any, covers it.
-
 From notes-reviewer's final verdict on `feat/skill-2.9-notes` 8e4da34 (SHIP, 2026-09-30), for
 2.9.x:
 - **A stray name in the inbox can still carry a few words into Brett's Claude.** `notes.py`
