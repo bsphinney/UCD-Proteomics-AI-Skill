@@ -26,13 +26,6 @@ reusable, add a row there instead. A shrinking file is the point.
 Details below.
 
 Also for 2.10, from sage-review's check of b1b94f5 (2026-09-30):
-- **N2: an adapted report made before 2.9 must be re-adapted before its DE is re-run.** It
-  declares no quantity level and names no peptide. A DE re-run on it still says "MaxLFQ + limma"
-  / "DIA-NN PG.MaxLFQ", as for a DIA-NN report. Since this fix its contaminant counts say
-  "report rows", and which sample proteins lost rows is "not computed". Run the search's own
-  `run_search.py` command again with `--adapt-only` first (it takes the search's usual required
-  arguments and only reads the existing output), then the DE. A guard that refuses an
-  undeclared report whose folder holds no DIA-NN log would close it.
 - **N6: `Protein.Names` is not position-aligned with `Protein.Group`.**
   `protein_ids.group_entry_names()` (b1b94f5) drops repeated names, and members whose header
   has no `db|ACC|NAME` entry name. `group_accessions()` drops repeats separately. So name *i* is
