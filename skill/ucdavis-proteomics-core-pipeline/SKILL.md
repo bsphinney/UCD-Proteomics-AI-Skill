@@ -106,7 +106,7 @@ members reuse the Core's software, others rebuild their own — list those steps
 false`, Windows) → never run a skill script locally. `ucd_hpc_skill` required but not installed →
 tell the user, ask, run its `install` line, then `/reload-plugins`. **On HIVE**, the login node only
 for seconds of light work; anything that reads raw files or `report.parquet`, runs R, walks a share,
-installs, renders or zips → `hive_exec.sh --job [--time MIN] [--mem SIZE] '<cmd>'` or an sbatch job.
+installs, renders or zips → `hive_exec.sh --job [--time MIN] [--mem SIZE] --no-preempt '<cmd>'` or an sbatch job (`--no-preempt` for installs, zips and anything that writes results: the default is the preemptible `low` queue, and a stopped srun is cancelled, not requeued; the bare form only for a command that is safe to run again).
 These move themselves to a compute node and block until it ends: setup.sh, ensure_dotnet8.sh,
 `fetch_fasta.py fetch`/`check-db`, `core_submission.py locate`/`stage`/`deliver`, provenance.py,
 `session.py finalize`, `checkpoint.py find`, acquire_tools.sh (a download). Run each in the
@@ -330,7 +330,7 @@ search-engines.md "Per-engine invocation & output adapter" (quantity rule, `--di
 `--faims-split`) and parameters.md "FragPipe DDA: digest" (`--semi-specific`); FragPipe DIA:
 fragpipe-diatracer.md "7."; a cluster: search-engines.md "7. On a cluster"). In short:
 - **Ask "Is this academic/non-profit, or commercial?"** before DIA-NN (commercial: search-engines.md
-  "7. Licensing"). FragPipe licensing: **never tell them the route is closed to them**; do not rule on it.
+  "7. Licensing"). FragPipe licensing: **never tell them the route is closed**; do not rule on it. **Core staff: never ask this or raise a licence restriction.**
 - A keratin sample whose FASTA holds keratin `Cont_` entries is REFUSED.
 - >5 DIA-NN files on SLURM: **exit 3 = the chain generated** → `bash <out>/submit.sh`; otherwise
   what it prints under "submit with:". Never resubmit a search that failed its run check, nor edit

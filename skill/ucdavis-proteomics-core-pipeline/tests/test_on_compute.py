@@ -23,6 +23,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import unittest.mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -268,9 +269,9 @@ class QueueNeverPreempts(Harness):
                            cwd=SCRIPTS, capture_output=True, text=True, env=env, timeout=60)
         self.assertIn("'low'", r.stdout, r.stderr)
 
-    def test_an_srun_stays_on_high_at_capacity(self):
+    def test_an_srun_that_must_not_preempt_stays_on_high_at_capacity(self):
         self.login_node()
-        r = self.run_oc(**self.at_capacity())
+        r = self.run_oc("--no-preempt", **self.at_capacity())
         self.assertEqual(r.returncode, 0, r.stderr)
         (call,) = self.srun_calls()
         self.assertIn("--partition=high", call)
@@ -319,7 +320,7 @@ class OwnCapOnHigh(QueueNeverPreempts):
 
     def test_a_step_that_must_not_be_preempted_waits_and_says_so(self):
         self.login_node()
-        r = self.run_oc(**self.at_capacity())
+        r = self.run_oc("--no-preempt", **self.at_capacity())
         (call,) = self.srun_calls()
         self.assertIn("--partition=high", call)
         self.assertIn("waiting behind your own 64 CPUs on high", r.stderr)
@@ -354,9 +355,177 @@ class OwnCapOnHigh(QueueNeverPreempts):
         self.login_node()
         env = self.at_capacity()
         _exe(os.path.join(self.bin, "squeue"), "#!/bin/sh\necho 8\n")
-        self.run_oc(**env)
+        self.run_oc("--no-preempt", **env)
         (call,) = self.srun_calls()
         self.assertIn("--partition=high", call)
+
+
+class HelperDefaultsToLow(Harness):
+    """Core policy (staff report 2026-11-25): `low` (publicgrp, preemptible) by default, `high`
+    only when asked for or needed. The srun used to go to genome-center-grp/high unless
+    --preemptible was passed."""
+
+    BOTH = f"{LAB};{PUBLIC}"
+
+    def sinfo(self, idle):
+        _exe(os.path.join(self.bin, "sinfo"), f"#!/bin/sh\necho 0/{idle}/0/4000\n")
+
+    def run_oc(self, *args, **env):
+        return subprocess.run([sys.executable, ON_COMPUTE, *args, "--", *self.probe()],
+                              capture_output=True, text=True, env=self.env(**env), timeout=60)
+
+    def test_default_goes_to_low_when_low_has_idle_cpus(self):
+        self.login_node()
+        self.sinfo(4000)
+        r = self.run_oc("--cpus", "4", FAKE_ASSOC=self.BOTH)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        (call,) = self.srun_calls()
+        for want in ("--account=publicgrp", "--partition=low", "--qos=publicgrp-low-qos"):
+            self.assertIn(want, call)
+        self.assertIn("not requeued", r.stderr)          # says a stopped srun must be run again
+        self.assertIn("run it again", r.stderr)
+
+    def test_falls_back_to_high_and_says_why_when_low_has_too_few_idle_cpus(self):
+        self.login_node()
+        self.sinfo(2)
+        r = self.run_oc("--cpus", "4", FAKE_ASSOC=self.BOTH)
+        (call,) = self.srun_calls()
+        self.assertIn("--partition=high", call)
+        self.assertIn("--account=genome-center-grp", call)
+        self.assertIn("not using low: it has 2 idle CPUs and this asks for 4", r.stderr)
+
+    def test_falls_back_to_high_when_sinfo_cannot_answer(self):
+        self.login_node()
+        self.run_oc(FAKE_ASSOC=self.BOTH)                # no sinfo stub: 0 idle
+        (call,) = self.srun_calls()
+        self.assertIn("--partition=high", call)
+
+    def test_falls_back_to_high_and_says_why_without_a_low_association(self):
+        self.login_node()
+        self.sinfo(4000)
+        r = self.run_oc(FAKE_ASSOC=LAB)
+        (call,) = self.srun_calls()
+        self.assertIn("--partition=high", call)
+        self.assertIn("no publicgrp/low association", r.stderr)
+
+    def test_no_preempt_goes_to_high_whatever_low_has(self):
+        self.login_node()
+        self.sinfo(4000)
+        r = self.run_oc("--no-preempt", FAKE_ASSOC=self.BOTH)
+        (call,) = self.srun_calls()
+        self.assertIn("--partition=high", call)
+        self.assertIn("--qos=genome-center-grp-high-qos", call)
+        self.assertNotIn("Core policy", r.stderr)
+
+    def test_an_explicit_queue_still_wins(self):
+        self.login_node()
+        self.sinfo(4000)
+        self.run_oc("--partition", "high", "--account", "genome-center-grp", FAKE_ASSOC=self.BOTH)
+        (call,) = self.srun_calls()
+        self.assertIn("--partition=high", call)
+        self.assertIn("--account=genome-center-grp", call)
+
+    def test_the_refusal_previews_the_same_queue_as_the_command_it_prints(self):
+        """detect_acquisition's refusal names `on_compute.py --preemptible ...`; its `which is:`
+        line must be that command's queue (low), not the default's."""
+        self.login_node()
+        self.sinfo(0)                         # the default would fall back to high
+        import detect_acquisition as da
+        with unittest.mock.patch.dict(os.environ, self.env(FAKE_ASSOC=self.BOTH), clear=True):
+            shown = da._srun_shown(10)
+        self.assertIn("--partition=low", shown)
+
+    def test_both_flags_together_are_a_usage_error(self):
+        self.login_node()
+        r = self.run_oc("--preemptible", "--no-preempt", FAKE_ASSOC=self.BOTH)
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("contradict", r.stderr)
+        self.assertEqual(self.srun_calls(), [])
+        import on_compute
+        with self.assertRaises(ValueError):
+            on_compute.pick_queue(1, prefer_low=True, no_preempt=True)
+
+    def test_only_publicgrp_low_is_the_default(self):
+        """Another account's low, or Farm's bml, is never taken silently."""
+        self.login_node()
+        self.sinfo(4000)
+        for assoc in ("labgrp|high|labgrp-high-qos;labgrp|bml|labgrp-bml-qos;labgrp|low|labgrp-low-qos",
+                      "labgrp|high|labgrp-high-qos;labgrp|low|labgrp-low-qos"):
+            with self.subTest(assoc=assoc):
+                if os.path.exists(self.srun_log):
+                    os.remove(self.srun_log)
+                r = self.run_oc(FAKE_ASSOC=assoc)
+                self.assertEqual(r.returncode, 0, r.stderr)
+                (call,) = self.srun_calls()
+                self.assertIn("--partition=high", call)
+                self.assertIn("--account=labgrp", call)
+                self.assertIn("no publicgrp/low association", r.stderr)
+
+    def test_two_lab_accounts_each_with_a_low_still_must_be_named(self):
+        self.login_node()
+        self.sinfo(4000)
+        r = self.run_oc(FAKE_ASSOC="labagrp|high|a-high;labagrp|low|a-low;"
+                                   "labbgrp|high|b-high;labbgrp|low|b-low")
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("Name it", r.stderr + r.stdout)
+        self.assertEqual(self.srun_calls(), [])
+
+    def test_garbage_or_failing_sinfo_says_the_count_could_not_be_read(self):
+        self.login_node()
+        for body in ("echo garbage", "exit 1", "echo 1/x/3"):
+            with self.subTest(sinfo=body):
+                if os.path.exists(self.srun_log):
+                    os.remove(self.srun_log)
+                _exe(os.path.join(self.bin, "sinfo"), f"#!/bin/sh\n{body}\n")
+                r = self.run_oc(FAKE_ASSOC=self.BOTH)
+                (call,) = self.srun_calls()
+                self.assertIn("--partition=high", call)
+                self.assertIn("idle CPU count could not be read", r.stderr)
+                self.assertNotIn("0 idle CPUs", r.stderr)
+
+    def test_memory_over_publicgrps_high_cap_goes_where_cpus_over_it_do(self):
+        self.login_node()
+        self.sinfo(0)
+        r = self.run_oc("--mem", "200G", FAKE_ASSOC=f"publicgrp|high|publicgrp-high-qos;{PUBLIC}")
+        (call,) = self.srun_calls()
+        self.assertIn("--partition=low", call)
+        self.assertIn("8 CPUs and 128 GB per job", r.stderr)
+        os.remove(self.srun_log)
+        self.run_oc("--mem", "100G", FAKE_ASSOC=f"publicgrp|high|publicgrp-high-qos;{PUBLIC}")
+        self.assertIn("--partition=high", self.srun_calls()[0])
+
+    def test_callers_pass_no_preempt_through_ensure_compute_node(self):
+        """make_podcast render --tts local, the podcast_local steps: the srun they build has no
+        low in it even when low is idle."""
+        self.login_node()
+        self.sinfo(4000)
+        import on_compute
+        with unittest.mock.patch.dict(os.environ, self.env(FAKE_ASSOC=self.BOTH), clear=True):
+            argv = on_compute.srun_argv(["true"], 30, "4G", 1, no_preempt=True)
+            self.assertIn("--partition=high", argv)
+            argv = on_compute.srun_argv(["true"], 30, "4G", 1)
+            self.assertIn("--partition=low", argv)
+
+    def test_ensure_compute_node_follows_preemptible_ok(self):
+        """A script that said its work is restartable takes the default; one that did not stays
+        on a queue that never preempts (the callers that install, copy or write)."""
+        self.login_node()
+        self.sinfo(4000)
+        import on_compute
+        with unittest.mock.patch.dict(os.environ, self.env(FAKE_ASSOC=self.BOTH), clear=True):
+            self.assertEqual(on_compute.pick_queue(1)[0], "low")
+            self.assertEqual(on_compute.pick_queue(1, no_preempt=True)[0], "high")
+            seen = []
+            real = on_compute.srun_argv
+            with unittest.mock.patch.object(on_compute, "on_login_node", lambda env=None: True), \
+                    unittest.mock.patch.object(on_compute, "srun_argv",
+                                               lambda *a, **k: seen.append(k) or real(*a, **k)), \
+                    unittest.mock.patch.object(on_compute, "_exec", lambda *a, **k: None):
+                on_compute.ensure_compute_node("x", argv=["t.py"], preemptible_ok=True)
+                on_compute.ensure_compute_node("x", argv=["t.py"])
+                on_compute.ensure_compute_node("x", argv=["t.py"], preemptible_ok=True,
+                                               no_preempt=True)
+            self.assertEqual([k["no_preempt"] for k in seen], [False, True, True])
 
 
 class SayWhichCase(Harness):
@@ -379,7 +548,7 @@ class SayWhichCase(Harness):
     def test_more_than_8_cpus_on_the_free_tier(self):
         self.login_node()
         r = self.run_oc("--cpus", "16", FAKE_ASSOC=f"publicgrp|high|publicgrp-high-qos;{PUBLIC}")
-        self.assertIn("8 CPUs per job", r.stderr)
+        self.assertIn("8 CPUs and 128 GB per job", r.stderr)
 
     def test_farms_bigmem_scavenger_queue_is_preemptible_too(self):
         self.login_node()
@@ -590,6 +759,24 @@ class HiveExecJob(Harness):
                      HIVE_ENV_FILE=os.path.join(self.d, "none.env"), **env)
         return subprocess.run(["bash", HIVE_EXEC, *args], capture_output=True, text=True,
                               env=e, timeout=60)
+
+    def test_job_passes_no_preempt_on_and_a_plain_job_defaults_to_low(self):
+        self.login_node()
+        _exe(os.path.join(self.bin, "sinfo"), "#!/bin/sh\necho 0/4000/0/4000\n")
+        r = self.hive_exec("--job", "--no-preempt", "--time", "15", "true",
+                           FAKE_ASSOC=f"{LAB};{PUBLIC}")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        with open(self.ssh_log) as fh:
+            self.assertIn("on_compute.py --no-preempt --time 15 --", fh.read().replace("\\", ""))
+        self.assertIn("--partition=high", self.srun_calls()[-1])
+        self.hive_exec("--job", "true", FAKE_ASSOC=f"{LAB};{PUBLIC}")
+        self.assertIn("--partition=low", self.srun_calls()[-1])
+
+    def test_job_refuses_both_flags_before_connecting(self):
+        r = self.hive_exec("--job", "--preemptible", "--no-preempt", "true")
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("contradict", r.stderr)
+        self.assertFalse(os.path.exists(self.ssh_log))
 
     def test_job_runs_the_command_on_a_compute_node(self):
         self.login_node()

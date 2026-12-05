@@ -26,16 +26,6 @@ reusable, add a row there instead. A shrinking file is the point.
 Details below.
 
 Also for 2.10, from sage-review's check of b1b94f5 (2026-09-30):
-- **N6: `Protein.Names` is not position-aligned with `Protein.Group`.**
-  `protein_ids.group_entry_names()` (b1b94f5) drops repeated names, and members whose header
-  has no `db|ACC|NAME` entry name. `group_accessions()` drops repeats separately. So name *i* is
-  not always the name of accession *i*. `sp|P02769|ALBU_BOVIN;sp|Cont_P02769|ALBU_BOVIN` gives
-  `Protein.Group` `P02769;Cont_P02769` but `Protein.Names` `ALBU_BOVIN`, and a proteogenomics
-  header with no entry name drops out of the names list. No harm today: `make_analysis_html`,
-  `analysis_prompt`, `audit_results` and build_maxlfq's annotation use only the whole string or
-  its first member. **Fix (2.10):** write one name per accession, "" where there is none, with no
-  dedup, as DIA-NN's own `Protein.Names` does. Otherwise, document that the two lists are not
-  aligned.
 
 From keratin-fixer's real-data test of 979dfd5 (a Q Exactive Plus hair DDA set, 2026-09-30):
 - **A sample protein seen only through peptides it shares with a non-keratin contaminant is
@@ -63,12 +53,6 @@ From notes-reviewer's final verdict on `feat/skill-2.9-notes` 8e4da34 (SHIP, 202
   retry with the next timestamp.
 
 From the 2.9 integration's check of `fix/2.9-coreomics-key` 9fb14df (2026-09-30), for 2.10:
-- **The CoreOmics key-save line is quoted in three docs, and no test keeps the quotes equal to
-  the code.** `core_submission.SAVE_KEY_LINE` is the one definition; SKILL.md,
-  `references/access.md` and `references/core-submissions.md` quote it word for word (all four
-  quotes matched at 9fb14df). An edit to one of them alone would leave staff saving the key with
-  an old line. **Fix:** a test in `test_core_submission.py` that finds every `read -rs TOK`
-  line in the docs and asserts it equals one of `SAVE_KEY_LINE`'s values.
 
 The 2.10 backlog from the DIA-NN DDA review (2026-09-29) is listed directly below: these
 are measured leads to follow up, not bugs in shipped behaviour.
