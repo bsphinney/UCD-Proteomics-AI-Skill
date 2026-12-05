@@ -429,6 +429,7 @@ class RunDirectLfq(unittest.TestCase):
         def runner(cmd, **kw):
             self.assertIn("on_compute.py", cmd[1])             # a login node -> srun
             self.assertIn("directlfq", cmd)
+            self.assertIn("--no-preempt", cmd)                 # writes the record: never on low
             self.write_record(status="refused", passed=False)
             return subprocess.CompletedProcess(cmd, 3, "", "refused")
         with mock.patch.dict(os.environ, {fq.VENV_ENV: prefix}):

@@ -651,6 +651,47 @@ class Job(CoreKeyFile, T.Workspace):
         self.queue.start()
         self.assertIn("#SBATCH --requeue", T.read(self.job_path))
 
+    def test_a_clients_file_is_never_left_half_written_by_a_stop(self):
+        """The job is requeued on low: a stop inside the rewrite of Analysis_Report.html must
+        leave the old file whole (temp file in the folder, then os.replace)."""
+        p = os.path.join(self.d, "Analysis_Report.html")
+        with open(p, "w") as fh:
+            fh.write("<html>old</html>")
+        os.chmod(p, 0o640)
+        mp.write_text_atomic(p, "<html>new</html>")
+        self.assertEqual(T.read(p), "<html>new</html>")
+        self.assertEqual(os.stat(p).st_mode & 0o777, 0o640)
+        with mock.patch.object(mp.os, "replace", side_effect=KeyboardInterrupt):
+            with self.assertRaises(KeyboardInterrupt):
+                mp.write_text_atomic(p, "<html>half")
+        self.assertEqual(T.read(p), "<html>new</html>")
+        self.assertEqual([f for f in os.listdir(self.d) if f.startswith(".tmp_")], [])
+
+    def test_the_job_defaults_to_low_and_requeues_when_low_has_idle_cpus(self):
+        """Core policy (staff report 2026-11-25): low by default, never a hard-coded queue."""
+        self.queue.stop()
+        import run_search
+        lab, pub = ("genome-center-grp", "high", "genome-center-grp-high-qos"), \
+                   ("publicgrp", "low", "publicgrp-low-qos")
+        try:
+            with mock.patch.object(run_search, "_associations", return_value=[lab, pub]), \
+                    mock.patch.object(run_search, "_partition_idle_cpus", return_value=4000):
+                self.assertEqual(self.job("--core-run")[0], 0)
+            text = T.read(self.job_path)
+            for want in ("#SBATCH --partition=low", "#SBATCH --account=publicgrp",
+                         "#SBATCH --qos=publicgrp-low-qos", "#SBATCH --requeue"):
+                self.assertIn(want, text)
+            self.assertNotIn("partition=high", text)
+            with mock.patch.object(run_search, "_associations", return_value=[lab, pub]), \
+                    mock.patch.object(run_search, "_partition_idle_cpus", return_value=0), \
+                    mock.patch.object(run_search, "_lab_cpus_available", return_value=64):
+                self.assertEqual(self.job("--core-run")[0], 0)
+            text = T.read(self.job_path)
+            self.assertIn("#SBATCH --partition=high", text)      # low is full: the usual queue
+            self.assertNotIn("--requeue", text)
+        finally:
+            self.queue.start()
+
     def test_it_runs_render_link_share_and_stops_at_a_failure(self):
         self.internal_session()
         rc, out, err = self.job("--core-run", "internal")

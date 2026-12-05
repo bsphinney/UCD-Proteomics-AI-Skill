@@ -100,12 +100,26 @@ class HeavyStepsMove(unittest.TestCase):
                 self.assertIn("compute node", r.stderr)
 
     def test_at_the_own_cap_restartable_steps_take_low_the_rest_wait_on_high(self):
-        """checkpoint find, locate, provenance and fetch_fasta check-db can be run again from the
-        start; stage, deliver, finalize and the FASTA build write, and must not be preempted."""
+        """checkpoint find and fetch_fasta check-db only read and can be run again from the
+        start; locate, provenance, stage, deliver, finalize and the FASTA build write files, and
+        must not be preempted."""
         _exe(os.path.join(self.bin, "squeue"), "#!/bin/sh\necho 64\n")
         _exe(os.path.join(self.bin, "sinfo"), "#!/bin/sh\necho 0/4000/0/4000\n")
-        restartable = {("checkpoint.py", "find"), ("core_submission.py", "locate"),
-                       ("provenance.py", "--outdir"), ("fetch_fasta.py", "check-db")}
+        restartable = {("checkpoint.py", "find"), ("fetch_fasta.py", "check-db")}
+        for script, args, _minutes, _mem in HEAVY:
+            with self.subTest(script=script, cmd=args[0]):
+                if os.path.exists(self.log):
+                    os.remove(self.log)
+                r = self.run_script(script, args, FAKE_ASSOC=f"{LAB};publicgrp|low|publicgrp-low-qos")
+                (call,) = self.calls()
+                want = "low" if (script, args[0]) in restartable else "high"
+                self.assertIn(f"--partition={want}", call, r.stderr[-800:])
+
+    def test_by_default_only_the_read_only_steps_take_low_and_writers_stay_on_high(self):
+        """Core policy: low by default when it has idle CPUs -- but a step that writes (installs,
+        records, copies, zips) asks for a queue that never preempts."""
+        _exe(os.path.join(self.bin, "sinfo"), "#!/bin/sh\necho 0/4000/0/4000\n")
+        restartable = {("checkpoint.py", "find"), ("fetch_fasta.py", "check-db")}
         for script, args, _minutes, _mem in HEAVY:
             with self.subTest(script=script, cmd=args[0]):
                 if os.path.exists(self.log):

@@ -9,15 +9,15 @@ them, and lists the peaks where Skyline and DIA-NN disagree.
 **Contents** (section: line)
 - 23: What it is, and what it is not (the wording is fixed)
 - 44: When it runs
-- 145: Which proteins: the ONE rule (`select_targets`)
-- 160: Mass tolerance: DIA-NN's own, never a fixed number
-- 183: What the document copies from the search
-- 251: The container
-- 279: The jobs
-- 422: What it delivers (`<S>/output/skyline/`)
-- 514: Targeted follow-up list (PRM / SRM): Core staff, on request
-- 563: Where the numbers come from
-- 580: 8f. The peak check as SKILL.md runs it (step 8f)
+- 146: Which proteins: the ONE rule (`select_targets`)
+- 161: Mass tolerance: DIA-NN's own, never a fixed number
+- 184: What the document copies from the search
+- 252: The container
+- 280: The jobs
+- 423: What it delivers (`<S>/output/skyline/`)
+- 515: Targeted follow-up list (PRM / SRM): Core staff, on request
+- 564: Where the numbers come from
+- 581: 8f. The peak check as SKILL.md runs it (step 8f)
 <!-- /contents -->
 
 ## What it is, and what it is not (the wording is fixed)
@@ -118,8 +118,9 @@ commands on a login node. Everything heavy runs in the three jobs.
 - `--acquisition-json`: `detect_acquisition.py`'s output for the runs (default: the session's
   `input/acquisition.json`). It says whether Skyline must demultiplex them, which sets the import
   jobs' time limit (see "Staggered windows" under The jobs).
-- `--partition / --account / --qos`: the queue (default: the skill's queue rule,
-  `run_search.slurm_queue`).
+- `--partition / --account / --qos`: the queue (default: Core policy for a helper job,
+  `run_search.helper_job_queue`: `publicgrp/low` with `--requeue` when you have it and it has idle
+  CPUs, else the skill's usual queue rule, `run_search.slurm_queue`; a named queue always wins).
 - `--replan`: plan again although the last plan has not written its result. Its jobs still
   running are cancelled first: only the ids `skyline_work/jobs.txt` names, and only those SLURM
   (`sacct`) says are yours, named as this step's jobs (`sky_*`) and not finished. When that cannot

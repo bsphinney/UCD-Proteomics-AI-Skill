@@ -4215,5 +4215,36 @@ class TestReinjectionsAllReachTheDE(unittest.TestCase):
                                        f"from counting as 2 samples")
 
 
+class TheKeySaveLineIsQuotedAsTheCodeHasIt(unittest.TestCase):
+    """core_submission.SAVE_KEY_LINE is the one definition of the line staff paste to save their
+    CoreOmics key; SKILL.md and the references quote it word for word. A quote edited alone would
+    leave staff saving the key with an old line, so every quote must equal one of the code's values."""
+
+    def quotes(self):
+        skill = os.path.dirname(HERE)
+        files = [os.path.join(skill, "SKILL.md")]
+        refs = os.path.join(skill, "references")
+        files += [os.path.join(refs, f) for f in sorted(os.listdir(refs)) if f.endswith(".md")]
+        out = []
+        for f in files:
+            with open(f, encoding="utf-8") as h:
+                for n, line in enumerate(h, 1):
+                    t = line.strip()
+                    if t.startswith("read -rs TOK") and ".coreomics_token" in t:
+                        out.append((os.path.basename(f), n, t))
+        return out
+
+    def test_every_quote_is_one_of_the_codes_lines(self):
+        quotes = self.quotes()
+        self.assertTrue(quotes, "no key-save line found in the docs: the search pattern is stale")
+        for name, n, t in quotes:
+            self.assertIn(t, cs.SAVE_KEY_LINE.values(), f"{name}:{n} differs from SAVE_KEY_LINE")
+
+    def test_both_platforms_lines_are_documented(self):
+        seen = {t for _, _, t in self.quotes()}
+        for platform, line in cs.SAVE_KEY_LINE.items():
+            self.assertIn(line, seen, f"the {platform} line is in no reference file")
+
+
 if __name__ == "__main__":
     unittest.main()
