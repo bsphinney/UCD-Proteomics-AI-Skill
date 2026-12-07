@@ -10,22 +10,22 @@ bundle's `de.method` says `maxlfq`).
 - 31: Invocation
 - 103: `--method dpc` (limpa DPC-Quant + limma) — DE-LIMP default, use with DIA-NN
 - 122: `--method maxlfq` (MaxLFQ + limma) — use with Sage/FragPipe (or DIA-NN MaxLFQ)
-- 223: DE-input contract (§8.3)
-- 228: Design matrix
-- 280: Paired / repeated designs — `--block <column>`
-- 400: Method choice — limpa/DPC is the default
-- 436: Normalised or non-normalised quantities: the experiment type and the data check
-- 536: Contaminant filter (both paths, on by default)
-- 632: Coverage filter (maxlfq path)
-- 646: Provenance (self-describing — DE-LIMP architectural rule #1)
-- 659: Top-protein violins (`make_figures.R` → `violin_top_<contrast>.png`)
-- 690: Citations (verified June 2026)
-- 708: Less-used flags
-- 712: Step 8: the normalisation check and the final DE
-- 819: Step 8: blocks and numeric covariates
-- 852: Step 8: keratin samples and contaminants
-- 888: Step 8: the method, what `run_de.R` writes, QuantUMS
-- 960: 8b. Figures, and what counts as significant (step 8b)
+- 238: DE-input contract (§8.3)
+- 243: Design matrix
+- 295: Paired / repeated designs — `--block <column>`
+- 415: Method choice — limpa/DPC is the default
+- 451: Normalised or non-normalised quantities: the experiment type and the data check
+- 551: Contaminant filter (both paths, on by default)
+- 647: Coverage filter (maxlfq path)
+- 661: Provenance (self-describing — DE-LIMP architectural rule #1)
+- 674: Top-protein violins (`make_figures.R` → `violin_top_<contrast>.png`)
+- 705: Citations (verified June 2026)
+- 723: Less-used flags
+- 727: Step 8: the normalisation check and the final DE
+- 834: Step 8: blocks and numeric covariates
+- 867: Step 8: keratin samples and contaminants
+- 903: Step 8: the method, what `run_de.R` writes, QuantUMS
+- 975: 8b. Figures, and what counts as significant (step 8b)
 <!-- /contents -->
 
 ## Invocation
@@ -197,8 +197,23 @@ when `--adapt-only` fails or still declares nothing (the old report is put back)
 report has engine output beside it but no search record, and in a **finalized session**
 (`output/FINALIZED.json`): that is never written to; re-run in a new session (`session.py init
 --reanalysis-of <prior> --beside`). A report DIA-NN wrote, or one that declares itself, is not
-touched. A report with no search record and no engine output beside it, so nothing to say where it
-came from, is read as before.
+touched.
+
+**A report with no search record and no engine output beside it** (copied on its own) runs, and
+its columns say who wrote it. DIA-NN writes columns that none of the skill's converters write
+(`readapt_report.py DIANN_ONLY_COLUMNS`: `iRT`, `Predicted.RT`, `Predicted.iRT`, `RT.Start`,
+`RT.Stop`, `Ms1.Area`, `Ms1.Profile.Corr`, `Mass.Evidence`, `Genes.MaxLFQ`,
+`Genes.MaxLFQ.Unique`). A report with at least two of them is DIA-NN's and is described as
+before. Without them, nothing identifies the engine: the DE runs exactly as before, but it does
+not name DIA-NN. `de_provenance.json` `report_origin` records `engine: unrecorded`,
+`recorded: false` and the evidence. methods.txt shows a `Report engine : NOT RECORDED [confirm]`
+line, and the pipeline reads "Report protein quantities (search engine not recorded) + limma".
+The Methods (`make_methods.py`) say the engine that wrote the report is not recorded, and give
+the evidence. The records come first, the columns last: a search record naming another engine
+still asks for the re-adapt, whatever the columns. A `.tsv` report is not asked about (no
+converter writes one) and is read as DIA-NN's, as before. Every DE records `report_origin`
+(`declared`, `DIA-NN` or `unrecorded`). The protein screen still refuses a report that declares
+nothing, unless DIA-NN's log or the search record names DIA-NN.
 
 **The other adapters declare too, at level `protein`**:
 - `adapt_fragpipe_dda`: FragPipe/IonQuant MaxLFQ from `combined_protein.tsv`, with the

@@ -71,8 +71,11 @@ diann_kept_quant <- function(cq, requantified) {
 # of DIA-NN's --cont-quant-exclude, applied here" for every engine, and a Sage or FragPipe reader
 # took that to mean DIA-NN had run. `engine`: NULL for a DIA-NN report (the rule IS the one that
 # flag uses), else the label the engine's report declares ("Sage", "FragPipe IonQuant MaxLFQ").
-contaminant_rule_origin <- function(engine = NULL) {
-  if (is.null(engine)) "the rule of DIA-NN's --cont-quant-exclude, applied here"
+# recorded = FALSE: nothing identifies the engine that wrote the report (readapt_report.py check).
+contaminant_rule_origin <- function(engine = NULL, recorded = TRUE) {
+  if (!isTRUE(recorded))
+    "applied here, in the DE step, to a report whose search engine is not recorded"
+  else if (is.null(engine)) "the rule of DIA-NN's --cont-quant-exclude, applied here"
   else sprintf("applied here, in the DE step, to the %s report", engine)
 }
 # Where a precursor's accessions are read from, most complete first. Protein.Ids lists

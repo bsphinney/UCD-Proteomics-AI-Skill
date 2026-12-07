@@ -2,3 +2,7 @@ __pycache__/
 *.pyc
 .pytest_cache/
 .DS_Store
+
+# Local agent state (oh-my-claudecode, Claude Code worktrees): never committed
+.omc/
+.claude/
