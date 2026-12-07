@@ -60,16 +60,56 @@ declared_column <- function(declared, name) {
   if (is.character(v) && length(v) == 1 && nzchar(v)) v else NULL
 }
 
+# The caveat of a DE on a report nothing identifies (both routes: maxlfq_descriptor, run_de.R's dpc
+# descriptor). `why`: readapt_report.py's reason, from the report's own records and columns.
+unrecorded_engine_caveat <- function(why) sprintf(paste(
+  "The search engine that wrote this report is not recorded (%s), so what its quantities are --",
+  "and how they were computed, filtered and normalised -- is not known here. Confirm the engine",
+  "from the search's own records before reporting these results."), why)
+
 # THE description of this path's quantification (architectural rule 1): methods.txt,
 # de_provenance.json, make_methods.py, the report, the AI brief and the reproducibility log all
 # read it; none of them names a quantification of its own. A report that declares PEPTIDE-level
 # rows (Sage) is rolled up below as the highest row per protein and run, and says exactly that.
 # `cq`: diann_cont_quant_exclude() for the report (contaminants.R), read only for an undeclared
 # (DIA-NN) report -- what its PG.MaxLFQ left out is said from how DIA-NN actually ran.
-maxlfq_descriptor <- function(declared = NULL, cq = NULL) {
+# `unrecorded`: for an undeclared report nothing identifies (readapt_report.py check: engine
+# "unrecorded"), why nothing does -- the record and the Methods then say the engine that wrote the
+# report is not recorded, and name no engine; NULL for DIA-NN's own report.
+maxlfq_descriptor <- function(declared = NULL, cq = NULL, unrecorded = NULL) {
   de_engine <- "limma::lmFit -> contrasts.fit -> eBayes (NA-tolerant per row)"
   missing_policy <- paste("NAs left in place; limma drops them per row.",
                           "All-missing-in-one-condition proteins are on/off calls.")
+  if (is.null(declared) && !is.null(unrecorded)) {
+    return(list(
+      pipeline_id    = "maxlfq",
+      display_label  = "Report protein quantities (search engine not recorded) + limma",
+      # the report's protein quantity as it is: the contaminant filter decides which rows reach
+      # the matrix, never what the engine put in a quantity
+      requantified_from_precursors = FALSE,
+      kept_contaminant_quant = paste(
+        "Their quantities are the report's own protein quantities, used as reported (not",
+        "re-derived here); which search engine made them, and whether it left those entries'",
+        "peptides out of them, is not recorded."),
+      kept_keratin_under_quantified = NA,
+      contaminant_rule_origin = contaminant_rule_origin(recorded = FALSE),
+      rollup_method  = paste(
+        "protein intensity = the report's PG.MaxLFQ column, used as it is (one value per protein",
+        "and run; no re-rollup here); the search engine that wrote the report is not recorded,",
+        "so neither is how that column was computed"),
+      report_engine_recorded = FALSE,
+      de_engine      = de_engine,
+      missing_policy = missing_policy,
+      caveat = unrecorded_engine_caveat(unrecorded),
+      plain_language = paste(
+        "**Report protein quantities + limma**: the protein quantities in the search report are",
+        "compared between groups with limma's empirical-Bayes-moderated statistics. Which search",
+        "engine made them is not recorded. Missing values are left in place and handled per",
+        "protein."),
+      citation = paste("Quantification: the report's protein quantities (search engine not",
+                       "recorded). DE: limma (Ritchie et al. 2015, NAR 43:e47).")
+    ))
+  }
   if (!is.null(declared) && identical(declared$level, "peptide")) {
     return(list(
       pipeline_id    = "peptide_max",
@@ -183,6 +223,8 @@ report_is_unnormalised <- function(ds, cols) {
 #   quantities   "normalised" | "raw"                                (run_de.R --quantities)
 #   declared     declared_quantity() of the report; NULL for a DIA-NN report
 #   dia_nn_norm  a DIA-NN report's list(no_norm = TRUE / FALSE / NA, source); NULL otherwise
+#   unrecorded   TRUE for an undeclared report nothing identifies (readapt_report.py check): the
+#                step is decided exactly as for a DIA-NN report, but `why` names no engine
 # auto: DIA-NN's normalised PG.MaxLFQ gets no second step (2.14.2, I20: a quantile step on top of
 # it gave 61% wrong calls on the PXD063416 4 m/z benchmark); a --no-norm search's PG.MaxLFQ gets
 # quantile, its only between-run normalisation; not recorded gets none, tagged [confirm] (DIA-NN
@@ -194,7 +236,7 @@ report_is_unnormalised <- function(ds, cols) {
 # -> list(method = "none" | "quantile" | "median", why, requested = between_run)
 BETWEEN_RUN_CHOICES <- c("auto", "none", "quantile", "median")
 maxlfq_between_run <- function(between_run = "auto", quantities = "normalised", declared = NULL,
-                               dia_nn_norm = NULL) {
+                               dia_nn_norm = NULL, unrecorded = FALSE) {
   if (!is.character(between_run) || length(between_run) != 1 ||
       !between_run %in% BETWEEN_RUN_CHOICES)
     stop("--between-run must be one of ",
@@ -217,6 +259,16 @@ maxlfq_between_run <- function(between_run = "auto", quantities = "normalised", 
     return(list(method = "quantile", requested = "auto", why = paste(
       "quantile normalisation (limma::normalizeBetweenArrays) of the engine's quantities")))
   nn <- dia_nn_norm$no_norm
+  if (isTRUE(unrecorded))
+    return(if (isTRUE(nn)) list(method = "quantile", requested = "auto", why = paste(
+      "the only between-run normalisation: the report's quantities carry none",
+      "(the search engine that wrote it is not recorded)"))
+      else if (isFALSE(nn)) list(method = "none", requested = "auto", why = paste(
+        "the report's quantities already carry a cross-run normalisation; no second step (the",
+        "search engine that wrote it is not recorded)"))
+      else list(method = "none", requested = "auto", why = paste(
+        "no step here; the search engine that wrote the report is not recorded, so whether its",
+        "quantities carry a cross-run normalisation is NOT RECORDED [confirm]")))
   if (isTRUE(nn))
     return(list(method = "quantile", requested = "auto",
                 why = "the only between-run normalisation: the search ran with --no-norm"))
@@ -231,15 +283,30 @@ maxlfq_between_run <- function(between_run = "auto", quantities = "normalised", 
 # The Methods' words for the between-run normalisation the route applied (descriptor
 # `normalisation`): what the quantities carried before this step, then the step -- built from
 # maxlfq_between_run()'s answer `br`, never decided here.
-maxlfq_normalisation_text <- function(br, quantities, declared = NULL, dia_nn_norm = NULL) {
+maxlfq_normalisation_text <- function(br, quantities, declared = NULL, dia_nn_norm = NULL,
+                                      unrecorded = FALSE) {
+  unrec <- is.null(declared) && isTRUE(unrecorded)
   if (identical(quantities, "raw"))
-    return("none: PG.MaxLFQ of a DIA-NN report searched with --no-norm, no quantile step")
+    return(if (unrec) paste("none: the report's non-normalised PG.MaxLFQ (its Precursor.Normalised",
+                            "equals its Precursor.Quantity; the search engine that wrote it is not",
+                            "recorded), no quantile step")
+           else "none: PG.MaxLFQ of a DIA-NN report searched with --no-norm, no quantile step")
   step <- switch(br$method,
                  quantile = "quantile normalisation (limma::normalizeBetweenArrays)",
                  median = paste("median centring (each run's log2 values shifted so that its",
                                 "median is the median of the run medians)"),
                  none = NULL)
   nn <- dia_nn_norm$no_norm
+  if (unrec) {
+    carried <- if (isTRUE(nn)) "the report's PG.MaxLFQ carries no cross-run normalisation"
+               else if (isFALSE(nn)) "the report's PG.MaxLFQ already carries a cross-run normalisation"
+               else "whether the report's PG.MaxLFQ carries a cross-run normalisation is NOT RECORDED [confirm]"
+    txt <- paste0(if (is.null(step)) "no between-run step here" else step, "; ", carried,
+                  " (the search engine that wrote the report is not recorded)")
+    if (!identical(br$requested, "auto"))
+      txt <- sprintf("%s (--between-run %s, chosen for this DE)", txt, br$requested)
+    return(txt)
+  }
   # what the engine itself did across runs, as its config records it (run_search.py declares
   # `engine_normalisation` for FragPipe IonQuant and AlphaDIA): said before this DE's step, so
   # the Methods never leave out the first of two normalisations (C2 statistician M2)
@@ -274,10 +341,14 @@ maxlfq_normalisation_text <- function(br, quantities, declared = NULL, dia_nn_no
 # from its provenance (run_de.R asks normalization_check.py searched_no_norm). NULL no_norm: not
 # recorded, and a normalised MaxLFQ then reads it from the data (report_is_unnormalised).
 # `between_run`: run_de.R --between-run, decided by maxlfq_between_run() (above).
+# `unrecorded`: why nothing identifies the engine that wrote an undeclared report (readapt_report.py
+# check, engine "unrecorded"), else NULL. It changes only the words (maxlfq_descriptor), never the
+# numbers: the report is read and filtered exactly as before.
 build_maxlfq <- function(report_path, format = "parquet", q_cutoff = 0.01,
                          eq_cutoff = 0, pgq_cutoff = 0, keep_runs = NULL,
                          drop_contaminants = TRUE, contaminant_exempt = NULL,
-                         quantities = "normalised", no_norm = NULL, between_run = "auto") {
+                         quantities = "normalised", no_norm = NULL, between_run = "auto",
+                         unrecorded = NULL) {
   stopifnot(requireNamespace("dplyr", quietly = TRUE),
             requireNamespace("tidyr", quietly = TRUE))
 
@@ -290,6 +361,8 @@ build_maxlfq <- function(report_path, format = "parquet", q_cutoff = 0.01,
     cols <- names(ds)
   }
   declared <- if (identical(format, "parquet")) declared_quantity(ds) else NULL
+  if (!is.null(declared)) unrecorded <- NULL           # a declaration says who wrote it
+  unrec <- !is.null(unrecorded)
   per_peptide <- identical(declared$level, "peptide")
   # The between-run step (maxlfq_between_run, THE rule): a raw request is decided -- or refused --
   # before the report is read; a normalised one needs what PG.MaxLFQ carries (dia_nn_norm, below).
@@ -336,7 +409,7 @@ build_maxlfq <- function(report_path, format = "parquet", q_cutoff = 0.01,
     }
     dia_nn_norm <- list(no_norm = if (is.null(nn)) NA else nn, source = src)
   }
-  if (is.null(br)) br <- maxlfq_between_run(between_run, quantities, declared, dia_nn_norm)
+  if (is.null(br)) br <- maxlfq_between_run(between_run, quantities, declared, dia_nn_norm, unrec)
 
   needed   <- c("Run", "Protein.Group", "PG.MaxLFQ", DIANN_FDR_REQUIRED)
   # DIANN_FDR_OPTIONAL is optional only because older reports lack those columns,
@@ -541,13 +614,14 @@ build_maxlfq <- function(report_path, format = "parquet", q_cutoff = 0.01,
     # that filters on a column the run never had.
     q_columns = q_columns,
     descriptor = c(maxlfq_descriptor(declared,
-                                     if (is.null(declared)) diann_cont_quant_exclude(report_path)),
+                                     if (is.null(declared) && !unrec) diann_cont_quant_exclude(report_path),
+                                     unrecorded),
                    list(quantities = quantities,
                         # the step this run applied and why (maxlfq_between_run), and the
                         # Methods' words for it, built from that answer
                         between_run = br,
                         normalisation = maxlfq_normalisation_text(br, quantities, declared,
-                                                                  dia_nn_norm),
+                                                                  dia_nn_norm, unrec),
                         dia_nn_normalisation = dia_nn_norm)),
     # what the report declared about itself, verbatim, for the record
     declared_quantity = declared

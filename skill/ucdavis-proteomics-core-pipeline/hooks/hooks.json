@@ -1,6 +1,17 @@
 {
-  "description": "Save the analysis conversation into its session before a compaction and when the session ends (scripts/transcript_hook.py). A no-op unless session.py / save_transcript.py recorded this Claude Code session for an analysis; it never blocks and never fails the session. Stop: reminds the agent once, with the finish checklist, when an analysis it ran has finish items missing (scripts/finish_stop_hook.py); silent otherwise, never fails the turn.",
+  "description": "Save the analysis conversation into its session before a compaction and when the session ends (scripts/transcript_hook.py). A no-op unless session.py / save_transcript.py recorded this Claude Code session for an analysis; it never blocks and never fails the session. Stop: reminds the agent once, with the finish checklist, when an analysis it ran has finish items missing (scripts/finish_stop_hook.py); silent otherwise, never fails the turn. SessionStart: prints the update notice when a newer skill release exists (scripts/skill_version.py --update-notice: cached ~12 h, 3 s fetch limit, silent offline and when up to date).",
   "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/skill_version.py\" --update-notice || python \"${CLAUDE_PLUGIN_ROOT}/scripts/skill_version.py\" --update-notice",
+            "timeout": 20
+          }
+        ]
+      }
+    ],
     "PreCompact": [
       {
         "hooks": [

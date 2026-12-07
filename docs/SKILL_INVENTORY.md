@@ -16,7 +16,7 @@ What Claude Code installs and reads first.
 |---|---|---|---|---|
 | `SKILL.md` | skill instructions | The UC Davis Proteomics Core's analysis pipeline, from raw mass-spec files to the report. | access.md; anomaly-checks.md; board.md; core-submissions.md; de-analysis.md; denovo.md; diann_parallel.md; environment.md; fran.md; install.md; no-de-route.md; notes.md; notifications.md; outputs.md; parameters.md; podcast.md; search-engines.md; silac.md; skill-issues.md; skyline.md; slack-collab.md; study-questions.md; watcher.md | read by Claude when the skill starts |
 | `.claude-plugin/plugin.json` | plugin manifest | UC Davis Proteomics Core pipeline — end-to-end proteomics search + differential expression from raw mass-spec data. | access.md; outputs.md; parameters.md; reproducibility.md | read by Claude Code when it installs or updates the plugin |
-| `hooks/hooks.json` | plugin hook | Save the analysis conversation into its session before a compaction and when the session ends (scripts/transcript_hook.py). | outputs.md | run by Claude Code at the events it names |
+| `hooks/hooks.json` | plugin hook | Save the analysis conversation into its session before a compaction and when the session ends (scripts/transcript_hook.py). | access.md; outputs.md | run by Claude Code at the events it names |
 
 ## Staff only
 
@@ -61,7 +61,7 @@ Installing the toolchain and the pinned engines, checking the environment, and k
 | `scripts/setup.sh` | shell | One-shot environment bootstrap for the proteomics-pipeline skill. | SKILL.md (Golden rules (do not violate); 0a. Access & environment; 0. Is this skill current? Then one-time setup); access.md; de-analysis.md; environment.md; install.md; podcast.md; reproducibility.md; search-engines.md; set-tests.md; skyline.md | run directly (a command in the docs); also used by compare_searches.py, detect_acquisition.py, ensure_dotnet8.sh, make_figures.R +9 more |
 | `scripts/setup_colima.sh` | shell | Give an Apple-silicon Mac a running Docker engine that can run DIA-NN's linux/amd64 image fast, from the terminal, with no licence terms: Colima (a Lima VM) with Apple's virtualization framework (vz) and Rosetta. | install.md | only used by other scripts: build_diann_docker.sh, diann_docker.sh, setup.sh |
 | `scripts/skill_version.R` | R | R mirror of skill_version.py, the ONE reader of this skill's version (.claude-plugin/plugin.json beside scripts/). | – | only used by other scripts: make_screen_data.R, run_de.R, run_sets.R, run_silac.R |
-| `scripts/skill_version.py` | Python | The ONE reader of this skill's version: .claude-plugin/plugin.json beside scripts/. | access.md; notes.md; slack-collab.md | only used by other scripts: box_save.py, core_submission.py, credit.py, make_analysis_html.py +7 more |
+| `scripts/skill_version.py` | Python | The ONE reader of this skill's version: .claude-plugin/plugin.json beside scripts/. | access.md; notes.md; slack-collab.md | run by the plugin hook (hooks/hooks.json); also used by box_save.py, core_submission.py, credit.py, make_analysis_html.py +7 more |
 | `scripts/skill_version.sh` | shell | skill_version.py for bash, and the check that HIVE runs the same skill as this computer, and the Core's current release. | SKILL.md (0. Is this skill current? Then one-time setup); access.md; install.md; notes.md; slack-collab.md; watcher.md | run directly (a command in the docs); also used by bump_version.py, core_sync.sh, report_issue.sh, setup.sh |
 
 ## Cluster and transport

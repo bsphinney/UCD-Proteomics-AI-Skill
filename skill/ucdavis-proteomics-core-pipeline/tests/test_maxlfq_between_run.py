@@ -94,6 +94,10 @@ def write_report(out, normalised=True, quant_columns=True, declared=None, n_prot
                     rows[c].append(0.001)
     if not quant_columns:
         del rows["Precursor.Quantity"], rows["Precursor.Normalised"]
+    # two of the columns only DIA-NN writes (readapt_report.DIANN_ONLY_COLUMNS): with no log
+    # beside it, they are what shows this synthetic report is DIA-NN's
+    rows["iRT"] = [50.0] * len(rows["Run"])
+    rows["Predicted.RT"] = [30.0] * len(rows["Run"])
     t = pa.table(rows)
     if declared:
         t = t.replace_schema_metadata(declared)

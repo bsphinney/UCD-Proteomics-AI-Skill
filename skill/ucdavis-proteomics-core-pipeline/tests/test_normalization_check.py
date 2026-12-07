@@ -121,6 +121,10 @@ def make_report(out, case, seed=7, n_bg=120, runs_per=3, no_norm=False):
     for p, r, v in zip(rows["Protein.Group"], rows["Run"], rows["Precursor.Normalised"]):
         pgq[(p, r)] = pgq.get((p, r), 0) + v
     rows["PG.MaxLFQ"] = [pgq[(p, r)] for p, r in zip(rows["Protein.Group"], rows["Run"])]
+    # two of the columns only DIA-NN writes (readapt_report.DIANN_ONLY_COLUMNS): with no log
+    # beside it, they are what shows this synthetic report is DIA-NN's
+    rows["iRT"] = [50.0] * len(rows["Run"])
+    rows["Predicted.RT"] = [30.0] * len(rows["Run"])
     report = os.path.join(out, "report.parquet")
     pq.write_table(pa.table(rows), report)
     cond = os.path.join(out, "conditions.csv")

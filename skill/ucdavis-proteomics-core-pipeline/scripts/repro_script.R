@@ -122,7 +122,10 @@ write_repro_script <- function(path,
   cont_col <- if (cont_on) contaminants$id_column else NULL
   cont_hdr <- if (cont_on) c(
     .hdr(sprintf("Remove contaminants: any precursor mapping to a '%s' entry", contaminants$tag)),
-    if (is.null(descriptor$report_engine))
+    if (isFALSE(descriptor$report_engine_recorded))
+      sprintf("#     (%s -- the rule applied here; the report's search engine is not recorded). They must not enter",
+              cont_col)
+    else if (is.null(descriptor$report_engine))
       sprintf("#     (%s -- DIA-NN's --cont-quant-exclude rule). They must not enter", cont_col)
     else sprintf("#     (%s -- the rule applied here to the %s report). They must not enter", cont_col,
                  descriptor$report_engine),
@@ -253,15 +256,21 @@ write_repro_script <- function(path,
     # A quantity column other than limpa's default (--quantities raw reads DIA-NN's non-normalised
     # Precursor.Quantity): passed under this limpa's name for the argument, as limpa_compat.R does.
     raw_int <- !is.null(intensity_column) && !identical(intensity_column, "Precursor.Normalised")
+    # a report nothing identifies (run_de.R report_origin): its engine is named nowhere
+    unrec <- isFALSE(descriptor$report_engine_recorded)
     int_lines <- if (raw_int) c(
-      sprintf("#     Quantities: %s (%s's non-normalised precursor quantity; limpa", intensity_column,
-              if (is.null(descriptor$report_engine)) "DIA-NN" else descriptor$report_engine),
+      sprintf("#     Quantities: %s (%s non-normalised precursor quantity; limpa", intensity_column,
+              if (unrec) "the report's" else if (is.null(descriptor$report_engine)) "DIA-NN's"
+              else paste0(descriptor$report_engine, "'s")),
       "#     normalises nothing between runs). limpa >= 1.4 names the argument intensity.column,",
       "#     1.2.x qty.column.",
       "int_arg <- intersect(c('intensity.column', 'qty.column'), names(formals(limpa::readDIANN)))[1]")
     int_list <- if (raw_int) sprintf(", setNames(list(%s), int_arg)", .rq(intensity_column)) else ""
     L <- c(L,
-      if (is.null(descriptor$report_engine)) c(
+      if (unrec) c(
+        "# --- 1. Read the report (its search engine is not recorded), applying the -----",
+        "#     identification FDR cutoffs: PG.Q.Value at 0.05, the rest at --q-cutoff.")
+      else if (is.null(descriptor$report_engine)) c(
         "# --- 1. Read the DIA-NN report, applying the identification FDR cutoffs ------",
         "#     PG.Q.Value uses DIA-NN's recommended 0.05; the rest use --q-cutoff.")
       else c(

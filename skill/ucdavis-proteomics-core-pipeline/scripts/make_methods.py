@@ -2639,6 +2639,12 @@ def de_paragraph(prov, srec=None):
         return f" ({', '.join(bits)})" if bits else ""
     s = [f"Differential expression was analysed with "
          f"{prov.get('display_label') or NOT_RECORDED}{fmt_pkgs(prov)}."]
+    # run_de.R's report_origin (readapt_report.py's check): recorded false = nothing identifies the
+    # search engine that wrote the report -- said, with the record's evidence, never a guessed name
+    origin = prov.get("report_origin") if isinstance(prov.get("report_origin"), dict) else {}
+    if origin.get("recorded") is False:
+        s.append(f"Search engine that wrote the analysed report: {NOT_RECORDED} "
+                 f"({origin.get('evidence') or 'no evidence recorded'}).")
     left_out = de_runs_left_out_sentence(prov)
     if left_out:
         s.append(left_out)

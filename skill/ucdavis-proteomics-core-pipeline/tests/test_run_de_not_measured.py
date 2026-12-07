@@ -68,7 +68,9 @@ add <- function(pg, prec, base, only = NULL, effB = 0) {
       Protein.Group = pg, Protein.Ids = pg, Protein.Names = paste0(pg, "_X"), Genes = sub("P0*", "G", pg),
       Proteotypic = 1L, Precursor.Normalised = int, Precursor.Quantity = int,
       Q.Value = 0.001, Lib.Q.Value = 0.001, Lib.PG.Q.Value = 0.001, PG.Q.Value = 0.001,
-      Global.Q.Value = 0.001, Global.PG.Q.Value = 0.001, stringsAsFactors = FALSE)
+      Global.Q.Value = 0.001, Global.PG.Q.Value = 0.001,
+      # two columns only DIA-NN writes (readapt_report.DIANN_ONLY_COLUMNS): DIA-NN's even with no log
+      iRT = 50, Predicted.RT = 30, stringsAsFactors = FALSE)
   }
 }
 for (i in 1:75) {

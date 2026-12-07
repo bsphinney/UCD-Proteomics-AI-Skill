@@ -11,12 +11,15 @@ stderr) when the report needs this; `run` is that command.
   python3 readapt_report.py check --report <report.parquet>   # JSON: {"action": proceed|readapt|stop, ...}
   python3 readapt_report.py run   --report <report.parquet>   # re-adapts, records it; exit 0, or 4 = stopped
 
-What `check` decides, in order (the report's own records, never its column names):
+What `check` decides, in order (the report's own records first; its columns only last):
   - not a parquet, or it declares its quantity ........................ proceed (as before)
   - DIA-NN wrote it (make_methods.report_written_by: its log beside the report, or the search
     record names DIA-NN) ............................................... proceed (as before)
-  - no search record (or one naming no engine), and no engine output beside the report ... proceed
-    (nothing says where it came from; read as before)
+  - no search record (or one naming no engine), and no engine output beside the report ... proceed,
+    and `engine` says who wrote it as far as the report itself shows: "DIA-NN" when it carries
+    at least MIN_DIANN_COLUMNS of DIANN_ONLY_COLUMNS (columns DIA-NN writes and none of the
+    skill's converters do), else "unrecorded" -- the DE then runs as before, but its record and
+    Methods say the engine is not recorded instead of naming DIA-NN
   - no search record, but an engine's output beside it; or the record cannot rebuild the command
     (tools, bundle, params file, FASTA or inputs not recorded); or the report is not
     <search folder>/report.parquet; or an engine run_search.py cannot adapt ....... stop
@@ -24,6 +27,11 @@ What `check` decides, in order (the report's own records, never its column names
     a new session (session.py init --reanalysis-of <prior> --beside); a delivered folder is never
     written to
   - otherwise ......................................................... readapt
+
+Every `proceed` answer carries `engine`: "declared" (the report says what it is), "DIA-NN" (its
+log, the search record, or its DIA-NN-only columns), "unrecorded" (none of these), or null for a
+report that is not a parquet (no adapter writes one: read as DIA-NN's, as before). run_de.R
+records it as de_provenance.json `report_origin`, which the Methods read.
 
 `run` moves the old report aside (diann_parallel.set_aside: report.parquet.stale-<time>, never
 deleted), runs the search's own run_search.py command again with --adapt-only, built from
@@ -51,6 +59,19 @@ EXIT_STOP = 4                      # distinct from run_de.R's own failures (1) a
 ADAPTERS = ("sage", "fragpipe", "alphadia", "radiant")
 # An engine's own output, beside a report that has no search record: evidence an adapter wrote it
 ENGINE_OUTPUTS = ("lfq.parquet", "combined_protein.tsv", "pg.matrix.parquet", "pg.matrix.tsv")
+# Columns DIA-NN writes in its report and none of the skill's converters write: run_search.py's
+# adapters (Sage, FragPipe DDA, AlphaDIA, Radiant: Run, Protein.Group, PG.MaxLFQ, the q-columns,
+# Protein.Names, Genes, Peptide.Id, a companion quantity -- before 2.9 only the first four kinds),
+# radiant_to_delimp.py (precursor columns, RT, PG.Quantity, Ms1.Apex.Area) and spectronaut_report.py
+# (precursor columns, RT, its own EG./FG./PG. columns). Every one of these is in DIA-NN's own
+# report.parquet, read from real ones on 2026-12-07 (two 72-column reports and a 71-column one
+# from an earlier release). A report carrying at least MIN_DIANN_COLUMNS of them was written by
+# DIA-NN; one stray column is not enough.
+DIANN_ONLY_COLUMNS = ("iRT", "Predicted.RT", "Predicted.iRT", "RT.Start", "RT.Stop", "Ms1.Area",
+                      "Ms1.Profile.Corr", "Mass.Evidence", "Genes.MaxLFQ", "Genes.MaxLFQ.Unique")
+MIN_DIANN_COLUMNS = 2
+# What `engine` says when nothing identifies the report's engine (de_provenance.json report_origin)
+UNRECORDED = "unrecorded"
 DEFAULT_TOOLS = os.path.join("~", ".proteomics-pipeline", "tools", "tools.json")   # SKILL.md step 5
 STEP = "8. differential expression (re-adapt)"
 SESSION_DEPTH = 4                  # how far above the search folder a session's files are looked for
@@ -93,6 +114,29 @@ def diann_wrote(report, search):
         if rec:
             return rec["source"]
     return None
+
+
+def diann_columns(report):
+    """-> (the DIANN_ONLY_COLUMNS the report carries, None) or (None, why they could not be read)."""
+    try:
+        import pyarrow.parquet as pq
+        names = set(pq.read_schema(report).names)
+    except Exception as e:                       # ImportError included: nothing read, said so
+        return None, f"its columns could not be read here ({e})"
+    return [c for c in DIANN_ONLY_COLUMNS if c in names], None
+
+
+def engine_from_columns(report, why):
+    """The last evidence asked, when no record says who wrote the report: its columns. -> the
+    proceed answer's (engine, why). `why`: what the records did not show, said in either case."""
+    have, err = diann_columns(report)
+    if have is not None and len(have) >= MIN_DIANN_COLUMNS:
+        return "DIA-NN", (f"{why}; but it carries columns only DIA-NN writes "
+                          f"({', '.join(have)}), so DIA-NN wrote it")
+    seen = err or (f"it carries {len(have)} of the columns that identify the program that wrote "
+                   f"it ({', '.join(have)}; {MIN_DIANN_COLUMNS} needed)" if have else
+                   "none of its columns identifies the program that wrote it")
+    return UNRECORDED, f"{why}; {seen}"
 
 
 def _up(path, n=SESSION_DEPTH):
@@ -139,21 +183,21 @@ def assess(report):
         return out
 
     if not (report.endswith(".parquet") and os.path.isfile(report)):
-        return done("proceed", "not a parquet report: nothing here declares anything")
+        return done("proceed", "not a parquet report: nothing here declares anything", engine=None)
     noarrow = None
     try:
         declared = declares_quantity(report)
     except ImportError as e:            # decided from the records below; stops only an adapter's report
         declared, noarrow = None, e
     except Exception as e:                                   # an unreadable parquet: run_de.R says so
-        return done("proceed", f"the report's metadata could not be read ({e}); the DE reads it")
+        return done("proceed", f"the report's metadata could not be read ({e})", engine=UNRECORDED)
     if declared:
-        return done("proceed", "the report declares its quantity")
+        return done("proceed", "the report declares its quantity", engine="declared")
     from session import search_folder_of, SEARCH_RECORD
     search = search_folder_of(report)
     src = diann_wrote(report, search)
     if src:
-        return done("proceed", f"DIA-NN wrote this report ({src})")
+        return done("proceed", f"DIA-NN wrote this report ({src})", engine="DIA-NN")
     prov = _json(os.path.join(search, SEARCH_RECORD))
     engine = str(prov.get("engine") or "").lower()
     cmd = f"python3 {shlex.quote(os.path.join(HERE, 'readapt_report.py'))} run --report {shlex.quote(report)}"
@@ -164,10 +208,15 @@ def assess(report):
                                 f"({SEARCH_RECORD}) to say how it was adapted. Run the search's own "
                                 f"run_search.py command again with --adapt-only, then the DE.",
                         command=manual_command({}, search))
-        return done("proceed", "nothing says who wrote this report: read as before")
+        eng, why = engine_from_columns(report, (
+            f"the report declares nothing, no search record ({SEARCH_RECORD}) and no search "
+            f"engine's log or output is beside it"))
+        return done("proceed", why, engine=eng)
     if not engine:
-        return done("proceed", "the search record names no engine: nothing says who wrote this "
-                               "report, read as before")
+        eng, why = engine_from_columns(report, (
+            f"the report declares nothing, the search record ({SEARCH_RECORD}) names no engine, "
+            f"and no search engine's log is beside it"))
+        return done("proceed", why, engine=eng)
     if noarrow is not None:
         return done("stop", f"the search record names {engine}, and what the report declares cannot "
                             f"be read here ({noarrow}). Install pyarrow for {sys.executable}, then "
