@@ -45,35 +45,6 @@ jobs:
           [ "$bad" -eq 0 ] || exit 1
           echo "all .sh parse"
 
-      # Stdlib only (unittest + sqlite3) on purpose -- no extra CI dependencies,
-      # so this stage cannot start failing because a pinned test package moved.
-      # R, the R packages the tests use, and pyarrow: without them the statistics tests (run_de.R,
-      # the contaminant census, the screen data) and the parquet tests SKIP here (609 skipped on
-      # 2026-12-04), so a change to an R script was never tested by this workflow.
-      - uses: r-lib/actions/setup-r@v2
-        with:
-          use-public-rspm: true
-      - name: Cache the R library
-        uses: actions/cache@v4
-        with:
-          path: ${{ env.R_LIBS_USER }}
-          key: r-lib-${{ runner.os }}-${{ hashFiles('.github/workflows/skill-checks.yml') }}
-      - name: R and Python packages the tests use
-        run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
-          python3 -m pip install --quiet pyarrow numpy scipy matplotlib
-          Rscript -e 'pk <- c("jsonlite","arrow","dplyr","tidyr","statmod","data.table","ggplot2","ggrepel","digest","pheatmap","nanoparquet","BiocManager"); miss <- setdiff(pk, rownames(installed.packages())); if (length(miss)) install.packages(miss)'
-          Rscript -e 'bp <- c("limma","limpa"); miss <- setdiff(bp, rownames(installed.packages())); if (length(miss)) BiocManager::install(miss, update = FALSE, ask = FALSE)'
-          Rscript -e 'for (p in c("jsonlite","arrow","dplyr","tidyr","statmod","limma","limpa")) if (!requireNamespace(p, quietly = TRUE)) stop("R package missing: ", p); cat(R.version.string, "limma", format(packageVersion("limma")), "limpa", format(packageVersion("limpa")), "\n")'
-
-      # The identifier guard's client-name and staff-name parts SKIP here, and say so: their
-      # private lists never leave the Core director's Mac (Ruling 93 -- no secret, no copy).
-      # SKILL_REQUIRE_CLIENT_NAMES is never set in CI; the merges are checked on the Mac with it.
-      - name: Python unit tests
-        run: |
-          python3 -m unittest discover \
-            -s skill/ucdavis-proteomics-core-pipeline/tests -v
-
       - name: Python scripts compile
         run: |
           python3 -m compileall -q skill/ucdavis-proteomics-core-pipeline/scripts/ \
@@ -147,3 +118,58 @@ jobs:
       # every shipped file has an entry, the page is current, no entry says "no description".
       - name: The skill inventory is complete and current
         run: python3 -m unittest discover -s tools -v
+
+  # The skill's unit tests, split by test file into parallel shards (tools/shard_tests.py: sorted
+  # files dealt out by weight, the same split in every job). The whole suite took 45-50 minutes in
+  # one job. tools/test_shard_tests.py checks the shards hold every test file exactly once and that
+  # the matrix below matches the shard count, so a test file cannot be skipped.
+  unit-tests:
+    runs-on: ubuntu-latest
+    name: Skill unit tests (shard ${{ matrix.shard }} of 6)
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+
+      # Stdlib only (unittest + sqlite3) on purpose -- no extra CI dependencies,
+      # so this stage cannot start failing because a pinned test package moved.
+      # R, the R packages the tests use, and pyarrow: without them the statistics tests (run_de.R,
+      # the contaminant census, the screen data) and the parquet tests SKIP here (609 skipped on
+      # 2026-12-04), so a change to an R script was never tested by this workflow.
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          use-public-rspm: true
+      - name: Cache the R library
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.R_LIBS_USER }}
+          key: r-lib-${{ runner.os }}-${{ hashFiles('.github/workflows/skill-checks.yml') }}
+      - name: R and Python packages the tests use
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
+          python3 -m pip install --quiet pyarrow numpy scipy matplotlib
+          Rscript -e 'pk <- c("jsonlite","arrow","dplyr","tidyr","statmod","data.table","ggplot2","ggrepel","digest","pheatmap","nanoparquet","BiocManager"); miss <- setdiff(pk, rownames(installed.packages())); if (length(miss)) install.packages(miss)'
+          Rscript -e 'bp <- c("limma","limpa"); miss <- setdiff(bp, rownames(installed.packages())); if (length(miss)) BiocManager::install(miss, update = FALSE, ask = FALSE)'
+          Rscript -e 'for (p in c("jsonlite","arrow","dplyr","tidyr","statmod","limma","limpa")) if (!requireNamespace(p, quietly = TRUE)) stop("R package missing: ", p); cat(R.version.string, "limma", format(packageVersion("limma")), "limpa", format(packageVersion("limpa")), "\n")'
+
+      # The identifier guard's client-name and staff-name parts SKIP here, and say so: their
+      # private lists never leave the Core director's Mac (Ruling 93 -- no secret, no copy).
+      # SKILL_REQUIRE_CLIENT_NAMES is never set in CI; the merges are checked on the Mac with it.
+      - name: Python unit tests (this shard)
+        run: python3 tools/shard_tests.py --of 6 --run ${{ matrix.shard }}
+
+  # One status for all the shards, so a single required check keeps working.
+  unit-tests-complete:
+    runs-on: ubuntu-latest
+    name: Skill unit tests (all shards)
+    needs: unit-tests
+    if: ${{ always() }}
+    steps:
+      - name: Every shard passed
+        run: |
+          [ "${{ needs.unit-tests.result }}" = "success" ] || { echo "::error::unit tests: ${{ needs.unit-tests.result }}"; exit 1; }
+          echo "all shards passed"
