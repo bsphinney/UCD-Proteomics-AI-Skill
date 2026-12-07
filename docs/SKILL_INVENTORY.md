@@ -268,4 +268,4 @@ Core service runs: the CoreOmics submission, high-throughput plates, delivery to
 
 ## Tests
 
-`tests/`: 389 files: 306 test files holding 6528 test methods, 14 shared helpers and 69 fixture files. Standard library only; run them with `python3 -m unittest discover -s skill/ucdavis-proteomics-core-pipeline/tests`.
+`tests/`: 390 files: 307 test files holding 6537 test methods, 14 shared helpers and 69 fixture files. Standard library only; run them with `python3 -m unittest discover -s skill/ucdavis-proteomics-core-pipeline/tests`.

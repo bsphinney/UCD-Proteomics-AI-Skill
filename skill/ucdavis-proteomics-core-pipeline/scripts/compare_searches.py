@@ -407,6 +407,8 @@ def main():
             p.pop(k, None)
     result = {"out": a.out, "q_cutoff": a.q, "searches": summaries, "pairs": pairs,
               "report": os.path.join(a.out, "SEARCH_COMPARISON.md")}
+    with open(os.path.join(a.out, "search_comparison.json"), "w") as fh:
+        json.dump(result, fh, indent=2)       # make_comparison_report.py reads the quantity labels
     print(json.dumps(result, indent=2))
 
 
