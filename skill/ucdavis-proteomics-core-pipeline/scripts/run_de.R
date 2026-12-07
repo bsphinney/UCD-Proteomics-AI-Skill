@@ -567,6 +567,17 @@ if (!identical(.ra$res$action, "proceed")) {
       sep = "", file = stderr())
   quit(save = "no", status = 4L)
 }
+# Who wrote the report, as that check found it (readapt_report.py `engine`: "declared", "DIA-NN"
+# -- its log, the search record, or columns only DIA-NN writes --, "unrecorded", or NULL for a
+# report that is not a parquet, read as DIA-NN's as before). Recorded as de_provenance.json
+# report_origin. An unrecorded engine changes the words only, never the numbers: the descriptor
+# (build_maxlfq.R maxlfq_descriptor; the dpc one below) and the Methods then say the engine that
+# wrote the report is not recorded, instead of naming DIA-NN.
+report_origin <- Filter(Negate(is.null), list(
+  engine = .ra$res$engine,
+  recorded = if (!is.null(.ra$res$engine)) !identical(.ra$res$engine, "unrecorded"),
+  evidence = .ra$res$why))
+origin_unrecorded <- if (isFALSE(report_origin$recorded)) .ra$res$why else NULL
 # The normalisation decision (normalization_check.py): the DE reads the quantities it decided --
 # never the other ones silently, in either direction -- and records the check. Its rule is
 # normalization_check.gate(), asked here. Without a check the record says it was not run.
@@ -964,9 +975,16 @@ if (method == "dpc") {
   .eng <- if (is.null(dpc_declared)) NULL else (dpc_declared$label %||% "the search engine")
   .src <- if (is.null(dpc_declared)) NULL else declared_column(dpc_declared, dpc_intensity)
   .qty <- .src %||% dpc_intensity
+  # an undeclared report nothing identifies (report_origin, above): described without naming DIA-NN
+  .unrec <- is.null(dpc_declared) && !is.null(origin_unrecorded)
   # what DIA-NN's own normalisation did with contaminant peptides, as the run recorded it; for a
   # declared report nothing records what its engine's normalisation did with them
-  .dk <- if (is.null(dpc_declared)) diann_kept_quant(diann_cont_quant_exclude(input), requantified = TRUE)
+  .dk <- if (.unrec) list(text = paste(
+           "Each protein's value is computed here from the precursors the filter kept, so those",
+           "peptides count in it; which search engine wrote the report, and whether its own",
+           "normalisation left the peptides of contaminant entries out, is not recorded."),
+           under_quantified = FALSE)
+         else if (is.null(dpc_declared)) diann_kept_quant(diann_cont_quant_exclude(input), requantified = TRUE)
          else list(text = sprintf(paste(
            "Each protein's value is computed here from the precursors the filter kept, so those",
            "peptides count in it; whether %s's own normalisation left the peptides of contaminant",
@@ -981,16 +999,27 @@ if (method == "dpc") {
     kept_keratin_under_quantified = .dk$under_quantified,
     # a DIA-NN precursor report: the filter's rule is that of DIA-NN's flag; a declared report:
     # the rule is applied here, to that engine's report
-    contaminant_rule_origin = contaminant_rule_origin(.eng),
+    contaminant_rule_origin = contaminant_rule_origin(.eng, recorded = !.unrec),
     report_engine = .eng,
+    report_engine_recorded = if (.unrec) FALSE,
     rollup_method = sprintf("DPC-Quant (Detection Probability Curve quantification, dpcCN) of %s",
-                            if (is.null(.eng)) dpc_intensity else sprintf("%s's %s", .eng, .src %||% "precursor quantity")),
+                            if (.unrec) sprintf(paste("the report's %s (the search engine that wrote",
+                                                      "the report is not recorded)"), dpc_intensity)
+                            else if (is.null(.eng)) dpc_intensity
+                            else sprintf("%s's %s", .eng, .src %||% "precursor quantity")),
     # a declared report's own identification FDR, what its q-columns hold, and its caveat
     identification_fdr = dpc_declared$identification, q_columns_role = dpc_declared$q_columns,
-    caveat = dpc_declared$caveat,
+    caveat = if (.unrec) unrecorded_engine_caveat(origin_unrecorded) else dpc_declared$caveat,
     # what the quantities are, and the only between-run normalisation they carry (limpa adds none)
     quantities = quantities,
-    normalisation = if (!is.null(.eng)) {
+    normalisation = if (.unrec) {
+      if (quantities == "raw")
+        sprintf(paste("none: the report's non-normalised precursor quantity, %s (the search engine",
+                      "that wrote it is not recorded; limpa applies no between-run normalisation)"), .qty)
+      else sprintf(paste("as the report gives it, %s: whether it carries a cross-run normalisation",
+                         "is NOT RECORDED [confirm] (the search engine that wrote it is not",
+                         "recorded); limpa applies none of its own"), .qty)
+    } else if (!is.null(.eng)) {
       if (quantities == "raw")
         sprintf("none: %s's non-normalised precursor quantity, %s (limpa applies no between-run normalisation)",
                 .eng, .qty)
@@ -1033,7 +1062,8 @@ if (method == "dpc") {
                      eq_cutoff = eq_cutoff, pgq_cutoff = pgq_cutoff,
                      keep_runs = keep_runs, drop_contaminants = !keep_contaminants,
                      contaminant_exempt = cont_exempt, quantities = quantities,
-                     no_norm = no_norm, between_run = between_run)
+                     no_norm = no_norm, between_run = between_run,
+                     unrecorded = origin_unrecorded)
   E         <- ml$E
   run_names <- colnames(E)
   genes     <- ml$genes
@@ -1755,6 +1785,9 @@ methods_txt <- c(
   "Differential expression — methods",
   strrep("=", 40), "",
   sprintf("Pipeline      : %s", descriptor$display_label),
+  # nothing identifies the engine that wrote the report (report_origin, from readapt_report.py)
+  if (isFALSE(report_origin$recorded))
+    sprintf("Report engine : NOT RECORDED [confirm] -- %s", report_origin$evidence),
   sprintf("Quantification: %s", descriptor$rollup_method),
   sprintf("DE engine     : %s", descriptor$de_engine),
   sprintf("Missing values: %s", descriptor$missing_policy),
@@ -1896,6 +1929,10 @@ prov <- list(
   q_columns_role = descriptor$q_columns_role,
   plain_language = descriptor$plain_language,
   declared_quantity = if (method == "maxlfq") ml$declared_quantity else dpc_declared,
+  # who wrote the report, as readapt_report.py's check found it: engine "declared" | "DIA-NN" |
+  # "unrecorded" (null: not a parquet, read as DIA-NN's), recorded (false = nothing identifies the
+  # engine: the Methods say so), and the evidence -- make_methods.py de_paragraph() reads it
+  report_origin = report_origin,
   method = method, q_cutoff = q_cutoff,
   # WHICH columns were filtered and at WHAT cutoff. q_cutoff alone stopped being
   # the whole story once PG.Q.Value took DIA-NN's recommended 0.05: a record

@@ -8,6 +8,11 @@ readapt_report.py first and refuses (exit 4, reason and exact command on stderr)
 re-adapts with run_search.py --adapt-only built from search_provenance.json, keeps the old report,
 and records the decision. A report DIA-NN wrote is untouched; a finalized session is never written to.
 
+A report copied on its own (no search record, no engine output beside it) runs: its DIA-NN-only
+columns (readapt_report.DIANN_ONLY_COLUMNS) say DIA-NN wrote it, and without them the DE record
+(de_provenance.json report_origin), methods.txt and the Methods say the engine is not recorded and
+never name DIA-NN (SKILL_OPEN_DEFECTS, fixed 2026-12-07).
+
 Synthetic Sage-shaped fixtures only (test_sage_de_describes_itself.write_sage_lfq). Needs pyarrow;
 the DE cases also need R with limma/arrow. Hermetic.
 """
@@ -211,6 +216,71 @@ class ReadaptUndeclaredReport(unittest.TestCase):
         self.assertIn("failed", r.stderr)
         self.assertEqual((sha(s.report), s.stale()), (before, []))
 
+    def alone(self, extra=()):
+        """The adapted report on its own: no search record, no engine output, no log beside it
+        (copied on its own), optionally with some DIA-NN-only columns added."""
+        s = self.make(record=False)
+        for f in ("lfq.parquet", "results.json"):
+            os.remove(os.path.join(s.search, f))
+        if extra:
+            tbl = pq.read_table(s.report)
+            for c in extra:
+                tbl = tbl.append_column(c, pa.array([1.0] * tbl.num_rows))
+            pq.write_table(tbl, s.report)
+        return s
+
+    def test_a_report_nothing_identifies_proceeds_as_unrecorded(self):
+        s = self.alone()
+        c = json.loads(readapt("check", "--report", s.report).stdout)
+        self.assertEqual((c["action"], c["engine"]), ("proceed", "unrecorded"), c)
+        self.assertNotIn("DIA-NN", c["why"])                     # the evidence the Methods quote
+
+    def test_one_diann_only_column_is_not_enough(self):
+        import readapt_report
+        s = self.alone(extra=readapt_report.DIANN_ONLY_COLUMNS[:readapt_report.MIN_DIANN_COLUMNS - 1])
+        c = json.loads(readapt("check", "--report", s.report).stdout)
+        self.assertEqual(c["engine"], "unrecorded", c)
+
+    def test_columns_only_diann_writes_identify_a_diann_report(self):
+        import readapt_report
+        cols = ("iRT", "Predicted.RT")
+        self.assertTrue(set(cols) <= set(readapt_report.DIANN_ONLY_COLUMNS))
+        s = self.alone(extra=cols)
+        c = json.loads(readapt("check", "--report", s.report).stdout)
+        self.assertEqual((c["action"], c["engine"]), ("proceed", "DIA-NN"), c)
+        self.assertIn("iRT, Predicted.RT", c["why"])
+
+    def test_columns_never_override_the_search_record(self):
+        """Records first: a Sage search record still asks for the re-adapt, whatever the columns."""
+        s = self.make()
+        tbl = pq.read_table(s.report)
+        for col in ("iRT", "Predicted.RT", "Ms1.Area"):
+            tbl = tbl.append_column(col, pa.array([1.0] * tbl.num_rows))
+        pq.write_table(tbl, s.report)
+        self.assertEqual(json.loads(readapt("check", "--report", s.report).stdout)["action"],
+                         "readapt")
+
+    def test_every_proceed_answer_names_its_engine(self):
+        s = self.make()
+        self.assertEqual(readapt("run", "--report", s.report).returncode, 0)
+        self.assertEqual(json.loads(readapt("check", "--report", s.report).stdout)["engine"],
+                         "declared")
+        tsv = os.path.join(s.tmp, "report.tsv")
+        with open(tsv, "w") as fh:
+            fh.write("Run\tProtein.Group\n")
+        self.assertIsNone(json.loads(readapt("check", "--report", tsv).stdout)["engine"])
+
+    def test_no_converter_writes_a_diann_only_column(self):
+        """The evidence the column rule rests on: no converter in the skill names one of them --
+        run_search.py's adapters, radiant_to_delimp.py and spectronaut_report.py, read as source."""
+        import re
+        import readapt_report
+        for name in ("run_search.py", "radiant_to_delimp.py", "spectronaut_report.py"):
+            src = open(os.path.join(SCRIPTS, name)).read()
+            for col in readapt_report.DIANN_ONLY_COLUMNS:
+                self.assertIsNone(re.search(r"[\"']%s[\"']" % re.escape(col), src),
+                                  f"{name} names {col}: it can no longer identify DIA-NN")
+
     def test_a_finalized_session_is_not_modified(self):
         s = self.make(finalized=True)
         before = sha(s.report)
@@ -254,6 +324,82 @@ class RunDeAsksFirst(unittest.TestCase):
         if not os.path.isfile(os.path.join(tmp, "conditions.csv")):
             self.skipTest("SYNTH_R writes no conditions.csv here")
         self.assertEqual(p.returncode, 0, p.stderr[-2000:])
+
+    def test_a_diann_report_without_its_log_is_still_diann_s(self):
+        """(a) A DIA-NN-layout report copied without its log: its DIA-NN-only columns (SYNTH_R
+        carries two) say who wrote it, and the DE is described as DIA-NN's, as before."""
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp, True)
+        rscript(f'OUT <- "{tmp}"\n' + SYNTH_R)
+        out = os.path.join(tmp, "de")
+        p = subprocess.run(["Rscript", os.path.join(SCRIPTS, "run_de.R"), "--input",
+                            os.path.join(tmp, "report.parquet"), "--metadata", "conditions.csv",
+                            "--method", "maxlfq", "--outdir", out],
+                           capture_output=True, text=True, cwd=tmp, timeout=600)
+        self.assertEqual(p.returncode, 0, p.stderr[-2000:])
+        prov = json.load(open(os.path.join(out, "de_provenance.json")))
+        self.assertEqual((prov["report_origin"]["engine"], prov["report_origin"]["recorded"]),
+                         ("DIA-NN", True), prov["report_origin"])
+        self.assertIn("iRT", prov["report_origin"]["evidence"])
+        self.assertEqual((prov["display_label"], prov["rollup_method"]),
+                         ("MaxLFQ + limma", "DIA-NN PG.MaxLFQ"))
+        methods = open(os.path.join(out, "methods.txt")).read()
+        self.assertIn("DIA-NN PG.MaxLFQ", methods)
+        self.assertNotIn("NOT RECORDED [confirm] --", methods)
+        import make_methods
+        self.assertNotIn("not recorded", make_methods.de_paragraph(prov).split(".")[1])
+
+    def test_a_report_nothing_identifies_runs_and_names_no_engine(self):
+        """(b) An adapted report made before 2.9, copied on its own (no declaration, no search
+        record, no engine output, no DIA-NN-only columns): the DE runs as before, but its record
+        and both Methods say the engine is not recorded and never name DIA-NN."""
+        s = Session(record=False)
+        self.addCleanup(shutil.rmtree, s.tmp, True)
+        for f in ("lfq.parquet", "results.json"):
+            os.remove(os.path.join(s.search, f))
+        out = os.path.join(s.tmp, "de")
+        p = s.de(out)
+        self.assertEqual(p.returncode, 0, p.stderr[-2000:])
+        prov = json.load(open(os.path.join(out, "de_provenance.json")))
+        self.assertEqual((prov["report_origin"]["engine"], prov["report_origin"]["recorded"]),
+                         ("unrecorded", False), prov["report_origin"])
+        self.assertIsNone(prov.get("declared_quantity"))
+        for k in ("display_label", "rollup_method", "citation", "caveat", "plain_language"):
+            self.assertNotIn("DIA-NN", prov[k], k)
+            self.assertIn("not recorded", prov[k], k)
+        methods = open(os.path.join(out, "methods.txt")).read()
+        self.assertNotIn("DIA-NN", methods)
+        self.assertIn("Report engine : NOT RECORDED [confirm]", methods)
+        import make_methods
+        para = make_methods.de_paragraph(prov)
+        self.assertNotIn("DIA-NN", para)
+        self.assertIn("Search engine that wrote the analysed report: " + make_methods.NOT_RECORDED,
+                      para)
+        self.assertIn(prov["report_origin"]["evidence"], para)       # worded from the record
+        self.assertNotIn("DIA-NN", open(os.path.join(out, "reproducibility_log.R")).read()
+                         if os.path.isfile(os.path.join(out, "reproducibility_log.R")) else "")
+
+    @unittest.skipUnless(r_has("limpa"), "needs R with limpa")
+    def test_a_precursor_report_nothing_identifies_is_not_named_diann_by_dpc(self):
+        """(b, dpc) The same rule on the precursor route: SYNTH_R without its DIA-NN-only columns
+        and without a log (radiant_to_delimp.py's output has this shape too)."""
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp, True)
+        rscript(f'OUT <- "{tmp}"\n' + SYNTH_R)
+        rep = os.path.join(tmp, "report.parquet")
+        pq.write_table(pq.read_table(rep).drop_columns(["iRT", "Predicted.RT"]), rep)
+        out = os.path.join(tmp, "de")
+        p = subprocess.run(["Rscript", os.path.join(SCRIPTS, "run_de.R"), "--input", rep,
+                            "--metadata", "conditions.csv", "--method", "dpc", "--outdir", out],
+                           capture_output=True, text=True, cwd=tmp, timeout=900)
+        self.assertEqual(p.returncode, 0, p.stderr[-2000:])
+        prov = json.load(open(os.path.join(out, "de_provenance.json")))
+        self.assertIs(prov["report_origin"]["recorded"], False)
+        import make_methods
+        for text in (open(os.path.join(out, "methods.txt")).read(), make_methods.de_paragraph(prov),
+                     open(os.path.join(out, "reproducibility_log.R")).read()):
+            self.assertNotIn("DIA-NN", text)
+        self.assertIn("not recorded", prov["rollup_method"])
 
 
 if __name__ == "__main__":

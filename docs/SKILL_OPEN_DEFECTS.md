@@ -25,16 +25,6 @@ reusable, add a row there instead. A shrinking file is the point.
   confirm it (below).
 Details below.
 
-From the 2.16.1 re-convert of old adapted reports (`readapt_report.py`, #21, 2026-12-04):
-- **A report nothing identifies is still read as DIA-NN's.** An adapted report made before 2.9
-  (Sage, FragPipe, AlphaDIA, Radiant) declares nothing. `run_de.R` now re-converts it when the
-  folder holds the search record or the other engine's output, but a report with neither (copied
-  on its own, or whose metadata cannot be read) proceeds as before, and its DE record and Methods
-  say "MaxLFQ + limma" / "DIA-NN PG.MaxLFQ". Kept on purpose so a DIA-NN report copied without
-  its log still runs. **Consider:** tell the two apart from the report itself (DIA-NN writes
-  columns no adapter writes), or have the Methods say the engine is unrecorded instead of
-  naming DIA-NN. The protein screen already refuses such a report (2.16.1).
-
 From notes-reviewer's final verdict on `feat/skill-2.9-notes` 8e4da34 (SHIP, 2026-09-30), for
 2.9.x:
 - **Two name-rule edge cases (the review's N2/N3)** need the right to rename a note inside its
@@ -342,6 +332,17 @@ wine container, as DE-LIMP's `$MSCONVERT_SIF`) for LFQ; native `.d` for identifi
 searches; or DIA-NN `--dda` for timsTOF DDA.
 
 ## Fixed since the last audit — recorded so they are not re-litigated
+
+- **A report nothing identifies was still read as DIA-NN's** — fixed 2026-12-07 (after 2.16.1's
+  re-convert, #21). An adapted report made before 2.9 and copied on its own (no declaration, no
+  search record, no engine output, no DIA-NN log) ran with "MaxLFQ + limma" / "DIA-NN PG.MaxLFQ"
+  in its record and Methods. `readapt_report.py check` now also looks at the report's columns,
+  last: one carrying at least two columns only DIA-NN writes (`DIANN_ONLY_COLUMNS`: `iRT`,
+  `Predicted.RT`, `RT.Start`, `Ms1.Area`, `Genes.MaxLFQ` ...; no converter in the skill writes
+  any of them) is DIA-NN's and runs as before. Any other still runs, but `de_provenance.json`
+  `report_origin` records `engine: unrecorded`, and methods.txt and the Methods say the engine
+  that wrote the report is not recorded, with the evidence, and name no engine. Only the words
+  change; the numbers do not.
 
 - **`adapt_sage` passed Sage's decoy MS1 peaks, and targets failing Sage's own 5% line, into
   the DE** — fixed in 2.9. `lfq.parquet` (sage-cloudpath `serialize_lfq`) keeps each target's
