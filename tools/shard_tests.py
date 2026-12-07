@@ -86,8 +86,14 @@ def main():
         print("\n".join(parts[i]))
         return 0
     print(f"shard {i} of {a.of}: {len(parts[i])} test files", flush=True)
-    env = dict(os.environ, PYTHONPATH=TESTS + os.pathsep + os.environ.get("PYTHONPATH", ""))
-    return subprocess.call([sys.executable, "-m", "unittest", "-v"] + parts[i], cwd=TESTS, env=env)
+    # Run the shard as `unittest discover -s <tests>` runs the whole suite: from the repository
+    # root, with the environment unchanged, the tests folder added to sys.path of this runner
+    # process only. Setting PYTHONPATH instead leaks into every Python the tests start, and an
+    # empty PYTHONPATH made it "<tests>:" -- a trailing empty entry, which Python reads as the
+    # current folder, so test_notes' "imports nothing from its working folder" check failed.
+    code = ("import sys, unittest; sys.path.insert(0, sys.argv[1]); "
+            "unittest.main(module=None, argv=['unittest', '-v'] + sys.argv[2:])")
+    return subprocess.call([sys.executable, "-c", code, TESTS] + parts[i], cwd=REPO)
 
 
 if __name__ == "__main__":

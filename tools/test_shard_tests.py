@@ -45,6 +45,20 @@ class ShardTests(unittest.TestCase):
             with self.assertRaises(AssertionError):
                 shard_tests.check(2, d)
 
+    def test_run_leaves_the_environment_as_the_whole_suite_has_it(self):
+        """A shard runs from the repository root with os.environ unchanged, as `unittest discover
+        -s <tests>` does. PYTHONPATH set to "<tests>:" (an empty one appended) put the current
+        folder on every child Python's path and failed test_notes on GitHub."""
+        from unittest import mock
+        with mock.patch.object(shard_tests.subprocess, "call", return_value=0) as call, \
+                mock.patch.object(sys, "argv", ["shard_tests.py", "--of", "6", "--run", "0"]), \
+                mock.patch("builtins.print"):
+            shard_tests.main()
+        args, kw = call.call_args
+        self.assertNotIn("env", kw)
+        self.assertEqual(kw.get("cwd"), shard_tests.REPO)
+        self.assertIn(shard_tests.TESTS, args[0])
+
 
 if __name__ == "__main__":
     unittest.main()
