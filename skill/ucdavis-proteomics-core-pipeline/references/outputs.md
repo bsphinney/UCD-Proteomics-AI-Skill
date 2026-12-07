@@ -620,7 +620,7 @@ the Methods was skipped: pandoc/python-docx not installed"). `[INFO]` lines are 
 missing parts, so do not relay them. Examples are the run log and Slack lines such as "Core
 notification -- not configured for this user". Then summarize: data type (instrument
 + acquisition), engine + **pinned version**, mass accuracy **and its source**, the skill
-version (`reproducibility/environment/skill.txt`), FASTA source, DE method, and per-contrast significant counts. Point them at the
+version and commit (`reproducibility/environment/skill.txt`), FASTA source, DE method, and per-contrast significant counts. Point them at the
 **session folder** and its **`README.html`** — tell collaborators to open that (double-click);
 `AGENTS.md` is for an AI assistant they hand the folder to. Then:
 
@@ -747,3 +747,22 @@ EOF
     status` on another session), the compaction summaries of a single-analysis conversation,
     and any tool output in this analysis's part that lists other clients (`ls` of the service
     tree, `checkpoint.py find`, `locate`) stays in its copy.
+
+## Which skill code ran (the commit)
+
+The skill version alone (say 2.16.1) does not pin the code, so the bundle also records the commit
+of the copy of the skill that ran. It is in `reproducibility/environment/skill.txt` (the `Commit:`
+and `Commit from:` lines), in `run_manifest.json` under `skill.commit` (`commit`, `short`,
+`dirty`, `source`, `repository`), in the "Skill that produced this" part of `REPRODUCE.md`, and
+as `skill_commit` in the run record (`run_record.json`). It is looked up in this order:
+
+1. **A checkout** (a dev clone, or the copy on HIVE): the HEAD commit of the folder the scripts
+   run from. `dirty` is true when anything under the skill folder has uncommitted changes; the
+   commit is then not the whole story.
+2. **A Claude Code plugin copy** (no `.git`): the `gitCommitSha` Claude Code wrote in
+   `~/.claude/plugins/installed_plugins.json` for the entry whose install path is this copy.
+3. **Otherwise** the commit is `unknown`, with the reason. A run never fails over this.
+
+`skill_version.skill_commit()` is the one reader. It finds the skill from its own file, so on HIVE
+it is the HIVE checkout's commit that is recorded. The DE provenance record written by `run_de.R`
+still carries the version only; the manifest beside it has the commit.
