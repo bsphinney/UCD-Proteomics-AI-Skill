@@ -251,6 +251,36 @@ def read_record(screen_dir, index_row, manifest):
     return part[pg]
 
 
+XIC_META = ("engine", "source", "rt_unit", "values", "runs_without_file", "unreadable", "runs_in_two_files", "format",
+            "marks", "observed")
+# screen_xic.py FORMAT: 2 = intensities and times unrounded, predicted RT carried. Screen data written before it
+# (no "format") holds intensities rounded to 4 significant digits and no predicted RT; the page says so.
+XIC_FORMAT = 2
+XIC_BEFORE = ("this screen data was written before the XICs were kept unrounded: its intensities are rounded to 4 "
+              "significant digits and it carries no predicted retention time; rebuild it with make_screen_data.R "
+              "for the values as stored")
+
+
+def read_xic(screen_dir, index_row, manifest):
+    """(cells, reason): this protein's XICs from xic/<its part> (screen_xic.py's layout, {precursor id: {run:
+    cell}}, a cell per run: {rt, tr, found, apex, win, apex_in} or {none: why, found, apex, win}), or (None,
+    why not). The part must be one manifest.json lists (verify() hashed it)."""
+    x = manifest.get("xic")
+    if not isinstance(x, dict) or not x.get("built"):
+        return None, None                         # the block was not built: manifest.skipped says why
+    rel = "xic/" + index_row["part"]
+    if rel not in (manifest.get("parts") or {}):
+        raise Refused("manifest.json describes XICs but does not list %s, the XIC part of %s. %s"
+                      % (rel, index_row["Protein.Group"], CHANGED))
+    with gzip.open(os.path.join(screen_dir, rel), "rt") as fh:
+        part = json.load(fh)
+    got = part.get(index_row["Protein.Group"])
+    if not got or not any("tr" in c for runs in got.values() for c in runs.values()):
+        return None, ("no trace of this protein's precursors in %s, in any run of this analysis"
+                      % (x.get("source") or "the XIC files"))
+    return got, None
+
+
 # ---- page data -------------------------------------------------------------------------------
 
 def _shared(pg, record, index_rows):
@@ -341,8 +371,9 @@ def chosen_contrast(manifest, name):
 
 
 def page_data(manifest, record, contrast, uniprot, index_rows=None, verified=None, not_checked=None,
-              uniprot_reason=None, facts=None, benchmark=None):
+              uniprot_reason=None, facts=None, benchmark=None, xic=None, xic_reason=None):
     """The template's `D` for one protein record, in one contrast. `uniprot` None = no UniProt block.
+    `xic`: read_xic()'s traces (None = none; `xic_reason` says why when the block was built).
 
     `facts` (protein_facts.Fact list) go to info[pg].facts; with no UniProt block they go to
     facts_no_uniprot[pg], which the card reads when it has no info.
@@ -402,6 +433,9 @@ def page_data(manifest, record, contrast, uniprot, index_rows=None, verified=Non
             facts_no_uniprot[pg] = facts
         missing["uniprot"] = uniprot_reason or "UniProt was not consulted (offline) or did not answer"
 
+    if xic_reason:
+        missing["xic"] = xic_reason
+    xm = manifest.get("xic") if isinstance(manifest.get("xic"), dict) else {}
     rows = []
     for r in record.get("rows", []):
         r = dict(r)
@@ -414,8 +448,8 @@ def page_data(manifest, record, contrast, uniprot, index_rows=None, verified=Non
         # still records the default path it looked for), so the page must not list it as a source
         files.pop("stats", None)
     files["de_table"] = table if table.startswith("tables/") else "tables/" + table
-    # XIC SLOT: the XIC block's data is D["xic"] ({precursor id: {sample: traces}}, empty until the screen data
-    # holds XICs); the page draws it in its one XIC slot, xicBlockHTML(), directly under block 2's grid.
+    # XIC SLOT: the XIC block's data is D["xic"] ({precursor id: {sample: cell}}, read_xic(); empty when the screen
+    # data holds no XICs); the page draws it in its one XIC slot, xicBlockHTML(), directly under block 2's grid.
     return {
         "samples": manifest["samples"], "groups": manifest["groups"], "dpc": manifest.get("dpc"),
         "prior": manifest.get("prior"), "n_prec": manifest.get("n_precursors"),
@@ -424,7 +458,10 @@ def page_data(manifest, record, contrast, uniprot, index_rows=None, verified=Non
                      "default": by_default},
         "proteins": proteins, "rows": rows, "contrib": contrib, "detprob": detprob, "routes": routes,
         "weights_context": wctx if isinstance(wctx, dict) else None,
-        "stats": manifest.get("run_stats") or {}, "info": info, "facts_no_uniprot": facts_no_uniprot, "xic": {}, "byrow": {},
+        "stats": manifest.get("run_stats") or {}, "info": info, "facts_no_uniprot": facts_no_uniprot, "xic": xic or {},
+        "xic_meta": dict({k: xm.get(k) for k in XIC_META if k in xm},
+                         **({"before": XIC_BEFORE} if xm.get("built") and (xm.get("format") or 1) < XIC_FORMAT else {})),
+        "byrow": {},
         "benchmark": benchmark,
         "files": files, "analysis": manifest.get("analysis"), "missing": missing,
         "shared": {pg: _shared(pg, record, index_rows)}, "share_method": _share_method(manifest),
@@ -705,9 +742,10 @@ def load_benchmark(path):
 
 def _protein_D(args, manifest, index_rows, verified, not_checked, row, record, cache):
     uniprot, facts, reason = facts_of_accession(lookup_accession(row["Protein.Group"]), args.offline, cache)
+    xic, xic_reason = read_xic(args.screen_data, row, manifest)
     return page_data(manifest, record, args.contrast, uniprot, index_rows=index_rows, verified=verified,
                      not_checked=not_checked, uniprot_reason=reason, facts=facts,
-                     benchmark=getattr(args, "benchmark_record", None))
+                     benchmark=getattr(args, "benchmark_record", None), xic=xic, xic_reason=xic_reason)
 
 
 def _partial(manifest, screen_dir, index_rows):

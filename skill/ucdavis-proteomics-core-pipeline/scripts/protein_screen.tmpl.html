@@ -180,16 +180,45 @@
   .qt-keys { display:flex; flex-wrap:wrap; gap:6px 16px; font-size:12px; color:var(--text-secondary); margin:6px 0 8px; }
   .qt-key i { display:inline-block; width:14px; height:10px; border-radius:2px; margin-right:6px; vertical-align:-1px; }
   .qt-key b { color:var(--text-primary); }
-  .qt-xgrid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; }
-  @media (max-width: 900px) { .qt-xgrid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
-  @media (max-width: 560px) { .qt-xgrid { grid-template-columns:1fr; } }
-  .qt-xpanel { border:1px solid var(--border); border-radius:10px; padding:6px 8px; background:var(--bg-primary); cursor:pointer; }
-  .qt-xpanel.on { border-color:var(--accent); box-shadow:0 0 0 2px var(--selected-bg); }
-  .qt-xpanel .xh { display:flex; justify-content:space-between; gap:8px; font-size:12.5px; font-weight:700; margin-bottom:2px; }
-  .qt-xpanel .xh .note { font-weight:400; }
-  .qt-xpanel .xf { font-size:11px; color:var(--text-secondary); }
+  .qt-xt td.qt-xth { padding:2px 3px; cursor:pointer; text-align:center; font-size:10.5px; color:var(--text-secondary); }
+  .qt-xt td.qt-xth.nf { box-shadow:inset 0 2px 0 var(--inf); }
+  .qt-xt td.qt-xth.on { outline:2px solid var(--accent); outline-offset:-2px; }
+  .qt-xt td.qt-xth:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
+  /* the large XIC view (xicDetailHTML): its trace colours are --xv1..--xv8 (XV_STYLE), checked for colour-blind
+     separation on both themes' surfaces; restyle here and in XV_STYLE only */
+  :root { --xvwin:#2e7d32; --xvwin-fill:rgba(46,125,50,.10); }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --xvwin:#66bb6a; --xvwin-fill:rgba(102,187,106,.14); } }
+  :root[data-theme="dark"] { --xvwin:#66bb6a; --xvwin-fill:rgba(102,187,106,.14); }
+  :root { --xv1:#257de0; --xv2:#f47230; --xv3:#00b894; --xv4:#f2a600; --xv5:#ee7fac; --xv6:#008a17; --xv7:#6a4ce2; --xv8:#ec4647; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --xv1:#338ced; --xv2:#e76624; --xv3:#00a888; --xv4:#d28e05; --xv5:#e24d8b; --xv6:#0aac23; --xv7:#9887ef; --xv8:#eb6263; } }
+  :root[data-theme="dark"] { --xv1:#338ced; --xv2:#e76624; --xv3:#00a888; --xv4:#d28e05; --xv5:#e24d8b; --xv6:#0aac23; --xv7:#9887ef; --xv8:#eb6263; }
+  .qt-xvback { position:fixed; inset:0; background:rgba(0,0,0,.4); z-index:40; }
+  .qt-xv { position:fixed; left:2vw; right:2vw; top:2vh; bottom:2vh; z-index:41; overflow:auto; background:var(--bg-secondary); border:1px solid var(--border); border-radius:12px; padding:10px 18px 12px; box-shadow:0 12px 40px rgba(0,0,0,.35); }
+  .qt-xv:focus { outline:none; }
+  .qt-xv .hd { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; }
+  .qt-xv .hd h3 { margin:0; font-size:17px; flex:1 1 auto; overflow-wrap:anywhere; }
+  .qt-xv .ctl { align-items:center; margin:6px 0; }
+  .qt-xv .ctl button { padding:3px 12px; }
+  .qt-xv svg.xv-plot { display:block; width:100%; height:auto; max-height:72vh; touch-action:none; user-select:none; -webkit-user-select:none; cursor:crosshair; }
+  .qt-xv .xv-grid { stroke:var(--bg-tertiary); stroke-width:1; }
+  .qt-xv .xv-ax { stroke:var(--text-tertiary); stroke-width:1; }
+  .qt-xv .xv-zero { stroke:var(--text-secondary); stroke-width:1.6; }
+  .qt-xv .xv-empty { fill:var(--text-tertiary); font-size:13px; font-style:italic; }
+  .qt-xv .xv-t { fill:var(--text-secondary); font-size:12px; }
+  .qt-xv .xv-al { fill:var(--text-secondary); font-size:12.5px; font-weight:600; }
+  .qt-xv .pn { margin:6px 0 2px; }
+  .qt-xv .pt { text-align:center; font-weight:700; font-size:13.5px; }
+  .qt-xv .lg .xmk { display:inline-flex; align-items:center; gap:6px; color:var(--text-secondary); padding:1px 4px; white-space:nowrap; flex:none; }
+  .qt-xv .lg { margin:4px 0; font-size:12.5px; border:1px solid var(--border); border-radius:6px; padding:3px 6px; }
+  .qt-xv .lgg { display:flex; flex-wrap:wrap; align-items:center; gap:4px 6px; }
+  .qt-xv .lgg + .lgg { margin-top:3px; padding-top:3px; border-top:1px dashed var(--border); }
+  .qt-xv .lgh { font-weight:600; color:var(--text-secondary); min-width:13.5em; flex:none; }
+  .qt-xv .lg button { border:1px solid var(--border); background:var(--bg-primary); color:var(--text-primary); border-radius:8px; padding:1px 8px; font:inherit; cursor:pointer; display:inline-flex; align-items:center; gap:6px; white-space:nowrap; flex:none; width:auto; }
+  .qt-xv .lg button[aria-pressed="false"] { opacity:.5; text-decoration:line-through; }
+  .qt-xv .lg button:disabled { opacity:.35; cursor:default; }
+  .qt-xv .sw { display:inline-block; width:20px; height:0; border-top:3px solid; vertical-align:middle; margin:0 4px 0 2px; }
+  .qt-xv .ro { font-size:12.5px; color:var(--text-secondary); min-height:1.6em; font-variant-numeric:tabular-nums; }
   .qt-xempty { height:150px; display:flex; align-items:center; justify-content:center; text-align:center; color:var(--text-secondary); font-size:12px; border:1px dashed var(--border); border-radius:8px; margin:4px 0; padding:8px; }
-  .qt-frag:hover { stroke-width:3.5; opacity:1; }
   /* the three blocks on screen, and the folds under them */
   .qt-blk { border:1px solid var(--border); border-radius:14px; background:var(--bg-secondary); margin:0 0 14px; overflow:hidden; }
   .qt-blk > .hd { display:flex; align-items:center; gap:10px; padding:10px 16px 0; }
@@ -254,7 +283,7 @@ const RT = (D.routes || {})[PG] || null;
 const SHR = (D.shared || {})[PG] || (INFO && INFO.shared) || {};
 const PEP = D.peptides || {};
 const STATS = D.stats || {};
-const XIC = D.xic || {};
+const XIC = D.xic || {}, XM = D.xic_meta || {};
 const HAS_XIC = !MISS.xic && Object.keys(XIC).length > 0;
 const HAS_ROUTES = !!(RT && (RT.ml || RT.mo)) && !MISS.check_routes;
 const ROWS = D.rows || [];
@@ -293,7 +322,7 @@ const sgn = v => isNum(v) ? (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(2) : '�
 const mean = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
 const median = a => { if (!a.length) return null; const b = a.slice().sort((x, y) => x - y), m = b.length >> 1; return b.length % 2 ? b[m] : (b[m - 1] + b[m]) / 2; };
 const uniq = a => a.filter((x, i) => a.indexOf(x) === i);
-const plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
+const plural = (n, w) => (isNum(n) ? n.toLocaleString('en-US') : n) + ' ' + w + (n === 1 ? '' : 's');   // a count with its thousands separator
 const list = a => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1];
 const day = t => t ? String(t).slice(0, 10) : '';
 const loc = n => isNum(n) ? n.toLocaleString('en-US') : '—';
@@ -316,7 +345,7 @@ function missLine(block, what, lead, tag) {
     (lead ? esc(lead) + ': ' + esc(why) + '.' : LATER + '.') + '</' + (tag || 'p') + '>';
 }
 function laterHTML() {
-  const parts = [['xic', 'the peaks (XICs) for each sample', () => HAS_XIC],
+  const parts = [['xic', 'the peaks (XICs) for each sample', () => HAS_XIC || !!XM.source],
     ['library_uniqueness', 'whether the search library holds a peptide unique to one protein', () => false],
     ['check_routes', 'other routes to a fold change and the checks against them', () => HAS_ROUTES],
     ['fran', 'facts from FRAN (the Core’s database of past searches)', () => false],
@@ -359,6 +388,8 @@ const ENGINE = REP.engine ? esc(REP.engine) : 'the search engine';
 const isPlaceholder = k => /^placeholder/.test(String(SRC[k] || ''));
 const srcOf = k => SRC[k] && !isPlaceholder(k) ? String(SRC[k]) : k;      // the engine's own name for a column
 const QTY_NAME = NATIVE ? QTY : srcOf(QTY);
+/* the limpa the run used, as the screen data records it (its shares block); none recorded: the page names no version */
+const LIMPA_V = (D.share_method || {}).limpa_version ? 'limpa ' + esc((D.share_method || {}).limpa_version) : 'limpa';
 const OWN = Array.isArray(REP.row_columns) ? REP.row_columns : [];        // the engine's own columns the row table shows
 const removedTxt = () => { const r = DECL.rows_removed; if (!r || typeof r !== 'object') return '';
   const parts = Object.keys(r).map(k => loc(r[k]) + ' ' + esc(k.replace(/^removed_/, '').replace(/_/g, ' ')));
@@ -831,7 +862,13 @@ function howItWorksHTML() {
 }
 
 /* ---------- path overview ---------- */
-function xicFor(pid, si) { const x = XIC[pid]; return x ? x[S[si]] || null : null; }
+function xicCell(pid, si) { const x = XIC[pid]; return x ? x[S[si]] || null : null; }
+function xicFor(pid, si) { const c = xicCell(pid, si); return c && c.tr ? c : null; }
+const XIC_WHY = { 'no file': 'No XIC file was read for this run.', 'unreadable': 'This run’s XIC file could not be read.', 'two files': 'Two XIC files name this run, so neither is used.', 'not in file': 'This run’s XIC file holds no trace of this precursor.', 'no key': 'The report gives no single XIC key for this precursor, so no trace is matched.' };
+/* one precursor in one run (screen_xic.py): rt groups and traces [label, MS level, rt group, values] -> fragment (MS2) and MS1 traces */
+function xicTr(x) { const o = { ms2: [], ms1: [] }; ((x && x.tr) || []).forEach(t => (t[1] === 1 ? o.ms1 : o.ms2).push({ f: String(t[0]), rt: (x.rt || [])[t[2]] || [], v: t[3] || [] })); return o; }
+const xicMax = ts => ts.reduce((m, t) => Math.max(m, t.v.reduce((a, b) => Math.max(a, b), 0)), 0);
+const noFile = si => (XM.runs_without_file || []).indexOf(S[si]) >= 0;
 function pathHTML() {
   const si = st.s, nobs = NOBS[si], lv = limpaVal(st.p, si), r = rowFor(st.p, si), q = seqZ(st.p);
   const node = (t, v, s, cls, tgt) => '<div class="qt-node ' + (cls || '') + '" data-go="' + tgt + '"><div class="t">' + t + '</div><div class="v">' + v + '</div><div class="s">' + s + '</div></div>';
@@ -839,15 +876,15 @@ function pathHTML() {
   let h = '<div class="qt-path">';
   h += node('The number', TESTED ? esc(GENE) + ' ' + sgn(P.logFC) : 'not tested', TESTED ? 'log2 fold change, ' + esc(VS) : 'in ' + esc(VS), TESTED ? '' : 'na', 'qt-s1') + arr;
   h += node(esc(SHORT[si]) + ' protein value', f2(P.prot[si]) + ' ± ' + f2(P.se[si]),
-    (nobs === 0 ? 'inferred: 0 precursors found' : nobs + ' of ' + PREC.length + ' precursors found') + (INC(si) ? '' : ' · not in this comparison'), nobs === 0 ? 'inf' : '', 'qt-s2') + arr;
+    (nobs === 0 ? 'inferred: 0 precursors found' : loc(nobs) + ' of ' + loc(PREC.length) + ' precursors found') + (INC(si) ? '' : ' · not in this comparison'), nobs === 0 ? 'inf' : '', 'qt-s2') + arr;
   h += node('Precursor in ' + esc(SHORT[si]), esc(clip(q.seq, 16)) + ' ' + esc(q.z) + '+',
     lv != null ? 'log2 value ' + f2(lv) : (r ? 'reported, but not used' : 'not found in this sample'), lv != null ? '' : 'na', 'qt-s3') + arr;
   h += NATIVE ? node('DIA-NN', r ? big(r['Precursor.Quantity']) + ' × ' + (isNum(r['Normalisation.Factor']) ? r['Normalisation.Factor'].toFixed(3) : '—') : 'no value',
     r ? 'raw quantity × normalisation' : 'no value reported in this sample', r ? '' : 'na', 'qt-s3')
     : node(ENGINE, r ? big(r[QTY]) : 'no value', r ? 'its ' + esc(QTY_NAME) : 'no value reported in this sample', r ? '' : 'na', 'qt-s3');
-  if (HAS_XIC) { const xx = xicFor(st.p, si), nf = xx ? Object.keys(xx).length - (xx.ms1 ? 1 : 0) : 0;
-    h += arr + node('The peaks (XIC)', xx ? nf + ' fragments + MS1' : 'no trace', 'in ' + esc(SHORT[si]) + ', step 4', xx ? '' : 'na', 'qt-s4'); }
-  else h += arr + node('The peaks (XIC)', 'not here', 'not in this version of the screen data', 'na', 'qt-s4');
+  if (HAS_XIC) { const xx = xicFor(st.p, si), tr = xicTr(xx);
+    h += arr + node('The peaks (XIC)', xx ? plural(tr.ms2.length, 'fragment') + (tr.ms1.length ? ' + MS1' : '') : 'no trace', 'in ' + esc(SHORT[si]) + ', step 4', xx ? '' : 'na', 'qt-s4'); }
+  else h += arr + node('The peaks (XIC)', 'not here', XM.source ? 'no trace of this protein' : 'not in this version of the screen data', 'na', 'qt-s4');
   return h + '</div>';
 }
 
@@ -916,7 +953,7 @@ function step1HTML() {
 function limmaWeightsHTML() {
   const R = RT, w = Array.isArray(R.w) ? R.w : [];
   const rows = ORD.map(i => '<tr><td style="color:' + GTXT(G[i]) + ';font-weight:600">' + esc(SHORT[i]) + '</td><td class="mono">' + f2(P.prot[i]) + '</td><td class="mono">±' + f2(P.se[i]) + '</td><td>' +
-    (inferred(i) ? '<span style="color:var(--inf);font-weight:700">inferred</span>' : NOBS[i] + ' found') + '</td><td class="mono">' + fmtW(w[i]) + '</td><td>' +
+    (inferred(i) ? '<span style="color:var(--inf);font-weight:700">inferred</span>' : loc(NOBS[i]) + ' found') + '</td><td class="mono">' + fmtW(w[i]) + '</td><td>' +
     (R.wshare && isNum(R.wshare[i]) ? '<span class="qt-qbar"><i style="width:' + Math.round(R.wshare[i] * 100) + '%"></i></span><b>' + Math.round(R.wshare[i] * 100) + '%</b> of the ' + esc(G[i]) + ' mean' : '—') +
     (INC(i) ? '' : ' <span class="note">(not in this comparison)</span>') + '</td></tr>').join('');
   const told = WX
@@ -935,7 +972,7 @@ function limmaWeightsHTML() {
     '<p class="note">One more rule: limma leaves values out of a protein’s variance estimate and residual degrees of freedom when their group’s fit rests on inferred values only, so they can’t make the test look more certain than it is. ' +
     (ALL_INF_GROUPS.length ? 'It applies here: every value of ' + list(ALL_INF_GROUPS.map(esc)) + ' is inferred. ' : 'It does not apply here: no group of this protein is inferred throughout. ') +
     (isNum(R.df_res) ? 'limma has ' + R.df_res + ' residual degrees of freedom for this protein' + (isNum(R.df_prior) ? ', and borrows ' + f1(R.df_prior) + ' more from all the proteins (its prior degrees of freedom)' : '') + '. ' : '') +
-    'Weights read from the delivered fit (its vooma weights, kept by run_de.R in tables/set_test_inputs.rds), never recomputed; how they are made, read from limpa 1.4.0’s code (dpcDE, voomaLmFitWithImputation).</p></div>';
+    'Weights read from the delivered fit (its vooma weights, kept by run_de.R in tables/set_test_inputs.rds), never recomputed; how they are made, read from ' + LIMPA_V + '’s code (dpcDE, voomaLmFitWithImputation).</p></div>';
 }
 
 /* ---------- step 2: precursors -> protein ---------- */
@@ -991,7 +1028,7 @@ function profileSVG() {
   if (last != null && isNum(P.prot[last])) s += '<text class="qt-labs" x="' + (X(last) + 10) + '" y="' + (Y(P.prot[last]) - 10) + '" text-anchor="end">protein value</text>';
   ORD.forEach(i => {
     s += '<text class="qt-labs" x="' + X(i) + '" y="' + (H - 22) + '" text-anchor="middle" style="fill:' + GTXT(G[i]) + '">' + esc(clip(SHORT[i], 10)) + '</text>';
-    s += '<text class="qt-lab" x="' + X(i) + '" y="' + (H - 8) + '" text-anchor="middle"' + (inferred(i) ? ' style="fill:var(--inf);font-weight:700"' : '') + '>' + NOBS[i] + '/' + PREC.length + ' found</text>';
+    s += '<text class="qt-lab" x="' + X(i) + '" y="' + (H - 8) + '" text-anchor="middle"' + (inferred(i) ? ' style="fill:var(--inf);font-weight:700"' : '') + '>' + loc(NOBS[i]) + '/' + loc(PREC.length) + ' found</text>';
     s += '<rect class="qt-hit" data-s="' + i + '" x="' + (X(i) - cw / 2) + '" y="' + (H - 36) + '" width="' + cw + '" height="34" fill="transparent"/>';
   });
   return s + '</svg>';
@@ -1029,7 +1066,7 @@ function receiptHTML(si) {
       'It reads each gap through the detection curve below (a gap usually means “low”) and combines that with ' + esc(GENE) + '’s values in the other samples. ' +
       'Its best estimate is ' + f2(P.prot[si]) + ', with a wide error bar (±' + f2(P.se[si]) + ') because no precursor was found there.</div>';
   } else {
-    rc += '<p>Built from <b>' + nobs + ' of ' + n + '</b> precursors found in this sample. ' + topShareTxt(si) + (missing.length ? ' Not found here: ' + missing.map(pname).join(', ') + '.' : '') + '</p>';
+    rc += '<p>Built from <b>' + loc(nobs) + ' of ' + loc(n) + '</b> precursors found in this sample. ' + topShareTxt(si) + (missing.length ? ' Not found here: ' + missing.map(pname).join(', ') + '.' : '') + '</p>';
   }
   return rc + '</div>';
 }
@@ -1346,66 +1383,13 @@ function step3HTML() {
     (checksumTxt(FILES.report) ? ' · ' + checksumTxt(FILES.report) : ''), 'qt-s3');
 }
 
-/* ---------- step 4: the XICs ---------- */
-const arr = a => Array.isArray(a) ? a : [a];
-function xicPanel(pid, si, fmaxS, mmaxS) {
-  const x = xicFor(pid, si), r = rowFor(pid, si), lv = limpaVal(pid, si);
-  const status = isNum(lv) ? '<span class="yes">used</span> <span class="note">log2 ' + lv.toFixed(2) + '</span>'
-    : r && !usedRow(r) ? '<span class="no">reported, not used</span>'
-    : x ? '<span style="color:var(--inf);font-weight:700">trace, no value reported</span>'
-    : '<span class="note">no trace</span>';
-  let body;
-  if (!x) body = '<div class="qt-xempty">No traces were extracted for this precursor in this run.</div>';
-  else {
-    const W = 300, Hf = 118, Hm = 38, L = 38, R = 8, T = 8, gp = 16, B = 16, H = T + Hf + gp + Hm + B;
-    const feats = Object.keys(x).filter(f => f !== 'ms1'), pk = f => Math.max.apply(null, arr(x[f].v));
-    const allrt = [].concat.apply([], Object.keys(x).map(f => arr(x[f].rt))), r0 = Math.min.apply(null, allrt), r1 = Math.max.apply(null, allrt);
-    const fmax = fmaxS || Math.max.apply(null, [1].concat(feats.map(pk))), mmax = mmaxS || (x.ms1 ? Math.max(1, pk('ms1')) : 1);
-    const X = t => L + (W - L - R) * (t - r0) / ((r1 - r0) || 1);
-    const Yf = v => T + Hf * (1 - v / fmax), Ym = v => T + Hf + gp + Hm * (1 - v / mmax);
-    let s = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="XIC in ' + esc(SHORT[si]) + '">';
-    s += '<line class="qt-ax" x1="' + L + '" x2="' + (W - R) + '" y1="' + Yf(0) + '" y2="' + Yf(0) + '"/><line class="qt-ax" x1="' + L + '" x2="' + (W - R) + '" y1="' + Ym(0) + '" y2="' + Ym(0) + '"/>';
-    s += '<text class="qt-lab" x="' + (L - 4) + '" y="' + (Yf(fmax) + 9) + '" text-anchor="end">' + big(Math.round(fmax)) + '</text><text class="qt-lab" x="' + (L - 4) + '" y="' + Yf(0) + '" text-anchor="end">0</text>';
-    s += '<text class="qt-lab" x="' + (L - 4) + '" y="' + (Ym(mmax) + 9) + '" text-anchor="end">' + big(Math.round(mmax)) + '</text>';
-    s += '<text class="qt-lab" x="' + (L + 4) + '" y="' + (T + 10) + '">fragments</text><text class="qt-lab" x="' + (L + 4) + '" y="' + (Ym(mmax) + 9) + '">MS1</text>';
-    s += '<text class="qt-lab" x="' + L + '" y="' + (H - 2) + '">' + r0.toFixed(2) + '</text><text class="qt-lab" x="' + (W - R) + '" y="' + (H - 2) + '" text-anchor="end">' + r1.toFixed(2) + ' min</text>';
-    if (r && isNum(r.RT)) s += '<line x1="' + X(r.RT) + '" x2="' + X(r.RT) + '" y1="' + T + '" y2="' + Ym(0) + '" stroke="var(--text-secondary)" stroke-dasharray="3 3"/>';
-    feats.sort((a, b) => pk(a) - pk(b)).forEach((f, j) => {
-      const z = x[f], rt = arr(z.rt), v = arr(z.v);
-      const d = rt.map((t, k) => (k ? 'L' : 'M') + X(t).toFixed(1) + ' ' + Yf(v[k]).toFixed(1)).join(' ');
-      s += '<path class="qt-frag" d="' + d + '" fill="none" stroke="var(--sel)" stroke-width="1.7" opacity="' + (0.3 + 0.7 * (j + 1) / feats.length).toFixed(2) + '"' + (f[0] === 'b' ? ' stroke-dasharray="4 2"' : '') + '><title>' + esc(f) + ': tallest point ' + big(Math.round(pk(f))) + '</title></path>';
-    });
-    if (x.ms1) { const rt = arr(x.ms1.rt), v = arr(x.ms1.v);
-      s += '<path d="' + rt.map((t, k) => (k ? 'L' : 'M') + X(t).toFixed(1) + ' ' + Ym(v[k]).toFixed(1)).join(' ') + '" fill="none" stroke="var(--text-secondary)" stroke-width="2"><title>MS1: tallest point ' + big(Math.round(pk('ms1'))) + '</title></path>'; }
-    body = s + '</svg>';
-  }
-  const nfr = x ? Object.keys(x).length - (x.ms1 ? 1 : 0) : 0;
-  const foot = r ? (NATIVE ? 'Quality ' + (isNum(r['Quantity.Quality']) ? r['Quantity.Quality'].toFixed(2) : '—') : 'value reported') + (isNum(r.RT) ? ' · apex ' + r.RT.toFixed(2) + ' min' : '') + (x ? ' · ' + nfr + ' fragments' : '') : x ? nfr + ' fragments · no value reported' : ' ';
-  return '<div class="qt-xpanel' + (si === st.s ? ' on' : '') + '" data-s="' + si + '"><div class="xh"><span style="color:' + GTXT(G[si]) + '">' + esc(SHORT[si]) + '</span>' + status + '</div>' + body + '<div class="xf">' + foot + (INC(si) ? '' : ' · not in this comparison') + '</div></div>';
-}
+/* ---------- step 4: the XICs (a pointer to the block under the grid) ---------- */
 function step4HTML() {
   const title = 'The peaks behind each precursor’s number', tool = (NATIVE ? 'DIA-NN' : ENGINE) + ' XICs';
-  if (!HAS_XIC) return step(4, title, tool, missLine('xic', 'The peaks (XICs) for each sample'),
-    'Source, when present: excerpts of ' + (NATIVE ? 'DIA-NN’s XIC files (--xic)' : ENGINE + '’s chromatograms') + ', written into screen_data/ by make_screen_data.R; this folder’s manifest.json lists the block as skipped', 'qt-s4', true);
-  const pid = st.p, q = seqZ(pid);
-  let fmax = 0, mmax = 0;
-  ORD.forEach(si => { const x = xicFor(pid, si); if (!x) return;
-    Object.keys(x).forEach(f => { const m = Math.max.apply(null, arr(x[f].v)); if (f === 'ms1') mmax = Math.max(mmax, m); else fmax = Math.max(fmax, m); }); });
-  const tog = '<div class="qt-pills" style="margin:6px 0 10px"><button class="' + (st.xshared ? 'on' : '') + '" data-act="xshared">Same scale for all ' + N + ' samples</button>' +
-    '<button class="' + (!st.xshared ? 'on' : '') + '" data-act="xown">Each sample scaled to its own peak</button></div>';
-  let grid = '<div class="qt-xgrid">';
-  ORD.forEach(si => grid += xicPanel(pid, si, st.xshared ? fmax : null, st.xshared ? mmax : null));
-  grid += '</div>';
-  const r = rowFor(pid, st.s);
-  const flow = '<div class="qt-flow"><div class="box"><div class="h">These traces</div>' + (xicFor(pid, st.s) ? 'The fragment and MS1 peaks above, in ' + esc(SHORT[st.s]) + '.' : 'No traces in ' + esc(SHORT[st.s]) + '.') + '</div>' +
-    '<div class="ar">→</div><div class="box black"><div class="h">QuantUMS</div>Combines these signals into one number, weighting each by how noisy it looks (an error model learned from the data). DIA-NN reports the result and a quality score, not the per-signal weights.</div>' +
-    '<div class="ar">→</div><div class="box"><div class="h">Raw quantity</div>' + (r ? '<b>' + big(r['Precursor.Quantity']) + '</b> in ' + esc(SHORT[st.s]) + ', the number in step 3.' : 'No row in the report for ' + esc(SHORT[st.s]) + '.') + '</div></div>';
-  const lead = '<p>The chromatograms ' + ENGINE + ' extracted for <b>' + esc(q.seq) + ' ' + esc(q.z) + '+</b> in each sample: its fragment ions on top (solid y ions, dashed b ions; darker = taller) and its MS1 signal below. ' +
-    'Tall, smooth peaks that rise and fall together are what a trustworthy number looks like; ragged or flat traces are noise. The dashed vertical line is the apex ' + ENGINE + ' reports.</p>' +
-    '<p class="note">With the same scale for all samples, a weak sample looks weak. Switch to each sample’s own scale to judge peak shape. Click a panel to follow that sample; hover a line for the fragment name.</p>';
-  const note = '<p class="note" style="margin-top:8px">A panel marked “trace, no value reported” shows peaks ' + ENGINE + ' extracted but reported no value for; limpa saw a gap there.' + (NATIVE ? ' <b>Not shown:</b> DIA-NN’s own number for each fragment and QuantUMS’s weights.' : '') + '</p>';
-  return step(4, title, tool, lead + tog + grid + (NATIVE ? det('quantums', 'what QuantUMS does with these peaks, and what isn’t shown', () => flow + note) : note),
-    'Read from the XIC excerpts in <b>screen_data/</b> (' + (NATIVE ? 'DIA-NN --xic' : ENGINE) + ') · ' + (NATIVE ? 'quality score and ' : '') + 'apex from <b>' + esc(FILES.report) + '</b>', 'qt-s4');
+  if (!HAS_XIC) return step(4, title, tool, missLine('xic', 'The peaks (XICs) for each sample', XM.source ? 'Not shown' : null),
+    XM.source ? 'Source: ' + esc(XM.source) + ', read into <b>screen_data/xic/</b> by make_screen_data.R (screen_xic.py)'
+      : 'Source, when present: excerpts of ' + (NATIVE ? 'DIA-NN’s XIC files (--xic)' : ENGINE + '’s chromatograms') + ', written into screen_data/ by make_screen_data.R; this folder’s manifest.json lists the block as skipped', 'qt-s4', true);
+  return step(4, title, tool, '<p>Shown on screen, under the values: <a href="#qt-bx" data-go="qt-bx">the peaks behind the values</a> (click a picture there for its full trace).</p>', '', 'qt-s4');
 }
 
 /* ---------- block 10: tracing a number in the report text ---------- */
@@ -1500,10 +1484,10 @@ function explainHTML() {
       NATIVE && item('QuantUMS', 'DIA-NN’s method for turning a precursor’s fragment-ion signals and its MS1 signal into one number. It weights each signal by how noisy it looks, using an error model learned from the data. The weights are not reported.', 'Grossmann, Kistner … Demichev, Nat Biotechnol 2026, Supplement pp. 8–11'),
       NATIVE && item('Quality score', 'QuantUMS’s confidence in a precursor’s number: 1 / (1 + its estimated error SD), from 0 to 1. DIA-NN recommends it for filtering. limpa does not use it. ' + quantumsFilterTxt(), 'DIA-NN README; this project’s de_provenance.json (filters_applied)'),
       NATIVE && item('Normalisation factor', 'DIA-NN multiplies each precursor’s raw quantity by a factor to even out loading between runs: normalised = factor × raw. The factor differs from precursor to precursor within a run.' + (A.normalisation ? ' This analysis: ' + esc(A.normalisation) + '.' : ''), 'DIA-NN README; this project’s de_provenance.json'),
-      HAS_XIC ? item('XIC (chromatogram)', 'The signal of each fragment ion and of the MS1 precursor over retention time, around the peak. Tall, smooth peaks that rise and fall together are what a trustworthy value looks like.', NATIVE ? 'DIA-NN --xic files' : ENGINE + '’s chromatograms') : ''
+      HAS_XIC ? item('XIC (chromatogram)', 'The signal of each fragment ion and of the MS1 precursor over retention time, around the peak, as the engine stored it. Click a picture under the values to see one large.', NATIVE ? 'DIA-NN --xic files' : ENGINE + '’s chromatograms') : ''
     ]) +
     grp('2. From precursors to a protein value (limpa)', [
-      item('DPC-Quant', 'limpa’s method. On the log scale, each precursor value is modelled as the protein’s level in that sample plus the precursor’s own offset. Every found value counts equally: “all precursors, in fact all observations, are weighted equally by default”.', 'limpa paper (Li, Cobbold &amp; Smyth, bioRxiv 2025) p.17; limpa 1.4.0 code, peptides2ProteinBFGS'),
+      item('DPC-Quant', 'limpa’s method. On the log scale, each precursor value is modelled as the protein’s level in that sample plus the precursor’s own offset. Every found value counts equally: “all precursors, in fact all observations, are weighted equally by default”.', 'limpa paper (Li, Cobbold &amp; Smyth, bioRxiv 2025) p.17; ' + LIMPA_V + ' code, peptides2ProteinBFGS'),
       HAS_DPC ? item('Detection curve (DPC)', 'One curve for the whole experiment: the chance a precursor is found at a given intensity. Here it is found half the time at ' + Y50.toFixed(1) + (isNum(REF) ? ' and ' + Math.round(pFound(REF) * 100) + '% of the time at ' + REF.toFixed(1) + ', the middle of this protein’s found values' : '') + '. It is fitted from precursor-level data.', 'Li &amp; Smyth, Bioinformatics 2023; this analysis’s dpc_fit') : '',
       item('Gaps', 'A precursor not found in a sample is not dropped and not filled in. limpa reads it as “probably low”: the chance of missing it, from the detection curve. Gaps carry far less information than found values.', 'limpa code; Li &amp; Smyth 2023 §3.8'),
       item('Detection chance', 'Per precursor, per sample. For a found value: the chance a precursor at that intensity is found, read off the curve. This is descriptive: limpa’s fit uses found values only as values, and uses the curve only for gaps. For a gap: the chance of being found that limpa’s fit used, from the level it expects for that precursor there. A gap where the chance was high is surprising and pulls the value down.', 'our calculation with limpa’s own fit (make_screen_data.R); limpa code (peptides2ProteinBFGS: the missing-value term)'),
@@ -1514,7 +1498,7 @@ function explainHTML() {
     ]) +
     grp('3. The change (limma)', [
       item('log2 fold change', '+1 means twice as high in ' + esc(NUM) + ' as in ' + esc(DEN) + ', −1 half as high. limma fits it from the protein values of the two groups.', esc(FILES.de_table) + ' (logFC)'),
-      item('Weights', 'limma doesn’t treat the values equally: each gets a weight, and a group’s mean is the weighted mean of its values. A value’s weight is 1 / its predicted variance, from a trend (vooma) fitted across all the proteins of spread against level and limpa’s error bars, read at its group’s level and its own error bar. Whether an inferred value gets less weight than a found one is a question of the data, not a rule' + (WX ? ': for ' + esc(GENE) + ', ' + WX.short : '.') + ' If a group’s fit rests on inferred values only, those values are also left out of the protein’s variance estimate.', 'limpa 1.4.0 code: dpcDE, voomaLmFitWithImputation; weights from the delivered fit'),
+      item('Weights', 'limma doesn’t treat the values equally: each gets a weight, and a group’s mean is the weighted mean of its values. A value’s weight is 1 / its predicted variance, from a trend (vooma) fitted across all the proteins of spread against level and limpa’s error bars, read at its group’s level and its own error bar. Whether an inferred value gets less weight than a found one is a question of the data, not a rule' + (WX ? ': for ' + esc(GENE) + ', ' + WX.short : '.') + ' If a group’s fit rests on inferred values only, those values are also left out of the protein’s variance estimate.', LIMPA_V + ' code: dpcDE, voomaLmFitWithImputation; weights from the delivered fit'),
       item('Adjusted p', 'The p-value corrected for testing many proteins at once (Benjamini–Hochberg across the ' + loc(D.n_tested) + ' proteins tested in ' + esc(VS) + '). Below ' + ADJP + ' puts a protein in the changed list' + (NOFC ? '; no fold-change filter is applied' : '') + '.', 'this project’s de_provenance.json (adjp' + (A.significance_rule ? ', significance_rule: “' + esc(A.significance_rule) + '”' : '') + ')')
     ]) +
     grp('4. Checks and flags', [
@@ -1610,7 +1594,7 @@ function block1HTML() {
   if (KIND) out.push('<div class="qt-pat">' + [DEN, NUM].map(g => {
     const o = g === DEN ? KIND.a : KIND.b;
     return '<div class="g"><b style="color:' + GTXT(g) + '">' + esc(g) + '</b>: found in ' + o.k + ' of ' + o.n + '<div class="dots">' + o.idx.map(i =>
-      '<i class="' + (inferred(i) ? 'r' : 'f') + '"' + (inferred(i) ? '' : ' style="background:' + GCOL(g) + '"') + ' title="' + esc(SHORT[i]) + ': ' + (inferred(i) ? 'none of its precursors found; value inferred by limpa' : NOBS[i] + ' of ' + PREC.length + ' precursors found') + '"></i>').join('') + '</div></div>';
+      '<i class="' + (inferred(i) ? 'r' : 'f') + '"' + (inferred(i) ? '' : ' style="background:' + GCOL(g) + '"') + ' title="' + esc(SHORT[i]) + ': ' + (inferred(i) ? 'none of its precursors found; value inferred by limpa' : loc(NOBS[i]) + ' of ' + loc(PREC.length) + ' precursors found') + '"></i>').join('') + '</div></div>';
   }).join('') + '</div><p class="note" style="margin-top:-4px">Filled = at least one of its precursors found in that sample · ring = none found, so limpa inferred the value.</p>');
   if (TESTED) out.push('<p class="qt-size"><b>' + sgn(P.logFC) + ' log2</b> (' + foldTxt() + '), adjusted p ' + fmtP(P.adjP) + ': ' + (SIG ? 'called changed' : 'not called changed') + ' (cutoff ' + ADJP + ').' +
     ' <span class="note" id="qt-log2">On a log2 scale +1 is double and −1 is half.</span></p>');
@@ -1664,13 +1648,13 @@ function block2HTML() {
   rows.forEach(r => {
     t += '<tr><td>' + pname(r.id) + '</td>' + CMP.map(i => { const v = P.prec[r.k][i]; return isNum(v) ? '<td>' + f2(v) + '</td>' : '<td class="gap" title="not found in ' + esc(SHORT[i]) + '">gap</td>'; }).join('') + '</tr>';
   });
-  t += '<tr class="sub"><td>precursors found</td>' + CMP.map(i => '<td>' + (isNum(NOBS[i]) ? NOBS[i] : '—') + ' of ' + n + '</td>').join('') + '</tr>';
+  t += '<tr class="sub"><td>precursors found</td>' + CMP.map(i => '<td>' + (isNum(NOBS[i]) ? loc(NOBS[i]) : '—') + ' of ' + loc(n) + '</td>').join('') + '</tr>';
   t += '<tr class="pv"><td>limpa’s protein value</td>' + CMP.map(i => '<td' + (inferred(i) ? ' class="inf" title="inferred: none of its precursors was found here"' : '') + '>' + f2(P.prot[i]) + '</td>').join('') + '</tr>';
   t += '<tr class="sub"><td>± error bar</td>' + CMP.map(i => '<td>' + f2(P.se[i]) + '</td>').join('') + '</tr>';
   t += '<tr class="sub"><td>as an amount (2 to that power)</td>' + CMP.map(i => '<td>' + (isNum(P.prot[i]) ? big(Math.pow(2, P.prot[i])) : '—') + '</td>').join('') + '</tr>';
   t += '</tbody></table></div>';
-  const more = n > GRID_MAX ? '<p class="note">' + (st.open.allprec ? 'All ' + n + ' precursors limpa used are shown.' : 'Showing the ' + GRID_MAX + ' of ' + n + ' precursors found in the most samples of this comparison (limpa counts every found value equally, so these enter its fit most often).') +
-    ' <button class="qt-mini" data-act="det:allprec">' + (st.open.allprec ? 'show the ' + GRID_MAX + ' only' : 'show all ' + n) + '</button></p>' : '';
+  const more = n > GRID_MAX ? '<p class="note">' + (st.open.allprec ? 'All ' + loc(n) + ' precursors limpa used are shown.' : 'Showing the ' + loc(GRID_MAX) + ' of ' + loc(n) + ' precursors found in the most samples of this comparison (limpa counts every found value equally, so these enter its fit most often).') +
+    ' <button class="qt-mini" data-act="det:allprec">' + (st.open.allprec ? 'show the ' + loc(GRID_MAX) + ' only' : 'show all ' + loc(n)) + '</button></p>' : '';
   const lead = '<p>Each column is one sample of ' + esc(VS) + '. ' + (rows.length === 1 ? 'The top row is' : 'The top ' + (rows.length === n ? '' : rows.length + ' ') + 'rows are') + ' what ' + ENGINE + ' reported for ' + esc(GENE) + '’s ' + (rows.length === 1 ? 'precursor' : 'precursors') + ' (a precursor is a peptide at one charge state): the log2 of its ' + esc(QTY_NAME) + QTY_TAG + '. ' +
     'A gap means the precursor was not found in that sample. The bold row is the one value limpa makes for the protein in each sample; where none of its precursors was found, limpa infers it (amber, underlined).</p>';
   const fits = '<p class="note">' + (NATIVE ? 'Each precursor’s number is itself a fit inside DIA-NN: QuantUMS combines the precursor’s fragment and MS1 signals into one value and does not report how. '
@@ -1690,12 +1674,344 @@ function block2HTML() {
     'Read from <b>' + esc(FILES.session_rds) + '</b> → raw_data (the precursor values), y_protein (protein values, error bars, precursors found) · amounts computed on this page (2 to the power of the value)', 'qt-b2');
 }
 
-/* ---------- XIC SLOT: the block "The peaks behind the values" goes here, directly under block 2 ----------
+/* ---------- XIC SLOT: the block "The peaks behind the values", directly under block 2 ----------
    The one place the XIC block (proposed, not approved: thumbnails laid out like block 2's grid, rows gridRows(),
-   columns CMP) is drawn on screen. Its data is D.xic (make_protein_screen.py page_data, marked there the same way). Until it is
-   built this returns nothing; the line "Not on this page yet" at the top says the peaks are not on the page. */
+   columns CMP) is drawn on screen. Its data is D.xic (make_protein_screen.py page_data, marked there the same way): a cell
+   per precursor and sample (screen_xic.py). When the screen data has no XICs this returns nothing and the line "Not on
+   this page yet" at the top says why; when it has XICs but none of this protein's, the block says so in one line. */
 function xicBlockHTML() {
-  return '';
+  if (!HAS_XIC) {
+    if (!XM.source) return '';                    // not built: the line at the top of the page says so
+    return blk('▸', 'The peaks behind the values', missLine('xic', '', 'Not shown'),
+      'Source: ' + esc(XM.source) + ', read into <b>screen_data/xic/</b> by make_screen_data.R (screen_xic.py)', 'qt-bx');
+  }
+  const rows = gridRows(), n = PREC.length, TW = st.xbig ? 124 : 66, TH = st.xbig ? 84 : 46;
+  /* each picture is a mirror: the fragments (MS2) drawn up from a middle zero line, MS1 drawn down from it.
+     One time axis per precursor (its row) over both; by default one intensity scale per row for each half
+     (m2 for the fragments, m1 for MS1), never one scale shared by the two halves */
+  const rowAx = rows.map(r => {
+    let r0 = Infinity, r1 = -Infinity, m2 = 0, m1 = 0;
+    CMP.forEach(i => { const tr = xicTr(xicFor(r.id, i)); tr.ms2.concat(tr.ms1).forEach(t => { t.rt.forEach(u => { if (isNum(u)) { if (u < r0) r0 = u; if (u > r1) r1 = u; } }); });
+      m2 = Math.max(m2, xicMax(tr.ms2)); m1 = Math.max(m1, xicMax(tr.ms1)); });
+    return { r0, r1, m2: Math.max(m2, 1e-9), m1: Math.max(m1, 1e-9) };
+  });
+  const thumb = (r, ax, i) => {
+    const c = xicCell(r.id, i), x = xicFor(r.id, i), tr = xicTr(x), sel = r.id === st.p && i === st.s && st.xc;
+    const nf = c && c.found === 0, cls = 'qt-xth' + (nf ? ' nf' : '') + (sel ? ' on' : '');
+    if (!x) return '<td class="' + cls + ' none" data-act="xc:' + r.k + ':' + i + '" tabindex="0" role="button" title="' + esc(SHORT[i]) + ': ' + esc(XIC_WHY[c && c.none] || XIC_WHY['not in file']) + '">no trace</td>';
+    const top = { 2: st.xshared ? ax.m2 : Math.max(xicMax(tr.ms2), 1e-9), 1: st.xshared ? ax.m1 : Math.max(xicMax(tr.ms1), 1e-9) };
+    const mid = TH / 2, hh = mid - 2;
+    const X = u => (2 + (TW - 4) * (u - ax.r0) / ((ax.r1 - ax.r0) || 1)).toFixed(1), Y = (v, lv) => (lv === 2 ? mid - hh * v / top[2] : mid + hh * v / top[1]).toFixed(1);
+    let g = '<svg width="' + TW + '" height="' + TH + '" viewBox="0 0 ' + TW + ' ' + TH + '" data-mid="' + mid + '" aria-hidden="true">';
+    if (c.win) g += '<rect x="' + X(c.win[0]) + '" y="0" width="' + Math.max(1, X(c.win[1]) - X(c.win[0])).toFixed(1) + '" height="' + TH + '" fill="var(--selected-bg)"/>';
+    if (isNum(c.apex) && c.apex >= ax.r0 && c.apex <= ax.r1) g += '<line x1="' + X(c.apex) + '" x2="' + X(c.apex) + '" y1="0" y2="' + TH + '" stroke="var(--text-secondary)" stroke-dasharray="2 2"/>';
+    g += '<line x1="0" x2="' + TW + '" y1="' + mid + '" y2="' + mid + '" stroke="var(--text-tertiary)" stroke-width="0.75"/>';
+    // every stored point, a value that is not a number breaking the line; MS2 up, MS1 down
+    [[2, tr.ms2], [1, tr.ms1]].forEach(([lv, ts]) => ts.forEach(t => {
+      const segs = [[]];
+      t.rt.forEach((u, k) => { if (isNum(u) && isNum(t.v[k])) segs[segs.length - 1].push(X(u) + ',' + Y(t.v[k], lv)); else if (segs[segs.length - 1].length) segs.push([]); });
+      segs.filter(p => p.length).forEach(p => { g += '<polyline data-lv="' + lv + '" fill="none" stroke="' + (nf ? 'var(--inf)' : 'var(--sel)') + '" stroke-width="1" opacity="' + (lv === 2 ? 0.75 : 0.6) + '" points="' + p.join(' ') + '"/>'; });
+    }));
+    g += '</svg>';
+    const what = (tr.ms2.length ? 'fragments (MS2) above the line' : 'no fragment trace') + ', ' + (tr.ms1.length ? 'MS1 below it' : 'no MS1 trace');
+    return '<td class="' + cls + '" data-act="xc:' + r.k + ':' + i + '" tabindex="0" role="button" title="' + esc(SHORT[i]) + ': ' + what + (nf ? ' · not found here (no row in the report); the traces ' + ENGINE + ' extracted' : '') + ' · click for the full trace">' + g + '</td>';
+  };
+  const th = CMP.map(i => '<th title="' + esc(S[i]) + '" style="border-bottom:3px solid ' + GCOL(G[i]) + '">' + esc(SHORT[i]) + '</th>').join('');
+  let t = '<div class="qt-tblwrap"><table class="qt-vg qt-xt"><thead><tr><th></th>' + th + '</tr></thead><tbody>';
+  rows.forEach((r, j) => { t += '<tr><td>' + pname(r.id) + '<div class="note">' + (isFinite(rowAx[j].r0) ? rowAx[j].r0.toFixed(2) + '–' + rowAx[j].r1.toFixed(2) + ' min' : 'no trace') + '</div></td>' + CMP.map(i => thumb(r, rowAx[j], i)).join('') + '</tr>'; });
+  t += '</tbody></table></div>';
+  const tog = '<div class="qt-pills" style="margin:6px 0 6px"><button class="' + (st.xshared ? 'on' : '') + '" data-act="xshared">Same scale along each row</button>' +
+    '<button class="' + (!st.xshared ? 'on' : '') + '" data-act="xown">Each picture scaled to its own peak</button>' +
+    '<button class="' + (st.xbig ? 'on' : '') + '" data-act="xbig" aria-pressed="' + (st.xbig ? 'true' : 'false') + '" title="larger pictures; the table scrolls sideways when they do not fit">Larger pictures</button></div>';
+  const anyWin = rows.some(r => CMP.some(i => { const c = xicCell(r.id, i); return c && c.win; }));
+  const lead = '<p>Each picture is one precursor (row, as in the table above) in one sample (column), drawn as a mirror on one time axis per row: the fragment (MS2) traces ' + ENGINE + ' stored in its XIC files go up from the middle line and the precursor’s MS1 traces go down from it, every stored point. ' +
+    'The two halves never share a scale: ' +
+    (st.xshared ? 'along each row the fragments have one intensity scale and MS1 another, so a weak sample looks weak in both halves' : 'each half of each picture is scaled to its own tallest point') + '. ' +
+    'A half left empty means the XIC file holds no trace of that kind for that sample. ' +
+    'The dashed line is the apex the report records' + (anyWin ? ', the shaded band the peak’s start to stop as the report records them' : '; the report records no peak start or stop, so only the apex is marked') + '. ' +
+    'An amber picture is a sample where the precursor was not found (no row in the report): what ' + ENGINE + ' extracted there anyway. “no trace” means its XIC file holds none; nothing is drawn or filled in for it. Click a picture (or Tab to it and press Enter) to open it large: the same mirror with every fragment and MS1 trace named, zoomable.</p>';
+  const more = n > GRID_MAX ? '<p class="note">The same ' + rows.length + ' of ' + n + ' precursors as the table above (' + (st.open.allprec ? 'all shown' : '“show all” there shows the rest') + ').</p>' : '';
+  return blk('▸', 'The peaks behind the values', lead + tog + t + more + (st.xc ? xicDetailHTML() : ''),
+    'Read from the XIC excerpts in <b>screen_data/xic/</b>: ' + esc(XM.source || ENGINE) + (XM.values ? '; ' + esc(XM.values) : '') + (XM.before ? '; ' + esc(XM.before) : '') + ' · apex' + (anyWin ? ', start and stop' : '') + ' from <b>' + esc(FILES.report) + '</b>', 'qt-bx');
+}
+/* ---------- the large XIC view: one precursor in one run, opened from a picture ----------
+   A mirror plot, chosen by the Core on 2026-12-06 (Spectronaut's own XIC window draws two separate panels; this
+   view does not copy it): ONE plot on one time axis, the fragment (MS2) traces drawn up from a zero line, one line per
+   fragment ion named as the engine names it, and the precursor's MS1 traces (the isotopes) mirrored down from the
+   same line. Each half has its own intensity axis, ticked with the positive stored values (drawing MS1 down makes
+   none of them negative), its own fit and its own cut marks: tall fragment signal is cut at the top edge, tall MS1
+   signal at the bottom edge, each marked there. The title carries the precursor m/z when the report gives it; one
+   legend above the plot groups the fragments (up) and the MS1 traces (down), then the markers. Thin lines with a
+   light fill to the zero line (up for MS2, down for MS1); the peak's start and stop as a shaded band between two
+   dashed lines, the predicted retention time as a dash-dot line, both across the full height. By default each
+   half's intensity axis fits its own signal inside the peak's start and stop (or, where the report has none, a
+   stated span around its apex), with headroom. Every stored point, joined by straight lines: nothing smoothed,
+   filled in or interpolated; zooming only changes the axes. What it marks comes from xicMarks() (what, where, and
+   the report column it is from) and how it looks from XV_STYLE and the --xv* colours: a new source of peak
+   boundaries (make_screen_data.R WIN_COLS) arrives as a cell's "win" and is drawn with no change here. */
+const XV_STYLE = {
+  series: ['var(--xv1)', 'var(--xv2)', 'var(--xv3)', 'var(--xv4)', 'var(--xv5)', 'var(--xv6)', 'var(--xv7)', 'var(--xv8)'],
+  dashes: ['', '8 3 2 3'],             // solid and dash-dot in turn: identity never by colour alone
+  width: 1.6, fill: 0.08, point: 2.2,  // line width, fill-to-zero-line opacity, stored-point radius (viewBox units)
+  ms1: 'MS1', ms2: 'Fragments (MS2)',  // the two halves' names
+  dir: { 2: 'drawn up', 1: 'mirrored down' },
+  hu: 240, hd: 200,                    // the heights of the MS2 half (above the zero line) and the MS1 half (below), viewBox units
+  win: { line: 'var(--xvwin)', fill: 'var(--xvwin-fill)', dash: '5 3', what: 'shaded band between dashed lines', name: 'peak start to stop' },
+  pred: { line: 'var(--text-primary)', dash: '8 3 2 3', what: 'dash-dot line', name: 'predicted retention time' },
+  apex: { line: 'var(--text-tertiary)', dash: '2 3', what: 'dotted grey line', name: 'apex' },
+  headroom: { peak: 1.2, tall: 1.05 },  // the axis top over the tallest point it fits (Spectronaut 21.3's: 1.19-1.21, 9 pairs)
+  apexSpan: 0.05                       // minutes each side of the apex the default fit uses where the report has no start or stop
+};
+const xv = { pid: null, z: null, fit: 'peak', lock: false, hide: {} };   // zoom [t0, t1] or null; fit 'peak' | 'tall'
+let xvGeo = null;                     // the drawn mirror plot's geometry, each half's (2 up, 1 down) in .half, for the pointer
+/* the markers of one cell, each with the report column it is from (manifest xic.marks); none the report lacks */
+function xicMarks(c) {
+  const M = XM.marks || {}, from = k => (M[k] ? (Array.isArray(M[k]) ? M[k].join(' and ') : M[k]) + ' in ' : 'the report, ') + FILES.report;
+  const out = [];
+  if (c && c.win && isNum(c.win[0]) && isNum(c.win[1])) out.push({ k: 'win', t0: c.win[0], t1: c.win[1], from: from('window') });
+  if (c && isNum(c.pred)) out.push({ k: 'pred', t: c.pred, from: from('predicted') });
+  if (c && isNum(c.apex)) out.push({ k: 'apex', t: c.apex, from: from('apex') });
+  return out;
+}
+/* a precursor's trace names in the order the engine stored them, over every run: a name keeps its look in every run */
+function xvNames(pid) {
+  const o = { 1: [], 2: [] };
+  S.forEach((_, i) => { const x = xicFor(pid, i); ((x && x.tr) || []).forEach(t => { const lv = t[1] === 1 ? 1 : 2, n = String(t[0]); if (o[lv].indexOf(n) < 0) o[lv].push(n); }); });
+  return o;
+}
+/* a trace's colour and dash: the fragments take the colours in order, MS1 from the other end, so the first MS1 trace
+   does not share the first fragment's colour */
+function xvLook(lv, name, names) {
+  const j = Math.max(0, names[lv].indexOf(name)), n = XV_STYLE.series.length;
+  return { col: XV_STYLE.series[lv === 1 ? n - 1 - (j % n) : j % n], dash: XV_STYLE.dashes[(j + Math.floor(j / n)) % XV_STYLE.dashes.length] };
+}
+const xvKey = (lv, name) => lv + ':' + name;
+const xvLevel = t => t[1] === 1 ? 1 : 2;
+/* the precursor's m/z as the report gives it (Spectronaut FG.PrecMz, DIA-NN Precursor.Mz), from any of its rows */
+function xvMz(pid) {
+  const r = ROWS.find(q => q['Precursor.Id'] === pid && (isNum(q['FG.PrecMz']) || isNum(q['Precursor.Mz'])));
+  return r ? { v: isNum(r['FG.PrecMz']) ? r['FG.PrecMz'] : r['Precursor.Mz'], col: isNum(r['FG.PrecMz']) ? 'FG.PrecMz' : 'Precursor.Mz' } : null;
+}
+function xvRange(x) {
+  let a = Infinity, b = -Infinity;
+  ((x && x.rt) || []).forEach(g => g.forEach(u => { if (isNum(u)) { if (u < a) a = u; if (u > b) b = u; } }));
+  return isFinite(a) ? [a, b] : null;
+}
+/* the span the default fit uses: the report's start to stop, else its apex +/- XV_STYLE.apexSpan, else none */
+function xvSpan(c) {
+  if (c && c.win && isNum(c.win[0]) && isNum(c.win[1])) return { a: c.win[0], b: c.win[1], by: 'win' };
+  if (c && isNum(c.apex)) return { a: c.apex - XV_STYLE.apexSpan, b: c.apex + XV_STYLE.apexSpan, by: 'apex' };
+  return null;
+}
+/* the top of one half's intensity axis (lv 2 the fragments, 1 MS1) for a cell, over the traces shown and the time in view:
+   'peak' -> headroom x the tallest stored point inside the span (none in view: the tallest in view); 'tall' -> the tallest */
+function xvTop(x, lv, t0, t1, fit) {
+  const sp = fit === 'peak' ? xvSpan(x) : null, a = sp ? Math.max(t0, sp.a) : t0, b = sp ? Math.min(t1, sp.b) : t1;
+  const max = (lo, hi) => { let m = 0; ((x && x.tr) || []).forEach(t => { if (xvLevel(t) !== lv || xv.hide[xvKey(lv, String(t[0]))]) return; const rt = x.rt[t[2]] || [], v = t[3] || []; rt.forEach((u, k) => { if (u >= lo && u <= hi && isNum(v[k]) && v[k] > m) m = v[k]; }); }); return m; };
+  if (sp && a <= b) { const m = max(a, b); if (m > 0) return { top: m * XV_STYLE.headroom.peak, by: sp.by }; }
+  return { top: max(t0, t1) * XV_STYLE.headroom.tall, by: sp ? 'none-in-span' : 'tall' };
+}
+function xvTicks(a, b, n) {
+  const span = (b - a) || 1, raw = span / n, p = Math.pow(10, Math.floor(Math.log10(raw))), m = raw / p;
+  const step = (m < 1.5 ? 1 : m < 3 ? 2 : m < 7 ? 5 : 10) * p, out = [];
+  for (let u = Math.ceil(a / step) * step; u <= b + step * 1e-9; u += step) out.push(+u.toFixed(10));
+  return { ticks: out, dec: Math.max(0, -Math.floor(Math.log10(step) + 1e-9)) };
+}
+const xvNum = v => !isNum(v) ? '—' : Math.abs(v) >= 1000 ? big(v) : String(+v.toPrecision(4));
+function xvRuns() { return CMP.length ? CMP : ORD; }
+function xvStep(d) { const R = xvRuns(), k = R.indexOf(st.s); st.s = R[k < 0 ? 0 : (k + d + R.length) % R.length]; }
+/* the time shown: the zoom, else every stored point with a little room each side */
+function xvView(x) {
+  if (xv.z) return xv.z;
+  const f = xvRange(x) || [0, 1], pad = (f[1] - f[0]) * 0.02;
+  return [f[0] - pad, f[1] + pad];
+}
+
+/* the mirror plot as one <svg>: grid, markers across the full height, the fragments (MS2) up from the zero line and
+   MS1 down from it, each half with its own axis and cut marks; -> {svg, half: {2: {top, by, cut, here}, 1: {...}}} */
+function xvMirror(pid, si, t0, t1, names) {
+  const x = xicFor(pid, si), c = xicCell(pid, si), tr = (x && x.tr) || [];
+  const VW = 1000, L = 78, R = 16, T = 12, B = 44, hu = XV_STYLE.hu, hd = XV_STYLE.hd, z0 = T + hu, yb = z0 + hd, H = yb + B;
+  const half = {};
+  [2, 1].forEach(lv => {
+    let top, by;
+    if (xv.lock) { top = Math.max.apply(null, xvRuns().map(i => { const xi = xicFor(pid, i); return xi ? xvTop(xi, lv, t0, t1, xv.fit).top : 0; }).concat([0])); by = 'lock'; }
+    else { const r = xvTop(x, lv, t0, t1, xv.fit); top = r.top; by = r.by; }
+    if (!(top > 0)) top = 1;
+    half[lv] = { top, by, cut: [], h: lv === 2 ? hu : hd, here: tr.some(t => xvLevel(t) === lv) };
+  });
+  const X = u => L + (VW - L - R) * (u - t0) / ((t1 - t0) || 1);
+  const Y = (v, lv) => lv === 2 ? z0 - hu * v / half[2].top : z0 + hd * v / half[1].top;
+  let s = '<svg class="xv-plot" viewBox="0 0 ' + VW + ' ' + H + '" role="img" aria-label="XIC mirror plot: ' + XV_STYLE.ms2 + ' ' + XV_STYLE.dir[2] + ' from the zero line, ' + XV_STYLE.ms1 + ' ' + XV_STYLE.dir[1] + '"' +
+    ' data-xvplot="1" data-t0="' + t0 + '" data-t1="' + t1 + '" data-top2="' + half[2].top + '" data-top1="' + half[1].top + '" data-z0="' + z0 + '" data-yb="' + yb + '">';
+  s += '<defs><clipPath id="qt-xv-ca"><rect x="' + L + '" y="' + T + '" width="' + (VW - L - R) + '" height="' + (hu + hd) + '"/></clipPath>' +
+    '<clipPath id="qt-xv-c2"><rect x="' + L + '" y="' + T + '" width="' + (VW - L - R) + '" height="' + hu + '"/></clipPath>' +
+    '<clipPath id="qt-xv-c1"><rect x="' + L + '" y="' + z0 + '" width="' + (VW - L - R) + '" height="' + hd + '"/></clipPath></defs>';
+  // intensity ticks: each half its own, labelled with the stored (positive) values; the zero line labelled once
+  [2, 1].forEach(lv => {
+    xvTicks(0, half[lv].top, lv === 2 ? 5 : 4).ticks.forEach(v => {
+      if (v > half[lv].top || (lv === 1 && v === 0)) return;
+      const y = Y(v, lv).toFixed(1);
+      s += '<line class="xv-grid" x1="' + L + '" x2="' + (VW - R) + '" y1="' + y + '" y2="' + y + '"/><text class="xv-t" data-lv="' + lv + '" x="' + (L - 6) + '" y="' + (+y + 4) + '" text-anchor="end">' + xvNum(v) + '</text>';
+    });
+  });
+  const tx = xvTicks(t0, t1, 8);
+  tx.ticks.forEach(u => { const xx = X(u).toFixed(1); s += '<line class="xv-grid" x1="' + xx + '" x2="' + xx + '" y1="' + T + '" y2="' + yb + '"/><text class="xv-t" x="' + xx + '" y="' + (yb + 16) + '" text-anchor="middle">' + u.toFixed(tx.dec) + '</text>'; });
+  s += '<line class="xv-ax" x1="' + L + '" x2="' + (VW - R) + '" y1="' + yb + '" y2="' + yb + '"/><line class="xv-ax" x1="' + L + '" x2="' + L + '" y1="' + T + '" y2="' + yb + '"/>';
+  s += '<text class="xv-al" x="' + ((L + VW - R) / 2) + '" y="' + (H - 6) + '" text-anchor="middle">Retention time (min)</text>';
+  s += '<text class="xv-al" data-lv="2" transform="translate(16 ' + (T + hu / 2) + ') rotate(-90)" text-anchor="middle">' + XV_STYLE.ms2 + ' intensity</text>';
+  s += '<text class="xv-al" data-lv="1" transform="translate(16 ' + (z0 + hd / 2) + ') rotate(-90)" text-anchor="middle">' + XV_STYLE.ms1 + ' intensity</text>';
+  s += '<g clip-path="url(#qt-xv-ca)">';
+  xicMarks(c).forEach(m => {     // behind the traces, across both halves
+    const k = XV_STYLE[m.k];
+    if (m.k === 'win') {
+      if (m.t1 >= t0 && m.t0 <= t1) s += '<rect class="xv-mk" data-mk="win" x="' + X(m.t0).toFixed(1) + '" y="' + T + '" width="' + Math.max(1, X(m.t1) - X(m.t0)).toFixed(1) + '" height="' + (hu + hd) + '" fill="' + k.fill + '"/>' +
+        [m.t0, m.t1].map(u => '<line x1="' + X(u).toFixed(1) + '" x2="' + X(u).toFixed(1) + '" y1="' + T + '" y2="' + yb + '" stroke="' + k.line + '" stroke-width="1.5" stroke-dasharray="' + k.dash + '"/>').join('');
+    } else if (m.t >= t0 && m.t <= t1) s += '<line class="xv-mk" data-mk="' + m.k + '" x1="' + X(m.t).toFixed(1) + '" x2="' + X(m.t).toFixed(1) + '" y1="' + T + '" y2="' + yb + '" stroke="' + k.line + '" stroke-width="1.5" stroke-dasharray="' + k.dash + '"/>';
+  });
+  s += '</g>';
+  [2, 1].forEach(lv => {
+    const hf = half[lv], edge = lv === 2 ? T : yb, tip = lv === 2 ? 8 : -8;
+    s += '<g clip-path="url(#qt-xv-c' + lv + ')">';
+    tr.forEach(t => {
+      const name = String(t[0]);
+      if (xvLevel(t) !== lv || xv.hide[xvKey(lv, name)]) return;
+      const rt = x.rt[t[2]] || [], v = t[3] || [], lk = xvLook(lv, name, names);
+      let d = '', area = '', run = [], pts = '', over = '';
+      const flush = () => { if (run.length) { area += 'M' + run[0][0] + ' ' + z0 + run.map(p => 'L' + p[0] + ' ' + p[1]).join('') + 'L' + run[run.length - 1][0] + ' ' + z0 + 'Z'; run = []; } };
+      rt.forEach((u, k) => {      // a stored value that is not a number breaks the line
+        if (!isNum(v[k]) || !isNum(u)) { flush(); return; }
+        const px = X(u).toFixed(1), py = Y(v[k], lv).toFixed(1);
+        d += (run.length ? 'L' : 'M') + px + ' ' + py; run.push([px, py]);
+        if (u >= t0 && u <= t1) {
+          pts += '<circle cx="' + px + '" cy="' + py + '" r="' + XV_STYLE.point + '"/>';
+          if (v[k] > hf.top) { over += '<path d="M' + (+px - 5) + ' ' + (edge + tip) + 'L' + px + ' ' + edge + 'L' + (+px + 5) + ' ' + (edge + tip) + 'Z"/>'; if (hf.cut.indexOf(name) < 0) hf.cut.push(name); }
+        }
+      });
+      flush();
+      s += '<g class="xv-tr" data-lv="' + lv + '" data-name="' + esc(name) + '" style="color:' + lk.col + '"><path d="' + area + '" fill="currentColor" fill-opacity="' + XV_STYLE.fill + '" stroke="none"/>' +
+        '<path class="xv-line" d="' + d + '" fill="none" stroke="currentColor" stroke-width="' + XV_STYLE.width + '"' + (lk.dash ? ' stroke-dasharray="' + lk.dash + '"' : '') + '/><g fill="currentColor">' + pts + '</g></g>';
+      if (over) s += '<g class="xv-cut" data-lv="' + lv + '" data-name="' + esc(name) + '" fill="' + lk.col + '" stroke="var(--bg-secondary)" stroke-width="1">' + over + '</g>';
+    });
+    s += '</g>';
+    if (!hf.here) s += '<text class="xv-empty" data-lv="' + lv + '" x="' + ((L + VW - R) / 2) + '" y="' + (lv === 2 ? T + hu / 2 : z0 + hd / 2) + '" text-anchor="middle">No ' + (lv === 2 ? 'fragment (MS2)' : 'MS1') + ' trace is stored for this run</text>';
+  });
+  s += '<line class="xv-zero" x1="' + L + '" x2="' + (VW - R) + '" y1="' + z0 + '" y2="' + z0 + '"/>';
+  s += '<rect class="xv-sel" x="0" y="' + T + '" width="0" height="' + (hu + hd) + '" fill="var(--accent)" fill-opacity="0.15" visibility="hidden"/><g class="xv-hov"></g></svg>';
+  xvGeo = { VW, L, R, T, z0, yb, H, t0, t1, pid, si, half: { 2: { top: half[2].top, h: hu }, 1: { top: half[1].top, h: hd } } };
+  return { svg: s, half };
+}
+/* a pointer position in the plot's own units (its viewBox), whatever size the plot is drawn at */
+function xvPt(ev, svg) {
+  const m = svg.getScreenCTM && svg.getScreenCTM();
+  if (m && svg.createSVGPoint) { const p = svg.createSVGPoint(); p.x = ev.clientX; p.y = ev.clientY; return p.matrixTransform(m.inverse()); }
+  const b = svg.getBoundingClientRect(), g = xvGeo;
+  return { x: (ev.clientX - b.left) * g.VW / b.width, y: (ev.clientY - b.top) * g.H / b.height };
+}
+/* the hover readout: in the half under the pointer (above the zero line the fragments, below it MS1), each shown
+   trace's stored point nearest the pointer, as stored */
+function xvHover(ev, svg) {
+  const g = xvGeo, ro = document.getElementById('qt-xv-ro'), hov = svg.querySelector('.xv-hov');
+  if (!g || !ro || !hov) return;
+  const pt = xvPt(ev, svg), px = pt.x;
+  if (px < g.L || px > g.VW - g.R || pt.y < g.T || pt.y > g.yb) { hov.innerHTML = ''; return; }
+  const lv = pt.y <= g.z0 ? 2 : 1, top = g.half[lv].top, who = XV_STYLE[lv === 2 ? 'ms2' : 'ms1'] + ', ' + (lv === 2 ? 'above' : 'below') + ' the zero line';
+  const u = g.t0 + (px - g.L) / (g.VW - g.L - g.R) * (g.t1 - g.t0), x = xicFor(g.pid, g.si), names = xvNames(g.pid);
+  const X = t => g.L + (g.VW - g.L - g.R) * (t - g.t0) / ((g.t1 - g.t0) || 1);
+  const Y = v => lv === 2 ? Math.max(g.T, g.z0 - g.half[2].h * v / top) : Math.min(g.yb, g.z0 + g.half[1].h * v / top);
+  const got = [];
+  ((x && x.tr) || []).forEach(t => {
+    const name = String(t[0]);
+    if (xvLevel(t) !== lv || xv.hide[xvKey(lv, name)]) return;
+    const rt = x.rt[t[2]] || [], v = t[3] || [];
+    let k0 = -1, d0 = Infinity;
+    rt.forEach((w, k) => { const d = Math.abs(w - u); if (d < d0 && w >= g.t0 && w <= g.t1) { d0 = d; k0 = k; } });
+    if (k0 >= 0) got.push({ name, t: rt[k0], v: v[k0], col: xvLook(lv, name, names).col });
+  });
+  if (!got.length) { hov.innerHTML = ''; ro.innerHTML = '<b>' + who + '</b>: no trace shown here.'; return; }
+  got.sort((a, b) => (isNum(b.v) ? b.v : -1) - (isNum(a.v) ? a.v : -1));
+  let h = '<line x1="' + X(got[0].t).toFixed(1) + '" x2="' + X(got[0].t).toFixed(1) + '" y1="' + g.T + '" y2="' + g.yb + '" stroke="var(--text-secondary)" stroke-width="1"/>';
+  got.forEach(p => { if (isNum(p.v)) h += '<circle cx="' + X(p.t).toFixed(1) + '" cy="' + Y(p.v).toFixed(1) + '" r="5" fill="none" stroke="' + p.col + '" stroke-width="2"/>'; });
+  hov.innerHTML = h;
+  ro.innerHTML = '<b>' + who + '</b>, stored points nearest ' + u.toFixed(3) + ' min: ' +
+    got.map(p => '<span class="sw" style="border-color:' + p.col + '"></span>' + esc(p.name) + ' <b>' + (isNum(p.v) ? String(p.v) : 'not a number') + '</b> at ' + String(p.t) + ' min').join(' · ');
+}
+
+function xicDetailHTML() {
+  const pid = st.p, si = st.s, c = xicCell(pid, si), r = rowFor(pid, si), q = seqZ(pid), x = xicFor(pid, si);
+  if (xv.pid !== pid) { xv.pid = pid; xv.z = null; xv.hide = {}; }
+  xvGeo = null;
+  const names = xvNames(pid), R = xvRuns(), k = R.indexOf(si), mz = xvMz(pid);
+  const fmt = v => !isNum(v) ? '—' : Math.abs(v) >= 1000 ? big(v) : Math.abs(v) < 0.01 && v !== 0 ? v.toExponential(2) : (+v.toPrecision(3)).toString();
+  /* a predicted retention time and a precursor m/z are not scores: the first is a marker in the plot, the second is in its title */
+  const NOT_SCORES = ['EG.RTPredicted', 'Predicted.RT', 'FG.PrecMz', 'Precursor.Mz'];
+  const cols = QCOLS.concat(NATIVE ? ['Quantity.Quality', 'Empirical.Quality'] : OWN).filter((kk, j, a) => a.indexOf(kk) === j && r && r[kk] != null && NOT_SCORES.indexOf(kk) < 0);
+  const nums = r ? '<p class="note">' + cols.map(kk => esc(kk) + ' ' + fmt(r[kk])).join(' · ') + (fails(r).length ? ' · failed: ' + fails(r).map(esc).join(', ') : '') + '</p>'
+    : '<p class="note">The report has no row for this precursor in ' + esc(SHORT[si]) + ', so there are no quality numbers for it.</p>';
+  const found = c && c.found === 0 ? '<span style="color:var(--inf);font-weight:700">not found here</span> <span class="note">(no row in the report: the trace ' + esc(ENGINE) + ' extracted anyway)</span>'
+    : r ? '<span class="note">found here (the report has a row)</span>' : '';
+  let h = '<div class="qt-xvback" data-act="xclose"></div><div class="qt-xv" id="qt-xv" role="dialog" aria-modal="true" aria-labelledby="qt-xv-h" tabindex="-1">';
+  h += '<div class="hd"><h3 id="qt-xv-h">' + esc(q.seq) + ' ' + esc(q.z) + '+ in <span style="color:' + GTXT(G[si]) + '">' + esc(SHORT[si]) + '</span> <span class="note">(' + esc(G[si]) + ')</span></h3>' +
+    '<button class="qt-mini" data-act="xv-prev" title="the same precursor in the previous run (←)">‹ previous run</button><span class="note">' + (k >= 0 ? (k + 1) + ' of ' + R.length : 'not in this comparison') + '</span>' +
+    '<button class="qt-mini" data-act="xv-next" title="the same precursor in the next run (→)">next run ›</button><button class="qt-mini" data-act="xclose" title="close (Esc)">close ✕</button></div>';
+  h += '<p class="note" style="margin:2px 0 6px" title="' + esc(S[si]) + '">' + esc(S[si]) + (found ? ' · ' + found : '') + '</p>';
+  if (!x) {
+    h += '<div class="qt-xempty">' + esc(c && XIC_WHY[c.none] ? XIC_WHY[c.none] : noFile(si) ? XIC_WHY['no file'] : XIC_WHY['not in file']) + ' Nothing is drawn for it.</div>' + nums + '</div>';
+    return h;
+  }
+  const view = xvView(x), t0 = view[0], t1 = view[1], marks = xicMarks(c);
+  const pill = (act, on, txt, ttl) => '<button class="' + (on ? 'on' : '') + '" data-act="' + act + '" aria-pressed="' + (on ? 'true' : 'false') + '"' + (ttl ? ' title="' + ttl + '"' : '') + '>' + txt + '</button>';
+  h += '<div class="ctl qt-pills">' + pill('xv-fit-peak', xv.fit === 'peak', 'Fit to the peak', 'each half’s intensity axis fits its own signal inside the peak’s start and stop (or around the apex); taller signal is cut at the edge (the fragments at the top, MS1 at the bottom) and marked') +
+    pill('xv-fit-tall', xv.fit === 'tall', 'Fit to the tallest', 'each half’s intensity axis reaches its own tallest stored point in view') +
+    pill('xv-lock', xv.lock, 'Same intensity scale in every run', 'keep one intensity scale for each half while stepping through the runs: the largest of the comparison’s runs') +
+    '<span class="note">Zoom: drag across the plot, double-click to reset</span><button class="qt-mini" data-act="xv-zin" title="zoom in (+)">+</button><button class="qt-mini" data-act="xv-zout" title="zoom out (−)">−</button><button class="qt-mini" data-act="xv-reset" title="reset the zoom (0)">reset</button></div>';
+  // the legend above the plot: the fragments (drawn up), then the MS1 traces (mirrored down), each entry click to
+  // hide or show, then the markers drawn across both halves
+  const mkey = m => { const kk = XV_STYLE[m.k]; return '<span class="xmk"><svg width="22" height="10" aria-hidden="true">' + (m.k === 'win' ? '<rect x="1" y="0" width="20" height="10" fill="' + kk.fill + '" stroke="' + kk.line + '" stroke-dasharray="3 2"/>' : '<line x1="0" x2="22" y1="5" y2="5" stroke="' + kk.line + '" stroke-width="2" stroke-dasharray="' + kk.dash + '"/>') + '</svg>' + kk.name.charAt(0).toUpperCase() + kk.name.slice(1) + '</span>'; };
+  const says = [], p = xvMirror(pid, si, t0, t1, names), hf = p.half;
+  const grp = lv => '<div class="lgg" data-lv="' + lv + '" role="group" aria-label="' + (lv === 2 ? 'fragment ions, drawn up' : 'MS1 traces, mirrored down') + ': click to hide or show"><span class="lgh">' + (lv === 2 ? '▲ ' : '▼ ') + XV_STYLE[lv === 2 ? 'ms2' : 'ms1'] + ', ' + XV_STYLE.dir[lv] + '</span>' +
+    (names[lv].length ? names[lv].map((n, j) => { const lk = xvLook(lv, n, names), off = !!xv.hide[xvKey(lv, n)], here = (x.tr || []).some(t => xvLevel(t) === lv && String(t[0]) === n);
+      return '<button data-act="xv-hide:' + lv + ':' + j + '" aria-pressed="' + (off ? 'false' : 'true') + '"' + (here ? '' : ' disabled title="not stored in this run"') + '><svg width="22" height="8" aria-hidden="true"><line x1="0" x2="22" y1="4" y2="4" stroke="' + lk.col + '" stroke-width="2.5"' + (lk.dash ? ' stroke-dasharray="' + lk.dash + '"' : '') + '/></svg>' + esc(n) + '</button>'; }).join('')
+      : '<span class="note">none stored for this precursor</span>') + '</div>';
+  const lg = '<div class="lg">' + grp(2) + grp(1) + (marks.length ? '<div class="lgg" role="group" aria-label="markers"><span class="lgh">Markers, across both halves</span>' + marks.map(mkey).join('') + '</div>' : '') + '</div>';
+  h += '<div class="pn"><div class="pt">' + XV_STYLE.ms2 + ' up, ' + XV_STYLE.ms1 + ' mirrored down' + (mz ? ' <span class="note">· precursor ' + mz.v + ' m/z</span>' : '') + '</div>' + lg + p.svg + '</div>';
+  h += '<div class="ro" id="qt-xv-ro" aria-live="polite">Hover the plot to read the stored points: above the zero line the fragments’, below it MS1’s.</div>';
+  // what is drawn, where each marker is from, and how each half's intensity axis was set
+  const full = xvRange(x);
+  says.push('One plot on one time axis, drawn as a mirror: the fragment (MS2) traces go up from the zero line and the precursor’s MS1 traces go down from it. ' +
+    'Each half has its own intensity axis, labelled with the values as stored: MS1 is drawn downward only to keep it apart, and none of its values is negative.');
+  says.push('Every point ' + esc(ENGINE) + ' stored in its XIC files for this precursor and run, joined by straight lines: nothing is smoothed, filled in or interpolated, and zooming only changes the axes. Intensities as stored' + (XM.before ? ' (' + esc(XM.before) + ')' : '') + (full ? '; the traces span ' + full[0].toFixed(3) + '–' + full[1].toFixed(3) + ' min' : '') + '.');
+  marks.forEach(m => { const kk = XV_STYLE[m.k]; says.push('The ' + kk.what + ' ' + (m.k === 'win' ? 'is' : 'is the') + ' ' + kk.name + ' (' + (m.k === 'win' ? m.t0.toFixed(3) + '–' + m.t1.toFixed(3) : m.t.toFixed(3)) + ' min), from ' + esc(m.from) +
+    ((m.k === 'win' ? m.t1 < t0 || m.t0 > t1 : m.t < t0 || m.t > t1) ? '; outside the time shown' : '') + '.'); });
+  if (marks.length) says.push((marks.length === 1 ? 'It runs' : 'They run') + ' across both halves.');
+  const has = kk => marks.some(m => m.k === kk);
+  if (c && c.found === 0) { if (!marks.length) says.push('No peak start or stop, apex or predicted retention time: the report has no row for this precursor in this run.'); }
+  else {
+    if (!has('win')) says.push('No peak start or stop is drawn: the report' + ((XM.marks || {}).window ? ' records none for this row' : ' has no column for them') + '.');
+    if (!has('pred')) says.push(XM.before ? 'No predicted retention time: this screen data predates it.' : 'No predicted retention time: the report' + ((XM.marks || {}).predicted ? ' records none for this row' : ' has no column for it') + '.');
+    if (!has('apex')) says.push('The report records no apex here.');
+  }
+  [2, 1].forEach(lv => { if (!hf[lv].here) says.push('This run’s XIC file holds no ' + (lv === 2 ? 'fragment (MS2)' : 'MS1') + ' trace of this precursor, so the ' + (lv === 2 ? 'upper' : 'lower') + ' half is empty.'); });
+  if (!mz) says.push('No precursor m/z in the title: this screen data holds none for it.');
+  says.push('The legend names each trace as the XIC file does; it gives no fragment m/z, which the XIC file does not hold.');
+  const pk = XV_STYLE.headroom.peak, tl = XV_STYLE.headroom.tall, lc = w => w.charAt(0).toLowerCase() + w.slice(1);
+  const fitSay = (by, who) => by === 'win' ? who + ' fits the tallest stored point between the peak’s start and stop (× ' + pk + ').'
+    : by === 'apex' ? who + ' fits the tallest stored point within ' + XV_STYLE.apexSpan + ' min of the apex (× ' + pk + '): the report has no start or stop to fit to.'
+    : by === 'none-in-span' ? 'Nothing above zero is stored inside the peak’s span in the time shown, so ' + lc(who) + ' fits the tallest stored point in view (× ' + tl + ').'
+    : 'There is no apex, start or stop to fit to here, so ' + lc(who) + ' fits the tallest stored point in view (× ' + tl + ').';
+  const fitted = [2, 1].filter(lv => hf[lv].here), both = fitted.length === 2 ? 'Each half’s intensity axis' : 'The intensity axis';
+  if (xv.lock) says.push('One intensity scale per half for every run of the comparison: for the fragments and for MS1 each, the largest of the runs’ own, for the time shown.');
+  else if (xv.fit === 'peak') {
+    if (fitted.length === 2 && hf[2].by !== hf[1].by) fitted.forEach(lv => says.push(fitSay(hf[lv].by, lv === 2 ? 'The fragments’ (MS2) axis' : 'The MS1 axis')));
+    else says.push(fitSay(fitted.length ? hf[fitted[0]].by : 'tall', both));
+  } else says.push(both + ' fits the tallest stored point in view (× ' + tl + ').');
+  if (hf[2].cut.length) says.push('Fragments cut at the top edge (each cut point marked with a triangle there): ' + hf[2].cut.map(esc).join(', ') + '.');
+  if (hf[1].cut.length) says.push('MS1 cut at the bottom edge (each cut point marked with a triangle there): ' + hf[1].cut.map(esc).join(', ') + '.');
+  const low = XM.observed && XM.observed.below_one && (x.tr || []).some(t => (t[3] || []).every(v => !isNum(v) || v < 1));
+  if (low) says.push(esc(XM.observed.below_one));
+  h += '<p class="note">' + says.join(' ') + '</p>' + nums;
+  h += '<p class="note">Keys: ← → previous and next run · + − zoom · 0 reset · Esc close.</p></div>';
+  return h;
 }
 
 /* ---------- block 3: from those values to the fold change ---------- */
@@ -1768,7 +2084,7 @@ function workedHTML() {
     const k = NOBS[si], gaps = PREC.length - (isNum(k) ? k : 0);
     const said = inferred(si)
       ? 'Nothing found. limpa infers the value from the detection curve, the protein’s values in the other samples and its prior, with a wide error bar.'
-      : k + ' of ' + PREC.length + ' ' + (PREC.length === 1 ? 'precursor' : 'precursors') + ' found' + (gaps ? ', ' + plural(gaps, 'gap') : '') + '. limpa fits one protein level to all of the protein’s precursors in all samples at once, each precursor with its own offset, and reads each gap as “probably low”.';
+      : loc(k) + ' of ' + loc(PREC.length) + ' ' + (PREC.length === 1 ? 'precursor' : 'precursors') + ' found' + (gaps ? ', ' + plural(gaps, 'gap') : '') + '. limpa fits one protein level to all of the protein’s precursors in all samples at once, each precursor with its own offset, and reads each gap as “probably low”.';
     return '<h4 style="margin:12px 0 4px;color:' + GTXT(G[si]) + '">' + esc(SHORT[si]) + ' <span class="note">(' + esc(S[si]) + '; ' + (inferred(si) ? 'nothing found' : 'found') + ')</span></h4>' +
       '<div class="qt-tblwrap"><table class="qt-tbl"><thead><tr>' + head + '</tr></thead><tbody>' + rows +
       '<tr><td><b>limpa’s protein value</b></td><td colspan="' + ncol + '" style="white-space:normal">' + said + ' <b>A model fit, not a sum: it cannot be redone by hand.</b></td><td class="mono"><b' + (inferred(si) ? ' style="color:var(--inf)"' : '') + '>' + f2(P.prot[si]) + '</b> ± ' + f2(P.se[si]) + '</td></tr></tbody></table></div>';
@@ -1806,7 +2122,11 @@ function render() {
   h += '<p class="qt-foot">Built by make_protein_screen.py from screen_data/ (' + esc(PROV.written_by) + ', ' + esc(day(PROV.written_at)) + ')' +
     ((PROV.verified || []).length ? '; checksums verified for ' + (PROV.verified || []).map(esc).join(', ') : '') +
     ((PROV.not_checked || []).length ? '; not checked here (not beside the screen data): ' + (PROV.not_checked || []).map(esc).join(', ') : '') + '.</p>';
+  const ov = document.getElementById('qt-xv'), top = ov ? ov.scrollTop : 0;
   document.getElementById('qt').innerHTML = h;
+  const nv = document.getElementById('qt-xv');
+  if (nv) nv.scrollTop = top;
+  document.body.style.overflow = st.xc ? 'hidden' : '';
 }
 
 document.title = GENE + ': where its number comes from';
@@ -1831,6 +2151,10 @@ document.getElementById('qt').addEventListener('click', e => {
   const act = t.dataset.act;
   if (act && act.indexOf('det:') === 0) { const k = act.slice(4); st.open[k] = !st.open[k]; }
   else if (act && act.indexOf('open:') === 0) { const k = act.slice(5); st.open[k] = true; render(); reveal('det-' + k); return; }
+  else if (act && act.indexOf('xc:') === 0) { const a = act.slice(3).split(':'); st.p = PREC[+a[0]] || st.p; st.s = +a[1]; st.xc = true; }
+  else if (act === 'xclose') st.xc = false;
+  else if (act === 'xbig') st.xbig = !st.xbig;
+  else if (act && act.indexOf('xv-') === 0 && !xvAct(act)) return;
   else if (act === 'xshared') st.xshared = true;
   else if (act === 'xown') st.xshared = false;
   else if (act === 'skw-share') st.skw = 'share';
@@ -1840,12 +2164,102 @@ document.getElementById('qt').addEventListener('click', e => {
   else if (t.dataset.p) st.p = t.dataset.p;
   else if (t.dataset.go) { reveal(t.dataset.go); return; }
   render();
+  xvFocus(act);
+});
+/* the large XIC view's controls (xicDetailHTML): -> true when the view changed */
+function xvAct(act) {
+  if (act === 'xv-prev') xvStep(-1);
+  else if (act === 'xv-next') xvStep(1);
+  else if (act === 'xv-fit-tall') xv.fit = 'tall';
+  else if (act === 'xv-fit-peak') xv.fit = 'peak';
+  else if (act === 'xv-lock') xv.lock = !xv.lock;
+  else if (act === 'xv-reset') xv.z = null;
+  else if (act === 'xv-zin' || act === 'xv-zout') xvZoom(act === 'xv-zin' ? 0.5 : 2);
+  else if (act.indexOf('xv-hide:') === 0) { const a = act.split(':'), n = xvNames(st.p)[+a[1]][+a[2]]; if (n == null) return false; const kk = xvKey(+a[1], n); xv.hide[kk] = !xv.hide[kk]; }
+  else return false;
+  return true;
+}
+/* zoom by a factor about the apex when it is in view, else about the middle; back to everything when it covers it */
+function xvZoom(f) {
+  const g = xvGeo, x = xicFor(st.p, st.s), full = xvRange(x), c = xicCell(st.p, st.s);
+  if (!g || !full) return;
+  const mid = c && isNum(c.apex) && c.apex >= g.t0 && c.apex <= g.t1 ? c.apex : (g.t0 + g.t1) / 2, half = (g.t1 - g.t0) * f / 2;
+  const a = Math.max(full[0], mid - half), b = Math.min(full[1], mid + half);
+  xv.z = a <= full[0] && b >= full[1] ? null : [a, b];
+}
+/* keyboard focus after a re-render: the control just used, the opened view, or the picture it was opened from */
+let xvFrom = null;
+function xvFocus(act) {
+  if (!act) return;
+  if (act.indexOf('xc:') === 0) { xvFrom = act; const v = document.getElementById('qt-xv'); if (v) v.focus(); return; }
+  if (act === 'xclose') {     // the picture of the run last shown, else the one the view was opened from
+    const t = document.querySelector('[data-act="xc:' + PREC.indexOf(st.p) + ':' + st.s + '"]') || (xvFrom && document.querySelector('[data-act="' + xvFrom + '"]'));
+    if (t) t.focus(); return;
+  }
+  if (act.indexOf('xv-') === 0) { const b = document.querySelector('#qt-xv [data-act="' + act + '"]') || document.getElementById('qt-xv'); if (b) b.focus(); }
+}
+/* drag across the plot (either half) to zoom to that time range, double-click to reset; hover reads out the
+   stored points of the half under the pointer */
+let xvDrag = null;
+const xvPx = (e, svg) => { const g = xvGeo; return Math.min(g.VW - g.R, Math.max(g.L, xvPt(e, svg).x)); };
+const QT = document.getElementById('qt');
+QT.addEventListener('pointerdown', e => {
+  const svg = e.target.closest && e.target.closest('svg[data-xvplot]');
+  if (!svg || !xvGeo || e.button !== 0) return;
+  xvDrag = { svg, x0: xvPx(e, svg) };
+  if (svg.setPointerCapture) try { svg.setPointerCapture(e.pointerId); } catch (err) { /* synthetic events have no capture */ }
+  e.preventDefault();
+});
+QT.addEventListener('pointermove', e => {
+  const svg = e.target.closest && e.target.closest('svg[data-xvplot]');
+  if (xvDrag) {
+    const x1 = xvPx(e, xvDrag.svg), sel = xvDrag.svg.querySelector('.xv-sel');
+    if (sel) { sel.setAttribute('x', Math.min(xvDrag.x0, x1).toFixed(1)); sel.setAttribute('width', Math.abs(x1 - xvDrag.x0).toFixed(1)); sel.setAttribute('visibility', 'visible'); }
+  } else if (svg) xvHover(e, svg);
+});
+QT.addEventListener('pointerup', e => {
+  if (!xvDrag) return;
+  const d = xvDrag, g = xvGeo, x1 = xvPx(e, d.svg);
+  xvDrag = null;
+  if (Math.abs(x1 - d.x0) < 6) { const sel = d.svg.querySelector('.xv-sel'); if (sel) sel.setAttribute('visibility', 'hidden'); return; }
+  const tt = px => g.t0 + (px - g.L) / (g.VW - g.L - g.R) * (g.t1 - g.t0);
+  xv.z = [tt(Math.min(d.x0, x1)), tt(Math.max(d.x0, x1))];
+  render();
+  const v = document.getElementById('qt-xv'); if (v) v.focus();
+});
+QT.addEventListener('dblclick', e => {
+  if (e.target.closest && e.target.closest('svg[data-xvplot]')) { xv.z = null; render(); const v = document.getElementById('qt-xv'); if (v) v.focus(); }
+});
+/* keys: Enter or Space opens a focused picture; in the large view Esc closes, arrows step through the runs,
+   + and - zoom, 0 resets */
+document.addEventListener('keydown', e => {
+  const tag = e.target && e.target.tagName;
+  if (!st.xc) {
+    if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('td[data-act^="xc:"]')) { e.preventDefault(); e.target.click(); }
+    return;
+  }
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.altKey || e.ctrlKey || e.metaKey) return;
+  const act = e.key === 'Escape' ? 'xclose' : e.key === 'ArrowLeft' ? 'xv-prev' : e.key === 'ArrowRight' ? 'xv-next'
+    : (e.key === '+' || e.key === '=') ? 'xv-zin' : (e.key === '-' || e.key === '_') ? 'xv-zout' : e.key === '0' ? 'xv-reset' : null;
+  if (!act) return;
+  e.preventDefault();
+  if (act === 'xclose') st.xc = false; else xvAct(act);
+  render();
+  if (act === 'xclose') xvFocus('xclose'); else { const v = document.getElementById('qt-xv'); if (v) v.focus(); }
 });
 try {
   const hp = new URLSearchParams((location.hash || '').slice(1));
   if (hp.get('s') != null && hp.get('s') !== '') { const v = +hp.get('s'); if (v >= 0 && v < N) st.s = v; }
   if (hp.get('p') && allPrec().indexOf(hp.get('p')) >= 0) st.p = hp.get('p');
   (hp.get('open') || '').split(',').filter(Boolean).forEach(k => { st.open[k] = true; });
+  if (hp.get('xc') === '1') st.xc = true;            // the full trace of precursor p in sample s, open
+  // and its view: xz=<from>-<to> (minutes), xfit=peak|tall, xlock=1, xhide=<level>:<name>,... (as the controls set them)
+  const z = (hp.get('xz') || '').match(/^([\d.]+)-([\d.]+)$/);
+  if (z && +z[1] < +z[2]) xv.z = [+z[1], +z[2]];
+  if (hp.get('xfit') === 'tall') xv.fit = 'tall';
+  if (hp.get('xlock') === '1') xv.lock = true;
+  (hp.get('xhide') || '').split(',').filter(Boolean).forEach(k => { const i = k.indexOf(':'); if (i > 0) xv.hide[xvKey(+k.slice(0, i), k.slice(i + 1))] = true; });
+  if (st.xc) xv.pid = st.p;                          // the view state above belongs to this precursor
   if (hp.get('theme') === 'dark' || hp.get('theme') === 'light') document.documentElement.dataset.theme = hp.get('theme');
 } catch (e) { /* a malformed #hash keeps the defaults */ }
 render();
