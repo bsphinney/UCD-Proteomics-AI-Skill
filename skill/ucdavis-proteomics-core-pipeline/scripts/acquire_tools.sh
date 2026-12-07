@@ -267,12 +267,15 @@ acquire_diann() {
       fi ;;
     mac)
       if [ -n "${DIANN_DOCKER_IMAGE:-}" ] && have docker; then
-        DIANN_CMD="docker run --rm -v \$PWD:/data ${DIANN_DOCKER_IMAGE} diann-linux"
+        # diann_docker.sh runs the image as linux/amd64 with the same arguments as diann-linux,
+        # mounts every folder the arguments name at the same path, and stops with exit 3 and
+        # the fix when the container runtime does not share one of them.
+        DIANN_CMD="$SCRIPT_DIR/diann_docker.sh"
         # build_diann_docker.sh tags the image with the version it RESOLVED
         # (proteomics-pipeline/diann:2.6.1), so the tag is the record. An image tagged
         # otherwise says nothing about what is inside; record nothing rather than a guess.
         DIANN_VER="$(printf '%s' "$DIANN_DOCKER_IMAGE" | sed -nE 's#.*:v?([0-9]+(\.[0-9]+)+)$#\1#p')"
-        NOTES+=("DIA-NN: using Docker image \$DIANN_DOCKER_IMAGE on macOS (no native mac build exists).")
+        NOTES+=("DIA-NN: using Docker image $DIANN_DOCKER_IMAGE on macOS (no native mac build exists), run as linux/amd64 through scripts/diann_docker.sh (Colima with Rosetta, or Docker Desktop). Every data and output folder must be shared with the container runtime; diann_docker.sh checks this and exits 3 with the fix. See references/install.md.")
         if [ -z "$DIANN_VER" ]; then
           NOTES+=("DIA-NN: Docker image '$DIANN_DOCKER_IMAGE' has no version in its tag, so tools.json records no DIA-NN version. Rebuild with build_diann_docker.sh, which tags the image with the version it contains.")
         elif [ "$ver" != "latest" ] && [ "$DIANN_VER" != "$ver" ]; then

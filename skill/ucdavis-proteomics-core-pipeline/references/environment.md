@@ -6,12 +6,12 @@ How the skill adapts to where it's running, plus FASTA resolution.
 **Contents** (section: line)
 - 17: Platform classes (`detect_env.sh`)
 - 30: DIA-NN by environment
-- 69: The R stack: limpa >= 1.4.0 (`setup.sh`)
-- 145: Version pinning (reproducibility)
-- 257: FASTA resolution (`fetch_fasta.py`)
-- 436: SLURM submission (hpc)
-- 507: 5. Acquiring the pinned engine (step 5)
-- 554: 6. Building the FASTA (step 6)
+- 73: The R stack: limpa >= 1.4.0 (`setup.sh`)
+- 149: Version pinning (reproducibility)
+- 261: FASTA resolution (`fetch_fasta.py`)
+- 440: SLURM submission (hpc)
+- 511: 5. Acquiring the pinned engine (step 5)
+- 558: 6. Building the FASTA (step 6)
 <!-- /contents -->
 
 ## Platform classes (`detect_env.sh`)
@@ -29,9 +29,13 @@ Container runtime preference: hpc→apptainer, mac→docker, linux→native.
 
 ## DIA-NN by environment
 
-- **No native macOS build exists.** On mac you must run DIA-NN through Docker. Set
-  `DIANN_DOCKER_IMAGE` to a built image, or build one from the Academia Linux zip's
-  bundled Dockerfile. `acquire_tools.sh` writes a note when this is unresolved.
+- **No native macOS build exists.** On mac DIA-NN runs as its Linux build in a linux/amd64
+  container (Colima with Rosetta by default; Docker Desktop works too: `install.md`, "Docker on
+  macOS"). Set `DIANN_DOCKER_IMAGE` to a built image (`build_diann_docker.sh` builds one for
+  linux/amd64 and records it). `acquire_tools.sh` then sets the DIA-NN command to
+  `scripts/diann_docker.sh`, which takes `diann-linux`'s arguments, mounts every folder they
+  name at the same path and exits 3 with the fix if the runtime does not share one. It writes
+  a note when the image is unresolved. A Thermo `.raw` needs no host .NET: the container has its own.
 - **HIVE (Proteomics Core):** DIA-NN is kept under `/quobyte/proteomics-grp/dia-nn/`
   as **native builds** at `build_<nnn>/diann-<version>/diann-linux` — **2.5.1, 2.6.0,
   2.6.1 and 2.7.0** (`build_270`, added 2026-09-23) — plus one older Apptainer image,
