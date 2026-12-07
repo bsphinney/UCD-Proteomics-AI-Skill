@@ -495,7 +495,7 @@ def entries(repo=REPO):
                      "missing_why": why, "named_in": named,
                      "runs": how_it_runs(rel, command, callers, hook, named),
                      "group": group_of(rel)})
-    return rows, tests_summary(files, texts)
+    return rows, None
 
 
 def hook_command_lines(text):
@@ -542,16 +542,6 @@ def group_of(rel):
         if any(re.search(p, rel) or re.search(p, path) for p in pats):
             return title
     return OTHER[0]
-
-
-def tests_summary(files, texts):
-    tests = [f for f in files if f.startswith("tests/")]
-    test_files = [f for f in tests if re.match(r"tests/test_[^/]+\.py$", f)]
-    methods = sum(len(re.findall(r"(?m)^\s+def test_\w+", texts[f] or "")) for f in test_files)
-    fixtures = [f for f in tests if f.startswith("tests/fixtures/")]
-    helpers = [f for f in tests if f not in test_files and f not in fixtures]
-    return {"files": len(tests), "test_files": len(test_files), "methods": methods,
-            "fixtures": len(fixtures), "helpers": len(helpers)}
 
 
 def cell(s):
@@ -604,11 +594,13 @@ def render(repo=REPO):
                 r["path"], r["kind"], cell(r["what"]),
                 cell("; ".join(r["named_in"])) or "–", cell(r["runs"])))
         out.append("")
+    # No count of any kind here: every PR that adds a test would change the line, and two such PRs
+    # would conflict. (The numbers are not worth a merge conflict; `ls tests` has them.)
     out += ["## Tests", "",
-            f"`tests/`: {t['files']} files: {t['test_files']} test files holding {t['methods']} "
-            f"test methods, {t['helpers']} shared helpers and {t['fixtures']} fixture files. "
-            "Standard library only; run them with "
-            f"`python3 -m unittest discover -s {SKILL_REL}/tests`.", ""]
+            f"`tests/` holds the test files (`test_*.py`), their shared helpers and their fixture "
+            "files. Standard library only; run them with "
+            f"`python3 -m unittest discover -s {SKILL_REL}/tests`. CI runs them in parallel "
+            "shards (`tools/shard_tests.py`).", ""]
     text = "\n".join(out)
     id_hits = identifier_rule(repo)
     left = [line for line in text.splitlines() if id_hits(line)]
