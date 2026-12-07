@@ -435,7 +435,7 @@ prior rests on few proteins (the mouse-brain IP cohort, JPH4: 35 at the old rule
   0.094 (against 0.29 / 0.67 with no correction at all). **But that simulation generates the
   data with the same additive background + signal model the method assumes, so it cannot
   validate the method: validate it on real pulldowns first** (the mouse-brain IP cohort; a pulldown with known
-  interactors or a spike-in), and choose the floor there. Tracked in DE-LIMP's `https://github.com/bsphinney/DE-LIMP/blob/main/docs/TODO.md`.
+  interactors or a spike-in), and choose the floor there. Tracked in `https://github.com/bsphinney/UCD-Proteomics-AI-Skill/blob/main/docs/SKILL_OPEN_DEFECTS.md` (moved there from DE-LIMP's TODO.md, 2026-12-07).
 
 ## How to read the results
 

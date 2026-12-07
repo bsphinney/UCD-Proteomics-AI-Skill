@@ -1830,6 +1830,8 @@ def do_finalize(a):
             result["finalized"] = None
             result["not_finalized"] = [f"output/{report_files.FINALIZED_RECORD} could not be "
                                        f"written: {e.strerror or e}"]
+    if result.get("finalized"):
+        result["box"] = box_fallback(p["session_dir"])
     print(json.dumps(result, indent=2))
     if not result.get("finalized"):
         hints = _not_finalized_hints(p, a, [rel for rel, _ in stamp_missing], lacks)
@@ -1838,6 +1840,22 @@ def do_finalize(a):
                          "finalize again (or --override-finish \"<reason>\")."
                          + "".join(f"\n  - {h}" for h in hints) + "\n")
         sys.exit(2)
+
+
+def box_fallback(session_dir):
+    """HIVE down (the Core director's decision, 2026-12-07): a finalized Core session on a computer
+    that cannot reach HIVE goes to the Core's shared UC Davis Box folder, to come back to HIVE
+    when it returns (box_save.py auto: it acts only for a Core session with HIVE unreachable, and
+    is silent otherwise). Never fatal; its `say` goes to the terminal for the agent to relay."""
+    try:
+        import box_save
+        res = box_save.auto(session_dir)
+    except Exception as e:                       # recorded, never swallowed, never fatal
+        res = {"status": "error", "say": f"the Box fallback could not run ({type(e).__name__}: {e})"}
+    if res.get("say"):
+        sys.stderr.write(f"[session] box: {res['say']}\n")
+    return {k: res.get(k) for k in ("status", "say", "box_folder", "files", "hive_dest")
+            if res.get(k) is not None}
 
 
 def _not_finalized_hints(p, a, missing, methods_lack=None):

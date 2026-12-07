@@ -22,7 +22,9 @@
 #   written without them cannot name the engine. A HIVE copy of the skill from before 2.14.2
 #   has no which-search (exit 2): the STOP line says to run step 0 first.
 #   --put copies each PUT item that exists under <local> into <session>/output/; the rest are
-#   "skipped (not here)". Both refuse a --session that is not a directory on HIVE.
+#   "skipped (not here)". Both refuse a --session that is not a directory on HIVE. When --put
+#   cannot reach HIVE, box_save.py saves <local> to the Core's UC Davis Box folder, to go back
+#   to <session> when HIVE returns (a "[box] ..." line on stderr says what it did).
 #
 #   --session  the HIVE session dir ($S): absolute (/quobyte/...) or ~/... . Any name a lab
 #              folder can have is accepted -- spaces, ( ) & ' and the rest (2.14.2 V1; review
@@ -187,6 +189,22 @@ probe_failed() {  # $1 = probe's return
   summary; exit 1
 }
 folder() { case "$1" in */*) printf '%s/' "${1%/*}" ;; esac; }
+# HIVE down during --put (the Core director's decision, 2026-12-07): the report written here must
+# not stay only on this computer -- box_save.py saves the local session to the Core's UC Davis Box
+# folder, marked to go back to $S when HIVE returns (box_save.py sync-to-hive). It never changes
+# this script's exit or its JSON line; what it did goes to stderr ("[box] ..."), for the agent.
+box_fallback() {
+  local py=""
+  command -v python3 >/dev/null 2>&1 && py=python3
+  [ -n "$py" ] || { command -v python >/dev/null 2>&1 && py=python; }
+  if [ -z "$py" ]; then
+    echo "[box] HIVE could not be reached and there is no Python here to save the results to" \
+         "Box: copy $L into the Box folder 'Proteomics Core - skill results' by hand." >&2
+    return 0
+  fi
+  "$py" "$HERE/box_save.py" auto --session "$L" --hive-dest "$S" --hive-unreachable \
+    --core-staff >/dev/null </dev/null || true
+}
 
 if [ "$MODE" = get ]; then
   LISTED="$(echo $GET_OUTPUT $GET_OUTPUT_AFTER $GET_RECORDS)"
@@ -260,7 +278,12 @@ else
       fi
     fi
   done
-  if [ "$DRY" != 1 ] && [ "$ANY" = 1 ]; then probe; p=$?; [ $p -eq 0 ] || probe_failed $p; fi
+  if [ "$DRY" != 1 ] && [ "$ANY" = 1 ]; then
+    probe; p=$?
+    [ $p -eq 2 ] && box_fallback
+    [ $p -eq 0 ] || probe_failed $p
+  fi
+  PUT_DOWN=0
   for i in $PUT_OUTPUT; do
     if [ ! -e "$L/$i" ]; then
       echo "skipped $L/$i (not here)"; MISS_J="$MISS_J${MISS_J:+, }$(js "$i")"
@@ -269,9 +292,11 @@ else
         echo "put $L/$i"; DONE_J="$DONE_J${DONE_J:+, }$(js "$i")"
       else
         rc=$?; echo "failed $L/$i (hive_exec.sh --put exit $rc)"; FAIL_J="$FAIL_J${FAIL_J:+, }$(js "$i")"
+        [ $rc -eq 255 ] && PUT_DOWN=1          # ssh's own exit: the connection to HIVE dropped
       fi
     fi
   done
+  [ "$PUT_DOWN" = 1 ] && box_fallback
   if [ "$ANY" != 1 ]; then
     # nothing to push is a mistake in the step, not a success: deliver copies from $S
     ERR="none of the report files is under $L/output -- nothing was pushed"

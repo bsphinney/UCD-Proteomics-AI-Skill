@@ -1870,7 +1870,7 @@ def main():
     run_check = os.path.join(os.path.dirname(os.path.abspath(__file__)), "check_report_runs.py")
 
     # QUEUE CHOICE, ported from DE-LIMP's select_best_partition()
-    # (R/helpers_search.R) + https://github.com/bsphinney/DE-LIMP/blob/main/docs/QUEUE_SWITCHING.md:
+    # (R/helpers_search.R) + https://github.com/bsphinney/UCD-Proteomics-AI-Skill/blob/main/docs/hive-queue-switching.md:
     #   steps 2 & 4 are ARRAYS -- embarrassingly parallel, one file per task, so a
     #     preemption costs one task. They are also exactly what the per-user CPU cap on
     #     the priority queue throttles, so prefer publicgrp/low when it has idle CPUs

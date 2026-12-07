@@ -11,22 +11,28 @@ project used, the QC runs around the samples, grades them, and gives one verdict
   session zip except `logs/commands.log`, whose staff names are replaced by the role);
 - the run registry, which only the Core group reads.
 
-No client deliverable carries a verdict word. A check or concern holds the client delivery
-until a staff member records an acknowledgement (see "The delivery gate").
+No client deliverable carries a verdict word or an IPS score. A check or concern holds the
+client delivery until a staff member records an acknowledgement (see "The delivery gate").
+
+**The QC standards and blanks are not secret** (the Core director, 2026-12). The client report
+gives a short Instrument QC paragraph: which HeLa standards and blanks ran before, between and
+after the samples, how many precursors each identified, and what they show about drift. The
+numbers come from the record's `reportable` block, never typed by hand. See "Telling people".
 
 <!-- contents: tests/test_skill_structure.py --toc -->
 **Contents** (section: line)
-- 32: When to run it
-- 69: Exit codes, and what to do
-- 83: What it checks
-- 122: The verdict
-- 161: The maintenance log
-- 210: The delivery gate
-- 271: Telling people
-- 311: What it cannot know, and says
-- 323: Time zones (`acq_time.py`)
-- 348: Where it goes
-- 365: 8e. QC runs around this project (step 8e)
+- 38: When to run it
+- 75: Exit codes, and what to do
+- 89: What it checks
+- 130: Acquisition sessions
+- 160: The verdict
+- 199: The maintenance log
+- 248: The delivery gate
+- 309: Telling people
+- 377: What it cannot know, and says
+- 389: Time zones (`acq_time.py`)
+- 414: Where it goes
+- 433: 8e. QC runs around this project (step 8e)
 <!-- /contents -->
 
 ## When to run it
@@ -118,6 +124,38 @@ Some STAN rows are left out, and each is listed in `ignored_rows`:
   matched them;
 - runs with impossible dates (STAN holds a Fusion Lumos run dated 1980-01-02);
 - runs an operator hid in STAN.
+
+Blanks are not graded, but their counts are kept for the report (see "Telling people").
+
+## Acquisition sessions
+
+A project's samples are not always acquired in one go. One joint project had 2 runs on one day
+in March and 10 on one day in October. Checked as one span, every QC run from March to October
+counted as "during the project": 477 runs, 195 of them flagged, a concern that held the
+delivery, and 47 KB of text. Yet the QC runs right around both days were normal.
+
+So the files on each instrument are first split into **acquisition sessions**: wherever more
+than **3 days** pass between one file and the next, a new session starts
+(`CLUSTER_GAP_DAYS`; `--cluster-gap-days N` changes it for one run). Each session is then
+checked on its own, exactly as described above:
+
+- its own 30-day baseline (the month before that session);
+- its own nearest QC run before and after;
+- its own QC runs during it.
+
+QC runs between two sessions, when none of the project's files was on the instrument, are not
+judged at all. The instrument's verdict is the worst session's verdict.
+
+Why 3 days: an overnight queue or an ordinary weekend (Friday evening to Monday morning, about
+2.6 days) stays one session, so a batch run over a weekend is checked as before. A longer pause
+means the samples went back on later, and the QC runs in between belong to other projects. No QC
+run next to a sample is lost: each session's nearest QC before and after still counts.
+
+A project with one session is checked exactly as before, and its record looks the same. With
+more than one, the record keeps each session under `sessions`. The instrument's `during` lists
+only QC runs inside a session. The summary has one header line, then each session's lines
+under "Session k of n". It lists at most 10 flagged runs per session, the worst first, and
+counts the rest.
 
 ## The verdict
 
@@ -281,14 +319,42 @@ and never goes into the session zip.
 For a **concern**, a staff member decides whether to re-inject the samples acquired around the
 failed QC before anything goes to the client.
 
-**The client** sees nothing from this check by default:
+**The client report** gives the QC standards and blanks around the samples, by default (the
+Core director, 2026-12). They are often the best evidence the report has. In one project, two
+samples had low signal, and the HeLa standards before them and directly after one of them gave
+the usual counts: the material, not the instrument, was the problem. An earlier rule hid all of
+this, and a report lost that evidence.
 
-- the report has no QC section;
-- the Methods say only: "The Core monitors instrument performance with routine HeLa digest
-  quality-control standards; QC records are kept by the UC Davis Proteomics Core." This is a
-  statement of the Core's practice, true whatever this project's QC looked like. The earlier
-  "acquired regularly on each instrument used" was false for an instrument with a 27-day QC
-  gap, or with no QC on record.
+- **What may be said.** `qc_bracket.py` writes a `reportable` block into its record. For each
+  acquisition session it lists the QC standards (a HeLa digest standard, or "QC standard" when
+  the run name does not say HeLa) and the blanks that ran before, between and after the samples:
+  when each ran, how far from the samples, its method, and how many precursors (PSMs for DDA) it
+  identified. It also gives the drift: the first and last standard of the same method, and the
+  range. `analysis_prompt.py` puts these numbers into the brief, and the writer adds a short
+  **Instrument QC** paragraph from them, with a small table if useful. The paragraph says what
+  the numbers show and no more.
+- **Which runs.** The nearest standard before and after each session, if within 7 days; every
+  standard during it (at most 12 listed: the first and last ones, and a count of the rest); and
+  the nearest blank before, the blanks during and the nearest blank after. Only blanks STAN
+  keeps appear, that is, blanks named with the QC standard (`blank...HeLa`).
+- **What stays staff-only:** the verdict (good / check / concern / no QC on record) and any
+  pass/fail wording; IPS scores; the comparison with the 30-day median, grades and flags; QC run
+  names (a QC run can be named after the project it ran beside); whether the delivery was held
+  or acknowledged; the check itself and `logs/qc_bracket.*`.
+- **No record, no paragraph.** With no record (step 8e did not run, or the client ran the skill
+  themselves), a check that could not run, or no standard or blank within 7 days of the samples,
+  the brief says to write no Instrument QC paragraph and to give no QC numbers.
+- **Changing the default.** IPS and the verdict stay staff-only until the Core decides
+  otherwise. Two switches at the top of `scripts/qc_bracket.py` do it:
+  `CLIENT_MAY_SEE_IPS = True` adds each standard's IPS to the `reportable` block, and
+  `CLIENT_MAY_SEE_VERDICT = True` adds each session's verdict word. The brief then stops listing
+  that item as staff-only.
+
+**The Methods** say only: "The Core monitors instrument performance with routine HeLa digest
+quality-control standards; QC records are kept by the UC Davis Proteomics Core." This is a
+statement of the Core's practice, true whatever this project's QC looked like. The earlier
+"acquired regularly on each instrument used" was false for an instrument with a 27-day QC gap,
+or with no QC on record.
 
 The sentence is the same whatever the verdict, and it is printed whenever the project has a QC
 record path, even when STAN was unreachable or the record is unreadable: a sentence that came
@@ -354,7 +420,9 @@ instruments' clock and the one STAN's dashboard shows.
 | `delivery.json` (`deliver`, in the session or work dir, 0640, never zipped) | staff | `qc_gate`: `proceed`, `record_sha256`, `ack_at` only |
 | Methods (`make_methods.py --qc-bracket`; steps 1c.7 and 9d pass it, and so does `finalize`) | the client | ONE fixed sentence about the Core's practice, printed whenever a QC record path is given: whatever the verdict, also when STAN was unreachable or the record unreadable |
 | `reproducibility/run_manifest.json` (`provenance.py --qc-bracket`) | the client | the record's path, sha256 and `checked_at` only |
-| `Analysis_Report.html` / `.md` / `.pdf`, README, AGENTS.md | the client | nothing |
+| `ANALYSIS_PROMPT.md` (`analysis_prompt.py`, the writer's brief; never delivered) | the report's writer | the `reportable` block as a table, the guidance, and what stays staff-only |
+| `Analysis_Report.html` / `.md` / `.pdf` | the client | the writer's Instrument QC paragraph: the QC standards and blanks around the samples, their counts and the drift; never the verdict, IPS or run names |
+| README, AGENTS.md | the client | nothing |
 
 **Every staff-only output carries a marker** (`qc_bracket:staff-only`): it is the record's and
 the acknowledgements' first JSON key, the staff page's first line, and in deliver's gate
@@ -380,9 +448,13 @@ public `/api/runs` and maintenance log for each instrument. It writes
 `logs/qc_bracket.json` (schema_version 1) and a staff page beside it, `logs/qc_bracket.md`.
 They hold:
 
+- the files split into acquisition sessions (a new one after a pause of more than 3 days),
+  each checked on its own;
 - the nearest QC before (and how long before), every QC during, and the nearest after (or
   "none yet");
 - each one graded against the same instrument's QC runs over the 30 days before;
+- the `reportable` block: the QC standards and blanks around the samples, with their counts,
+  for the report's Instrument QC paragraph;
 - STAN's maintenance log around the project: each event listed, each long QC gap explained
   from it (or said to have no record, never a guessed cause), and the first QC run after a
   repair or column change marked as the check for the samples run after it;
@@ -392,11 +464,15 @@ They hold:
 - `logs/` is Core-internal: it is never delivered, and the session zip leaves it out except
   `logs/commands.log`, whose staff names are replaced by the role. The run registry
   (`record_run.py`) gets the verdict and the staff section; the board reads the record there.
-- **No client deliverable carries a verdict word.** The client report has no QC section, and
-  the Methods get one fixed sentence (`--qc-bracket` adds it; `finalize` passes it), the same
-  whatever the verdict. `reproducibility/` gets only the record's path and checksum.
-- **Never put the verdict, the QC runs or IPS into `AI_Analysis_Report.md`**, the README, the
-  delivery email or anything else a client sees.
+- **No client deliverable carries a verdict word.** The Methods get one fixed sentence
+  (`--qc-bracket` adds it; `finalize` passes it), the same whatever the verdict.
+  `reproducibility/` gets only the record's path and checksum.
+- **The report MAY give the QC standards and blanks.** The brief (`analysis_prompt.py`) lists
+  the HeLa standards and blanks around the samples with their counts, from the record's
+  `reportable` block; write the short Instrument QC paragraph it asks for, with those numbers
+  only.
+- **Never put the verdict, IPS, grades, QC run names or the delivery hold into
+  `AI_Analysis_Report.md`**, the README, the delivery email or anything else a client sees.
 
 **Exit codes:**
 - **Exit 3 = STAN unreachable: there is NO verdict.** Never tell anyone the QC was fine. Re-run

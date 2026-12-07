@@ -19,8 +19,14 @@ good / check / concern / no_qc_on_record.
 STAFF-ONLY (Brett, 2026-10-01). The verdict and everything behind it are for Core staff: the
 record and its staff page live in the session's logs/ (Core-internal: never delivered, kept out
 of the session zip) and in the run registry (record_run.py). No client deliverable carries a
-verdict word -- the client report has no QC section, and the Methods get one fixed sentence
-(METHODS_SENTENCE, a statement of the Core's practice), the same whatever the verdict. A verdict
+verdict word or an IPS score, and the Methods get one fixed sentence (METHODS_SENTENCE, a
+statement of the Core's practice), the same whatever the verdict.
+REPORTABLE (the Core director, 2026-12): the QC standards (HeLa digest) and blanks run before,
+between and after the samples, with their identification counts and the drift between them.
+The record's `reportable` block holds exactly that -- no run name, IPS, grade or verdict -- and
+analysis_prompt.py hands it to the report's writer (report_brief) for a short Instrument QC
+paragraph. CLIENT_MAY_SEE_IPS / CLIENT_MAY_SEE_VERDICT (both False) add IPS or the verdict word
+to it if the Core decides so. A verdict
 of check or concern, or any file that could not be placed in time, HOLDS the client delivery
 (core_submission.py deliver asks delivery_gate()) until a staff member records an
 acknowledgement -- who, when, a one-line note -- for this record. A record for a different
@@ -95,6 +101,14 @@ HOW A QC RUN IS GRADED (each threshold is a constant below, with its basis)
   run of that mode, and says so. Runs named as blanks are left out even when STAN's QC-name
   rule matched them ("blank...HELA": a blank before a QC, zero IDs by design).
 
+ACQUISITION SESSIONS
+  An instrument's files acquired more than CLUSTER_GAP_DAYS (3) apart are separate sessions
+  (two in March and ten in October are two), and each is bracketed on its own, below: its own
+  baseline, its own nearest QC before and after, its own QC runs during. QC runs between two
+  sessions bracket none of the project's files and are not judged. The instrument's verdict is
+  the worst session's; the record keeps each session under `sessions`, and the instrument's
+  `during` holds only QC runs inside a session. One session is judged exactly as before.
+
 THE VERDICT, per instrument and overall (the worst)
   The QC runs that speak for the project are the ones DURING it and the nearest before and
   after, if within 7 days. A flagged run whose neighbours in STAN's sequence -- the QC runs
@@ -145,7 +159,7 @@ Usage:
                                                          # search's record); input/acquisition.json
   python3 qc_bracket.py --files /data/*.d /data/*.raw [--out qc_bracket.json]
       [--acquisition-json step2.json] [--stan-url https://ucd.stan-proteomics.org]
-      [--timeout 30] [--allow-login-node]
+      [--timeout 30] [--allow-login-node] [--cluster-gap-days 3]
 """
 import argparse
 import glob
@@ -233,6 +247,41 @@ DOWNTIME_TYPES = ("downtime",)          # stan/db.py DOWNTIME_EVENT_TYPES
 # Never copied out of an event: notes, operator, created_by -- they can name people and
 # customers (STAN shares none of them without an opt-in) -- and first_run, which is MATCHED to
 # this project's files and STAN's QC runs and shown only as one of those.
+# ACQUISITION SESSIONS. A project's files on one instrument that were acquired more than this
+# many days apart are separate sessions, and each is bracketed by its own QC runs (the nearest
+# before it, those during it, the nearest after it). Why 3 days: it is longer than any pause
+# inside one batch on the Core's instruments -- an overnight queue, or an ordinary weekend
+# (Friday evening to Monday morning is about 2.6 days) -- so a batch run across a weekend stays
+# one span, judged exactly as before. A longer pause means the samples went back on the
+# instrument later (a second batch, re-injections weeks or months on), and the QC runs in
+# between belong to other projects: judged as "during the project", one joint session of 2
+# files in March and 10 in October once turned 477 unrelated QC runs into a CONCERN (2026-12).
+# No QC run next to a sample is lost by splitting: each session's nearest QC before and after
+# still speaks for it (NEAR_DAYS). `--cluster-gap-days` changes it for one run.
+CLUSTER_GAP_DAYS = 3.0
+# The summary lists at most this many flagged QC runs per acquisition session (the worst
+# first) and counts the rest: the full list is in the record. One session's text was 47 KB.
+MAX_SUMMARY_FLAGGED = 10
+# WHAT A CLIENT REPORT MAY SAY (the Core director, 2026-12). The QC standards (the Core's HeLa
+# digest) and the blanks run before, between and after the samples ARE reportable: when each
+# ran, where it sits against the samples and how many precursors (PSMs for DDA) it identified --
+# the record's `reportable` block, which analysis_prompt.py hands the report's writer. Hiding
+# them once cost a report its best evidence: the HeLa standards before two low-signal samples
+# and directly after one of them identified as many as usual, so the material, not the
+# instrument, was the problem. The two switches below stay False, the conservative default the
+# director asked to decide separately: True puts each standard's IPS (CLIENT_MAY_SEE_IPS) or
+# each session's verdict word (CLIENT_MAY_SEE_VERDICT) into `reportable` too, and the brief
+# then stops listing it as staff-only. Run names, grades, flags, the 30-day comparison and the
+# delivery hold never go there.
+CLIENT_MAY_SEE_IPS = False
+CLIENT_MAY_SEE_VERDICT = False
+# A QC run named like the Core's HeLa standard ("HeLa", "HE50", "HeL50", "Hel-50") is called a
+# "HeLa digest standard" in `reportable`; any other QC run, a "QC standard". Its name is never
+# copied out: a QC run can be named after the project it ran beside.
+HELA_NAME = re.compile(r"(?i)(?<![a-z])he(?:la?)?(?:[-_ ]?\d|(?<=hela))")
+# `reportable` lists at most this many standards (and blanks) during one session: the first and
+# last halves, and a count of the rest.
+MAX_REPORT_DURING = 12
 EXIT_OK, EXIT_USAGE, EXIT_STAN, EXIT_NOTHING = 0, 2, 3, 4
 RANK = {"good": 0, "check": 1, "no_qc_on_record": 2, "concern": 3}
 LABEL = {"good": "GOOD", "check": "CHECK", "concern": "CONCERN",
@@ -671,15 +720,182 @@ def qc_gaps(o, spans, mrec, now):
     return out
 
 
-def bracket(instrument, files, rows, now, events=None, events_error=None):
-    """The verdict for one instrument: its files' window, the QC runs around it, graded, and
-    STAN's maintenance log around it."""
+def _acquired(f):
+    return acq_time.parse_iso(f["acquired_at"])
+
+
+def acquisition_sessions(files, gap_days=CLUSTER_GAP_DAYS):
+    """The project's files on one instrument, split into acquisition sessions: in time order, a
+    new session wherever more than `gap_days` passed between one file and the next (see
+    CLUSTER_GAP_DAYS). One list when there is no such gap."""
+    ordered = sorted(files, key=_acquired)
+    out = [[ordered[0]]] if ordered else []
+    for prev, f in zip(ordered, ordered[1:]):
+        if _acquired(f) - _acquired(prev) > timedelta(days=gap_days):
+            out.append([f])
+        else:
+            out[-1].append(f)
+    return out
+
+
+def bracket(instrument, files, rows, now, events=None, events_error=None,
+            gap_days=CLUSTER_GAP_DAYS):
+    """The verdict for one instrument. Its files are split into acquisition sessions
+    (acquisition_sessions); each session is bracketed by its own QC runs (_bracket_session), and
+    the instrument's verdict is the worst of them. A single session is _bracket_session's own
+    answer, unchanged."""
+    sessions = acquisition_sessions(files, gap_days)
+    if len(sessions) == 1:
+        return _bracket_session(instrument, files, rows, now, events, events_error)
+    parts = [_bracket_session(instrument, s, rows, now, events, events_error) for s in sessions]
+    for k, p in enumerate(parts, 1):
+        p["session"], p["of_sessions"] = k, len(parts)
+        p["reportable"].update(session=k, of_sessions=len(parts))
+    times = sorted(_acquired(f) for f in files)
+    first, last = times[0], times[-1]
+    events_seen, merged_events = set(), []
+    for p in parts:
+        for e in (p.get("maintenance") or {}).get("events") or []:
+            key = (e["type"], e["start"], e["end"])
+            if key not in events_seen:
+                events_seen.add(key)
+                merged_events.append(e)
+    m0 = parts[0].get("maintenance") or {}
+    out = {"instrument": instrument,
+           "window": {"first": acq_time.iso_utc(first), "last": acq_time.iso_utc(last),
+                      "first_local": acq_time.local_text(first),
+                      "last_local": acq_time.local_text(last), "days": _days(first, last),
+                      "n_files": len(files), "n_sessions": len(parts)},
+           "stan_rows": len(rows), "ignored_rows": parts[0]["ignored_rows"],
+           "baseline_window": parts[0]["baseline_window"],
+           "before": parts[0]["before"],
+           # only the QC runs inside a session: those between sessions bracket no file
+           "during": [x for p in parts for x in p["during"]],
+           "after": parts[-1]["after"],
+           "maintenance": dict(m0, events=merged_events,
+                               unchecked_files=sum((p.get("maintenance") or {}).get(
+                                   "unchecked_files", 0) for p in parts),
+                               files_during_downtime=sum((p.get("maintenance") or {}).get(
+                                   "files_during_downtime", 0) for p in parts)),
+           "desert": any(p.get("desert") for p in parts),
+           "gaps": [dict(g, session=p["session"]) for p in parts for g in p.get("gaps") or []],
+           "cluster_gap_days": gap_days,
+           "verdict": max((p["verdict"] for p in parts), key=RANK.get),
+           "sessions": parts}
+    if parts[-1].get("after_note"):
+        out["after_note"] = parts[-1]["after_note"]
+    out["summary_lines"] = sessions_summary(out)
+    out["summary"] = " ".join(out["summary_lines"])
+    return out
+
+
+def sessions_summary(o):
+    """An instrument whose files fall in several acquisition sessions: one header line, then
+    each session's own lines (instrument_summary), each under its own label."""
+    w, parts = o["window"], o["sessions"]
+    L = [f"{o['instrument']} ({w['n_files']} files in {len(parts)} acquisition sessions more "
+         f"than {o['cluster_gap_days']:g} days apart, "
+         f"{w['first_local'][:10]} to {w['last_local'][:10]}): {LABEL[o['verdict']]} (the worst "
+         f"of the sessions). Each session is bracketed by its own QC runs; QC runs between "
+         f"sessions, when none of this project's files was being acquired, are not judged."]
+    for p in parts:
+        lines = p["summary_lines"]
+        L.append(f"Session {p['session']} of {len(parts)}: {lines[0]}")
+        L += lines[1:]
+    return L
+
+
+def _std_label(r):
+    return "HeLa digest standard" if HELA_NAME.search(str(r.get("run_name") or "")) \
+        else "QC standard"
+
+
+def _method(r):
+    m = (_mode(r) or "").upper() or "mode not recorded"
+    return m + (f", {r['spd']} samples/day" if r.get("spd") is not None else "")
+
+
+def reportable_session(files, before, during, after, blanks, verdict=None):
+    """What a CLIENT report may say about the QC standards and blanks around one acquisition
+    session (the Core director, 2026-12): for each standard and blank, when it ran, where it
+    sits against the samples, its method and its identification count -- and the change from
+    the first standard to the last of the same method (drift). Never a run name (it can carry
+    another project's name), never IPS, a grade, a flag or the 30-day comparison: those, and
+    the verdict, stay staff-only unless CLIENT_MAY_SEE_IPS / CLIENT_MAY_SEE_VERDICT say
+    otherwise."""
+    times = sorted(_acquired(f) for f in files)
+    first, last = times[0], times[-1]
+
+    def row(t, r, blank=False):
+        ids, unit = ids_of(r)
+        x = {"what": "blank" if blank else _std_label(r),
+             "position": "before" if t < first else "after" if t > last else "during",
+             "at": acq_time.iso_utc(t), "local_time": acq_time.local_text(t),
+             "hours_from_samples": (round((first - t).total_seconds() / 3600, 1) if t < first
+                                    else round((t - last).total_seconds() / 3600, 1)
+                                    if t > last else None),
+             "method": _method(r), "ids": ids, "ids_unit": unit}
+        if CLIENT_MAY_SEE_IPS and not blank:
+            ips = _num(r.get("ips_score"))
+            x["ips"] = int(ips) if ips is not None else None
+        return x
+
+    def capped(seq):          # the first and the last ones, and a count of the rest
+        if len(seq) <= MAX_REPORT_DURING:
+            return seq, 0
+        half = MAX_REPORT_DURING // 2
+        return seq[:half] + seq[-(MAX_REPORT_DURING - half):], len(seq) - MAX_REPORT_DURING
+
+    near = timedelta(days=NEAR_DAYS)
+    any_after = bool(after)
+    before = before if before and first - before[0] <= near else None
+    after = after if after and after[0] - last <= near else None
+    shown, left_out = capped(list(during))
+    stds = [row(t, r) for t, r in ([before] if before else []) + shown + ([after] if after else [])]
+    pre = [(t, r) for t, r in blanks if first - near <= t < first]
+    mid, blanks_left_out = capped([(t, r) for t, r in blanks if first <= t <= last])
+    post = [(t, r) for t, r in blanks if last < t <= last + near]
+    blank_rows = [row(t, r, blank=True) for t, r in pre[-1:] + mid + post[:1]]
+    # drift: the first and last standard of the most-run method (different gradients differ
+    # 1.7-fold in IDs on one instrument, so they are never compared with each other)
+    all_std = ([before] if before else []) + list(during) + ([after] if after else [])
+    by_method = {}
+    for t, r in all_std:
+        ids, unit = ids_of(r)
+        if ids is not None:
+            by_method.setdefault(_method(r), []).append((t, ids, unit))
+    drift = None
+    if by_method:
+        meth, seq = max(by_method.items(), key=lambda kv: (len(kv[1]), kv[1][-1][0]))
+        if len(seq) >= 2:
+            a, z = seq[0][1], seq[-1][1]
+            drift = {"method": meth, "n_standards": len(seq), "ids_unit": seq[0][2],
+                     "first": a, "last": z, "min": min(s[1] for s in seq),
+                     "max": max(s[1] for s in seq),
+                     "last_vs_first": round(z / a, 3) if a else None}
+    out = {"n_files": len(files), "first_sample": acq_time.local_text(first),
+           "last_sample": acq_time.local_text(last), "standards": stds,
+           "standards_left_out": left_out,
+           "no_standard_before": (None if before else f"no QC standard within {NEAR_DAYS} days "
+                                                      f"before the first sample"),
+           "no_standard_after": (None if after else f"no QC standard within {NEAR_DAYS} days "
+                                                    f"after the last sample"
+                                 + (" yet" if not any_after else "")),
+           "blanks": blank_rows, "blanks_left_out": blanks_left_out, "drift": drift}
+    if CLIENT_MAY_SEE_VERDICT and verdict:
+        out["verdict"] = LABEL[verdict]
+    return out
+
+
+def _bracket_session(instrument, files, rows, now, events=None, events_error=None):
+    """The verdict for one acquisition session on one instrument: its files' window, the QC runs
+    around it, graded, and STAN's maintenance log around it."""
     times = sorted(acq_time.parse_iso(f["acquired_at"]) for f in files)
     first, last = times[0], times[-1]
     win = {"first": acq_time.iso_utc(first), "last": acq_time.iso_utc(last),
            "first_local": acq_time.local_text(first), "last_local": acq_time.local_text(last),
            "days": _days(first, last), "n_files": len(files)}
-    ignored, dated = [], []
+    ignored, dated, blanks = [], [], []
     for r in rows:
         t = acq_time.parse_iso(r.get("run_date"))
         if t is None:
@@ -691,9 +907,11 @@ def bracket(instrument, files, rows, now, events=None, events_error=None):
         elif any(w in str(r.get("run_name") or "").lower() for w in NOT_QC_WORDS):
             ignored.append({"stan_id": r.get("id"), "run_date": r.get("run_date"),
                             "why": "named as a blank: not a QC standard"})
+            blanks.append((_aware(t), r))     # not graded, but a client may see its count
         else:
             dated.append((_aware(t), r))
     dated.sort(key=lambda x: x[0])
+    blanks.sort(key=lambda x: x[0])
     base = [r for t, r in dated if first - timedelta(days=BASELINE_DAYS) <= t < first]
     before = [(t, r) for t, r in dated if t < first]
     during = [(t, r) for t, r in dated if first <= t <= last]
@@ -714,6 +932,7 @@ def bracket(instrument, files, rows, now, events=None, events_error=None):
             + ", so its performance during this project cannot be checked from QC."]
         out["summary_lines"] += maintenance_lines(mrec)
         out["summary"] = " ".join(out["summary_lines"])
+        out["reportable"] = reportable_session(files, None, [], None, blanks, out["verdict"])
         return out
     order = [r for _t, r in dated]
     when = [t for t, _r in dated]
@@ -789,6 +1008,8 @@ def bracket(instrument, files, rows, now, events=None, events_error=None):
         out["verdict"] = "check"
     out["summary_lines"] = instrument_summary(out)
     out["summary"] = " ".join(out["summary_lines"])
+    out["reportable"] = reportable_session(files, before[-1] if before else None, during,
+                                           after[0] if after else None, blanks, out["verdict"])
     return out
 
 
@@ -880,7 +1101,17 @@ def instrument_summary(o):
         bad = [x for x in o["during"] if x["grade"] != "ok"]
         L.append(f"{n} QC run{'s' if n != 1 else ''} during the project"
                  + (", all within normal range." if not bad else f"; {len(bad)} flagged:"))
-        L += [_run_line(x, "During the project,") for x in bad]
+        # the worst MAX_SUMMARY_FLAGGED, in time order; the rest counted
+        keep = {id(x) for x in sorted(bad, key=lambda x: (-GRADE_RANK[x["counts_as"]],
+                                                          -GRADE_RANK[x["grade"]],
+                                                          x["run_date"]))[:MAX_SUMMARY_FLAGGED]}
+        L += [_run_line(x, "During the project,") for x in bad if id(x) in keep]
+        more = [x for x in bad if id(x) not in keep]
+        if more:
+            L.append(f"... and {len(more)} more flagged during the project ("
+                     f"{sum(1 for x in more if x['counts_as'] == 'concern')} counting as a concern, "
+                     f"{sum(1 for x in more if x['counts_as'] == 'check')} as a check); every one "
+                     f"is in the record.")
     else:
         L.append("No QC run during the project.")
     if a:
@@ -917,11 +1148,123 @@ def methods_sentence(_insts=None):
     return METHODS_SENTENCE
 
 
+# ---------------------------------------------- what a client report may say (reportable) --
+def reportable_block(instruments):
+    """The record's `reportable` block: per instrument, per acquisition session, the QC
+    standards and blanks around the samples (reportable_session) -- what analysis_prompt.py
+    hands the report's writer. Never the verdict or IPS unless CLIENT_MAY_SEE_* say so."""
+    out = []
+    for o in instruments:
+        parts = o.get("sessions") or [o]
+        out.append({"instrument": o["instrument"],
+                    "sessions": [p.get("reportable") for p in parts if p.get("reportable")]})
+    return {"what": "the QC standards and blanks run before, between and after this project's "
+                    "samples, with their identification counts: a client report may give these",
+            "client_may_see_ips": CLIENT_MAY_SEE_IPS,
+            "client_may_see_verdict": CLIENT_MAY_SEE_VERDICT,
+            "instruments": out}
+
+
+# The writer's instructions (analysis_prompt.py prints them): one wording, here beside the rule.
+REPORT_QC_HEADING = ("## Instrument QC — the QC standards and blanks around the samples "
+                     "(reportable)")
+REPORT_QC_GUIDANCE = (
+    "Write a short **Instrument QC** paragraph in the report: which QC standards and blanks "
+    "(as labelled below) ran before, between and after the samples, how many precursors "
+    "(PSMs for DDA) each identified -- the numbers below, exactly; a small table is fine -- and "
+    "what they show about instrument drift: whether the standards' counts held steady from "
+    "before the samples to after them. If some samples had low signal while the standards on "
+    "either side of them held steady, say that this points to those samples' material rather "
+    "than the instrument. Claim no more than these numbers show, and name no QC run by its "
+    "file name.")
+REPORT_QC_NONE = ("Write no Instrument QC paragraph and give no QC numbers: none are on record "
+                  "for this project")
+
+
+def staff_only_parts():
+    """What about the QC check never goes into a client report, as the switches stand."""
+    parts = []
+    if not CLIENT_MAY_SEE_VERDICT:
+        parts.append("the QC check's verdict (good / check / concern / no QC on record), or any "
+                     "pass / fail wording about the instrument")
+    if not CLIENT_MAY_SEE_IPS:
+        parts.append("IPS scores")
+    return parts + ["the comparison with the instrument's 30-day median, grades and flags",
+                    "QC run names", "whether the delivery was held for, or released by, a staff "
+                                    "acknowledgement", "the check itself and `logs/qc_bracket.*`"]
+
+
+def _hours_text(h):
+    return f"{h:g} h" if h < 48 else f"{round(h / 24):g} days"
+
+
+def report_brief(rec, why_none=None):
+    """The brief's Instrument QC section, as lines: the standards and blanks around each
+    acquisition session, read from the record's `reportable` block, the guidance, and what stays
+    staff-only. With no usable record, says to write no paragraph (why_none: why)."""
+    L = [REPORT_QC_HEADING]
+    staff_line = ("- **Staff-only — never in the report:** " + "; ".join(staff_only_parts())
+                  + ".")
+    rep = rec.get("reportable") if isinstance(rec, dict) and rec.get("status") == "ok" else None
+    sessions = [(i["instrument"], s) for i in (rep or {}).get("instruments") or []
+                for s in i.get("sessions") or [] if s.get("standards") or s.get("blanks")]
+    if not sessions:
+        why = why_none or (
+            "the QC check could not run" if isinstance(rec, dict) and rec.get("status") != "ok"
+            else "no QC standard or blank ran within %d days of the samples" % NEAR_DAYS
+            if rep else "the QC record carries no reportable block (re-run qc_bracket.py)")
+        return L + [f"- {REPORT_QC_NONE} ({why}).", staff_line, ""]
+    L += [f"- {REPORT_QC_GUIDANCE}", staff_line]
+    if CLIENT_MAY_SEE_VERDICT:
+        L.append("- The Core allows the verdict word for each acquisition session (below) in "
+                 "the report.")
+    for inst, s in sessions:
+        many = s.get("of_sessions")
+        L += ["", f"### {inst}" + (f" — acquisition session {s['session']} of {many}" if many
+                                     else "")
+              + f" ({s['n_files']} file{'s' if s['n_files'] != 1 else ''}, "
+                f"{s['first_sample']} to {s['last_sample']})"]
+        if CLIENT_MAY_SEE_VERDICT and s.get("verdict"):
+            L.append(f"- Verdict: {s['verdict']}")
+        ips = CLIENT_MAY_SEE_IPS
+        L += ["| Ran | What | Where | Method | Identified" + (" | IPS |" if ips else " |"),
+              "|---|---|---|---|---|" + ("---|" if ips else "")]
+        for x in sorted(s["standards"] + s["blanks"], key=lambda x: x["at"]):
+            where = {"before": "before the first sample", "after": "after the last sample",
+                     "during": "between samples"}[x["position"]]
+            if x["hours_from_samples"] is not None:
+                where += f" ({_hours_text(x['hours_from_samples'])})"
+            got = (f"{x['ids']:,} {x['ids_unit']}" if x["ids"] is not None
+                   else "not recorded")
+            L.append(f"| {x['local_time']} | {x['what']} | {where} | {x['method']} | {got} |"
+                     + (f" {x.get('ips') if x.get('ips') is not None else '-'} |" if ips else ""))
+        if s.get("standards_left_out"):
+            L.append(f"- {s['standards_left_out']} more standards between samples are not "
+                     f"listed (the first and last ones are).")
+        if s.get("blanks_left_out"):
+            L.append(f"- {s['blanks_left_out']} more blanks between samples are not listed.")
+        for k in ("no_standard_before", "no_standard_after"):
+            if s.get(k):
+                L.append(f"- {s[k][0].upper() + s[k][1:]}: say nothing about the instrument "
+                         f"on that side.")
+        d = s.get("drift")
+        if d and d.get("last_vs_first") is not None:
+            L.append(f"- Drift ({d['method']}): the {d['n_standards']} standards identified "
+                     f"{d['min']:,} to {d['max']:,} {d['ids_unit']}; the last identified "
+                     f"{d['last_vs_first']:.0%} as many as the first ({d['first']:,} then "
+                     f"{d['last']:,}).")
+        elif s["standards"]:
+            L.append("- Drift: fewer than two standards of one method around this session, so "
+                     "no change can be given; do not describe drift.")
+    return L + [""]
+
+
 # --------------------------------------------------------- the staff record and gate --
 # STAFF-ONLY (Brett, 2026-10-01): the verdict, the section and the record never reach a client
 # deliverable. They live in the session's logs/ -- Core-internal already: deliver never ships it,
 # the session zip leaves these files out -- and in the run registry (record_run.py), which only
-# the Core group reads. The client's Methods get METHODS_SENTENCE and nothing else.
+# the Core group reads. The client's Methods get METHODS_SENTENCE and nothing else; the report's
+# writer gets the `reportable` block's numbers (report_brief), never the record itself.
 REPORT_TITLE = "QC runs around this project"
 RECORD_NAME, STAFF_MD_NAME, ACK_NAME = "qc_bracket.json", "qc_bracket.md", "qc_bracket_ack.json"
 GATE_NAME = "qc_gate.json"        # deliver's snapshot of the gate it applied (write_gate_snapshot)
@@ -1035,41 +1378,13 @@ def staff_markdown(rec, record_path=None):
           f"(the instruments' clock).", ""]
     for o in rec.get("instruments") or []:
         L += [f"## {o['instrument']}: {LABEL[o['verdict']]}", ""]
-        if o["verdict"] == "no_qc_on_record":
-            L += [" ".join(o["summary_lines"]), ""]
+        if not o.get("sessions"):
+            L += _staff_section(o)
             continue
-        w = o["window"]
-        L += [f"{w['n_files']} file{'s' if w['n_files'] != 1 else ''} acquired "
-              f"{w['first_local']} to {w['last_local']}.", "",
-              "| QC run | When | IPS | IDs | MS1 / MS2 ppm | FWHM | Grade |",
-              "|---|---|---|---|---|---|---|"]
-        if o["before"]:
-            L.append(_cell_run(o["before"], f"Nearest before ({_gap_text(o['before']['days_from_project'])})"))
-        else:
-            L.append("| Nearest before | none on record | | | | | |")
-        shown = sorted(o["during"], key=lambda x: (x["grade"] == "ok", x["run_date"]))
-        for x in sorted(shown[:MAX_TABLE_DURING], key=lambda x: x["run_date"]):
-            L.append(_cell_run(x, "During"))
-        if len(o["during"]) > MAX_TABLE_DURING:
-            L.append(f"| During | {len(o['during']) - MAX_TABLE_DURING} more, all normal | | | | | |")
-        if not o["during"]:
-            L.append("| During | **none** | | | | | |")
-        if o["after"]:
-            L.append(_cell_run(o["after"], f"Nearest after ({_gap_text(o['after']['days_from_project'])})"))
-        else:
-            L.append(f"| Nearest after | {o.get('after_note', 'none yet')} | | | | | |")
-        shown_ids = {x["stan_id"] for x in [o["before"], o["after"]] + list(o["during"]) if x}
-        for ev in (o.get("maintenance") or {}).get("events") or []:
-            q = ev["first_qc_after"]
-            if q and ev["files_checked_by_first_qc"] and q["stan_id"] not in shown_ids:
-                L.append(_cell_run(dict(q, after_maintenance=None),
-                                   f"First QC after the {ev['label']}"))
-                shown_ids.add(q["stan_id"])
-        L.append("")
-        notes = [ln for ln in o["summary_lines"][1:]
-                 if not ln.startswith(("Nearest QC before", "Nearest QC after"))
-                 or "CHECK" in ln or "CONCERN" in ln]
-        L += [f"- {ln}" for ln in notes] + [""]
+        L += [o["summary_lines"][0], ""]
+        for p in o["sessions"]:
+            L += [f"### Session {p['session']} of {p['of_sessions']}: {LABEL[p['verdict']]}", ""]
+            L += _staff_section(p)
     if rec.get("not_checked"):
         L += ["**Not checked** (no acquisition time or instrument could be read):", ""]
         L += [f"- `{os.path.basename(f['file'])}`: {f['why']}" for f in rec["not_checked"][:20]]
@@ -1081,6 +1396,44 @@ def staff_markdown(rec, record_path=None):
         + f" QC runs from {rec['stan']['url']} (checked {rec['checked_at']}); the full record is "
           f"`{RECORD_NAME}`."]
     return "\n".join(L)
+
+
+def _staff_section(o):
+    """One acquisition session's part of the staff page: its table and its notes."""
+    if o["verdict"] == "no_qc_on_record":
+        return [" ".join(o["summary_lines"]), ""]
+    w = o["window"]
+    L = [f"{w['n_files']} file{'s' if w['n_files'] != 1 else ''} acquired "
+         f"{w['first_local']} to {w['last_local']}.", "",
+         "| QC run | When | IPS | IDs | MS1 / MS2 ppm | FWHM | Grade |",
+         "|---|---|---|---|---|---|---|"]
+    if o["before"]:
+        L.append(_cell_run(o["before"], f"Nearest before ({_gap_text(o['before']['days_from_project'])})"))
+    else:
+        L.append("| Nearest before | none on record | | | | | |")
+    shown = sorted(o["during"], key=lambda x: (x["grade"] == "ok", x["run_date"]))
+    for x in sorted(shown[:MAX_TABLE_DURING], key=lambda x: x["run_date"]):
+        L.append(_cell_run(x, "During"))
+    if len(o["during"]) > MAX_TABLE_DURING:
+        L.append(f"| During | {len(o['during']) - MAX_TABLE_DURING} more, all normal | | | | | |")
+    if not o["during"]:
+        L.append("| During | **none** | | | | | |")
+    if o["after"]:
+        L.append(_cell_run(o["after"], f"Nearest after ({_gap_text(o['after']['days_from_project'])})"))
+    else:
+        L.append(f"| Nearest after | {o.get('after_note', 'none yet')} | | | | | |")
+    shown_ids = {x["stan_id"] for x in [o["before"], o["after"]] + list(o["during"]) if x}
+    for ev in (o.get("maintenance") or {}).get("events") or []:
+        q = ev["first_qc_after"]
+        if q and ev["files_checked_by_first_qc"] and q["stan_id"] not in shown_ids:
+            L.append(_cell_run(dict(q, after_maintenance=None),
+                               f"First QC after the {ev['label']}"))
+            shown_ids.add(q["stan_id"])
+    L.append("")
+    notes = [ln for ln in o["summary_lines"][1:]
+             if not ln.startswith(("Nearest QC before", "Nearest QC after"))
+             or "CHECK" in ln or "CONCERN" in ln]
+    return L + [f"- {ln}" for ln in notes] + [""]
 
 
 def _read_acks(path):
@@ -1344,7 +1697,13 @@ def main(argv=None, now=None):
     ap.add_argument("--timeout", type=float, default=TIMEOUT_S, help="seconds per STAN request")
     ap.add_argument("--allow-login-node", action="store_true",
                     help="read more than a handful of .raw here even on a cluster login node")
+    ap.add_argument("--cluster-gap-days", type=float, default=CLUSTER_GAP_DAYS,
+                    help=f"files on one instrument acquired more than this many days apart are "
+                         f"separate acquisition sessions, each bracketed by its own QC runs "
+                         f"(default {CLUSTER_GAP_DAYS:g})")
     a = ap.parse_args(argv)
+    if not a.cluster_gap_days > 0:
+        ap.error("--cluster-gap-days must be more than 0")
     now = now or datetime.now(timezone.utc)
     base = (a.stan_url or os.environ.get(STAN_URL_ENV) or STAN_URL).rstrip("/")
     out_path = a.out or (record_paths(a.session)["json"] if a.session else None)
@@ -1401,6 +1760,12 @@ def main(argv=None, now=None):
                      "n_checked": sum(len(v) for v in by_inst.values())},
            "rules": {"baseline_days": BASELINE_DAYS, "near_days": NEAR_DAYS,
                      "min_baseline_runs": MIN_BASELINE,
+                     "cluster_gap_days": a.cluster_gap_days,
+                     "acquisition_sessions": f"files on one instrument acquired more than "
+                                             f"{a.cluster_gap_days:g} days apart are separate "
+                                             f"sessions, each bracketed by its own QC runs; QC "
+                                             f"runs between sessions are not judged; the "
+                                             f"instrument's verdict is the worst session's",
                      "ips_bands": {"green": f">= {IPS_GREEN}", "amber": f">= {IPS_AMBER}",
                                    "red": f"< {IPS_AMBER}"},
                      "concern": ["no identifications", f"IDs < {IDS_CONCERN:.0%} of the 30-day "
@@ -1464,8 +1829,10 @@ def main(argv=None, now=None):
             _say(f"WARNING: {inst}: {logs[inst][1]} -- the QC runs still speak; the gaps are "
                  f"not explained")
     rec["stan"]["events_endpoint"] = EVENTS_PATH
-    rec["instruments"] = [bracket(inst, by_inst[inst], fetched[inst], now, *logs[inst])
+    rec["instruments"] = [bracket(inst, by_inst[inst], fetched[inst], now, *logs[inst],
+                                  gap_days=a.cluster_gap_days)
                           for inst in sorted(by_inst)]
+    rec["reportable"] = reportable_block(rec["instruments"])
     verdict = max((o["verdict"] for o in rec["instruments"]), key=RANK.get)
     rec.update(status="ok", verdict=verdict, verdict_label=LABEL[verdict],
                methods_sentence=methods_sentence(rec["instruments"]))

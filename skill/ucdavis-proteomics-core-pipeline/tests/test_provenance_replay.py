@@ -93,6 +93,9 @@ class TestReplayFidelity(unittest.TestCase):
             # Parameters ship with the skill, so the skill version is what pins
             # them -- there is no external registry commit to fall back on.
             self.assertTrue((m.get("skill") or {}).get("version"))
+            # ... and the git commit of the copy that ran, with where it came from
+            c = (m.get("skill") or {}).get("commit") or {}
+            self.assertTrue(c.get("commit") and c.get("source"))
 
     def test_replaying_the_recorded_command_reproduces_the_record(self):
         """The end-to-end claim, executed rather than asserted."""

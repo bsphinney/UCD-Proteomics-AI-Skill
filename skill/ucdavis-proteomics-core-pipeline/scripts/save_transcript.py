@@ -882,6 +882,11 @@ def _fingerprint(parts):
     return hashlib.sha256(json.dumps(parts, sort_keys=True).encode("utf-8")).hexdigest()[:16]
 
 
+EMPTY_PART = ("this session's part of the conversation is empty so far (the conversation moved "
+              "here and nothing has been said since): no copy was written; save again after the "
+              "next exchange")
+
+
 def save_into(conv_dir, transcript, session_id, parts=None, redactor=None, current=None):
     """Redact this session's parts of `transcript` -- [(start, end)] markers, joined with an
     "[other work in this conversation omitted]" line; None: all of it -- into
@@ -926,6 +931,11 @@ def save_into(conv_dir, transcript, session_id, parts=None, redactor=None, curre
             return "the copy there reaches further into the conversation (a newer save): kept it"
         return None
     why = refused()
+    if why is None and not _select(lines, ranges):
+        # No entry of this session's part yet: a conversation that moved to this session
+        # (--remember) and has not said anything since. Writing it would leave a 0-byte .jsonl
+        # that every reader takes for a failed copy ("not found (or empty) after the put").
+        return {"entry": {}, "written": False, "empty": True, "why": EMPTY_PART}
     if why is None:
         out = [r.line(raw) for raw in _select(lines, ranges)]
         why = refused()                     # read again: the redaction is the slow part
@@ -1024,6 +1034,8 @@ def save(session_dir=None, transcript=None, session_id=None, hive=None, quiet=Tr
     else:
         conv = os.path.join(os.path.abspath(session_dir), CONV_DIR)
         got = save_into(conv, transcript, sid, parts, current=current)
+        if got.get("empty"):
+            return emit({"skipped": got["why"], "session_id": sid}, quiet)
         res = {"saved": os.path.join(conv, sid + ".jsonl"), "session_id": sid,
                "entries": got["entry"].get("entries"),
                "redacted_strings": got["entry"].get("redacted_strings"),
@@ -1090,6 +1102,8 @@ def _save_hive(remote, transcript, sid, parts=None, current=None):
                 return {"skipped": f"could not fetch {rconv} from HIVE, so nothing was changed "
                                    f"there: {_tail(got)}"}
         res = save_into(local, transcript, sid, parts, current=current)
+        if res.get("empty"):                  # before anything is put on HIVE
+            return {"skipped": res["why"], "session_id": sid}
         mk = _hive(f"mkdir -p {q} && chmod 750 {q}")
         if mk.returncode != 0:
             return {"skipped": f"cannot make {rconv} on HIVE: {_tail(mk)}"}

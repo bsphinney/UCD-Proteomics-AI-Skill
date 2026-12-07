@@ -22,7 +22,9 @@ reusable, add a row there instead. A shrinking file is the point.
 - Sage `.d`: no route gives LFQ on HIVE;
 - upstream Sage stores one LFQ q per target/decoy pair (issue text written, not filed);
 - AlphaDIA's and Radiant's protein ids are read as bare accessions without a real output to
-  confirm it (below).
+  confirm it (below);
+- pulldown set tests: background subtraction in place of the 4-fold minimum, needs real
+  pulldowns to validate (below, moved from DE-LIMP's TODO.md 2026-12-07).
 Details below.
 
 From the 2.16.1 re-convert of old adapted reports (`readapt_report.py`, #21, 2026-12-04):
@@ -305,6 +307,9 @@ reproducibility_log.R (architectural rule 1).
 - Every consumer reads the descriptor, and none branches on "sage".
 - `tests/test_sage_de_describes_itself.py` fails if any of them says "DIA-NN" or "MaxLFQ" for
   a Sage DE.
+- `compare_searches.py` reads the same declaration: it collapses a peptide-level report to the
+  highest peptide per protein and run, labels it "Highest-peptide intensity", and warns that its CV
+  and intensity agreement are not comparable with protein-level quantities.
 
 **Backlog: a real peptide → protein rollup.** Two options:
 - MaxLFQ over the Sage peptide rows (e.g. `iq::maxLFQ` or `limpa`'s own);
@@ -340,6 +345,20 @@ v0.14.4, but "no MS1/LFQ support yet" (Sage CHANGELOG v0.14.4). The v0.14.7 `tdf
 fine and **lose all quantification**. **Options:** a vendor-enabled msconvert (ProteoWizard's
 wine container, as DE-LIMP's `$MSCONVERT_SIF`) for LFQ; native `.d` for identification-only
 searches; or DIA-NN `--dda` for timsTOF DDA.
+
+## Pulldown set tests: background subtraction in place of the 4-fold minimum (backlog)
+
+Added 2026-12-07, moved from DE-LIMP's TODO.md (backlog entry, after 2.9). The bait-normalised
+set tests keep only interactors enriched at least 4-fold over the control, which makes them
+one-sided: a set that falls in one condition keeps about 4.5 / 2.9 of 20 members and reaches
+the 10-member minimum in 0.9% / 0.0% of replicates, so losses from a complex are close to
+undetectable (the set-tests reference says so in every reading). **Candidate:** subtract each
+condition's mean control (IgG) background on the linear scale, with no minimum enrichment, and
+floor what falls to or below the background. In the statistician's simulation a falling set then
+keeps 19.4 / 19.1 members with power 0.98 / 0.96, while random sets stay near 0.07 / 0.09. That
+simulation uses the same background-plus-signal model the method assumes, so it cannot validate
+it: **test on real pulldowns first** (one with known interactors or a spike-in) and choose the
+floor there. Details: `skill/ucdavis-proteomics-core-pipeline/references/set-tests.md`, "Known limitations".
 
 ## Fixed since the last audit — recorded so they are not re-litigated
 

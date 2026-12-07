@@ -38,10 +38,46 @@ from diann_q_columns import PROTEIN_Q_PREFERENCE
 from protein_ids import normalize_protein_id
 
 
+QUANTITY_META = "delimp.quantity."      # run_search.py QUANTITY_META (the one name of the declaration)
+PEPTIDE_LABEL = "Highest-peptide intensity"   # build_maxlfq.R maxlfq_descriptor(), level "peptide"
+QUANTITY_WARNING = (
+    "{label}'s report declares its quantity at peptide level ({what}): its rows were collapsed "
+    "to the highest peptide per protein and run. Its CV and its intensity agreement (Pearson, "
+    "Spearman) with {others} are NOT comparable with protein-level (MaxLFQ-type) quantities; "
+    "compare identification counts, not CV or intensity.")
+
+
+def declared_quantity(schema_metadata):
+    """The quantity a report declares for itself ({key: value}, from the parquet schema metadata
+    delimp.quantity.*), or {} when it declares nothing (DIA-NN's own report; a TSV)."""
+    out = {}
+    for k, v in (schema_metadata or {}).items():
+        k = k.decode() if isinstance(k, bytes) else str(k)
+        if k.startswith(QUANTITY_META):
+            out[k[len(QUANTITY_META):]] = v.decode() if isinstance(v, bytes) else str(v)
+    return out
+
+
+def quantity_label(declared):
+    """What the declared quantity is, in words, from the declaration alone (never from the
+    engine's name). None when the report declares no level."""
+    level = declared.get("level")
+    if level == "peptide":
+        return PEPTIDE_LABEL
+    if level == "protein":
+        return declared.get("value") or "Protein-level intensity"
+    return None
+
+
 def read_report(path, q_cut):
     """Read a DIA-NN-shaped report into {run: {accession: intensity}}, plus the q-value basis,
     the rows the q filter dropped, the rows whose accession another group of the same run
-    already had, and those accessions.
+    already had, those accessions, the quantity the report declares (a dict, {} if none) and
+    the number of peptide rows collapsed.
+
+    A report that declares level "peptide" has one row per peptide and run: its rows are
+    collapsed to the highest per (accession, run) on purpose, counted in the last value, and
+    NOT reported as overlapping groups.
 
     Each protein group is keyed on its accession (normalize_protein_id), so engines that
     spell the same protein differently still meet. Two groups of one run that read as the same
@@ -57,6 +93,7 @@ def read_report(path, q_cut):
     # The FragPipe/diaTracer route emits report.TSV, not parquet — FragPipe 24 bundles
     # DIA-NN 1.8.2 beta 8, which has no parquet writer. Assuming parquet made this tool
     # unable to read the very output it exists to compare against. Accept either.
+    declared = {}
     is_tsv = path.lower().endswith((".tsv", ".txt", ".csv"))
     if is_tsv:
         import csv as _csv
@@ -73,6 +110,7 @@ def read_report(path, q_cut):
             sys.exit("pyarrow is required for parquet reports. It ships with the skill's conda env (setup.sh).")
         tbl = pq.read_table(path)
         cols = {c.lower(): c for c in tbl.column_names}
+        declared = declared_quantity(tbl.schema.metadata)
 
     def col(*names):
         for n in names:
@@ -99,7 +137,8 @@ def read_report(path, q_cut):
         ints = tbl.column(c_int).to_pylist()
         qs = tbl.column(c_q).to_pylist() if c_q else [0.0] * len(runs)
 
-    data, dropped, merged, collided = defaultdict(dict), 0, 0, set()
+    peptide = declared.get("level") == "peptide"
+    data, dropped, merged, collided, collapsed = defaultdict(dict), 0, 0, set(), 0
     for run, pg, val, q in zip(runs, pgs, ints, qs):
         try:
             q = float(q)
@@ -116,11 +155,14 @@ def read_report(path, q_cut):
         if v > 0 and acc:
             row = data[str(run)]
             if acc in row:
-                merged += 1
-                collided.add(acc)
+                if peptide:
+                    collapsed += 1          # another peptide of the same protein and run
+                else:
+                    merged += 1
+                    collided.add(acc)
                 v = max(v, row[acc])
             row[acc] = v
-    return data, q_basis, dropped, merged, sorted(collided)
+    return data, q_basis, dropped, merged, sorted(collided), declared, collapsed
 
 
 def cv_percent(values):
@@ -237,20 +279,38 @@ def main():
         if ":" not in spec:
             sys.exit(f'--search must be "Label:/path", got: {spec}')
         label, path = spec.split(":", 1)
-        data, q_basis, dropped, merged, collided = read_report(path.strip(), a.q)
+        data, q_basis, dropped, merged, collided, declared, collapsed = read_report(
+            path.strip(), a.q)
         if not data:
             sys.exit(f"{label}: no rows survived the q <= {a.q} filter ({path}).")
         s = summarize(label.strip(), data)
         s["q_basis"], s["rows_dropped_by_q"], s["path"] = q_basis, dropped, path.strip()
         s["rows_sharing_an_accession"] = merged
         s["accessions_shared_by_groups"] = collided      # which, so they can be checked
+        s["quantity_level"] = declared.get("level")          # None: the report declares nothing
+        s["quantity_label"] = quantity_label(declared)
+        s["peptide_rows_collapsed"] = collapsed
         loaded.append(data)
         summaries.append(s)
+
+    # A peptide-level report (one value per peptide and run, collapsed above to the highest per
+    # protein and run) is not the same quantity as a protein-level one: its CV and its intensity
+    # agreement with the others are not comparable. Read from the declaration, not the engine.
+    for s in summaries:
+        others = [o for o in summaries if o is not s and o["quantity_level"] != "peptide"]
+        s["quantity_warning"] = (
+            QUANTITY_WARNING.format(label=s["label"], what=s["quantity_label"],
+                                    others=", ".join(o["label"] for o in others))
+            if s["quantity_level"] == "peptide" and others else None)
 
     pairs = []
     for i in range(len(summaries)):
         for j in range(i + 1, len(summaries)):
-            pairs.append(compare_pair(summaries[i], summaries[j], loaded[i], loaded[j]))
+            pr = compare_pair(summaries[i], summaries[j], loaded[i], loaded[j])
+            # one side peptide-level, the other not: the intensities are different quantities
+            pr["intensity_comparable"] = ((summaries[i]["quantity_level"] == "peptide")
+                                          == (summaries[j]["quantity_level"] == "peptide"))
+            pairs.append(pr)
 
     # ---- CSVs -----------------------------------------------------------------
     import csv
@@ -297,14 +357,26 @@ def main():
                 "the same run also had (isoforms, overlapping groups); the larger intensity was "
                 f"kept ({', '.join(acc[:10])}{', ...' if len(acc) > 10 else ''})."
                 if s["rows_sharing_an_accession"] else "")
+        qty = ""
+        if s["quantity_label"]:
+            qty = f" Quantity (from the report's own declaration): {s['quantity_label']}."
+        if s["peptide_rows_collapsed"]:
+            qty += (f" {s['peptide_rows_collapsed']} peptide rows were collapsed to the highest "
+                    "per protein and run.")
         md.append(f"- **{s['label']}** — q filtered on `{s['q_basis']}`, "
-                  f"{s['rows_dropped_by_q']} rows dropped.{same} `{s['path']}`")
+                  f"{s['rows_dropped_by_q']} rows dropped.{same}{qty} `{s['path']}`")
+    for s in summaries:
+        if s["quantity_warning"]:
+            md += ["", f"> **Warning: quantities are not comparable.** {s['quantity_warning']}"]
     md += ["", "## How the searches agree", ""]
     for p in pairs:
         la, lb = p["pair"].split(" vs ")
         md += [f"### {p['pair']}", "",
                f"- Shared protein groups: **{p['shared']}** (Jaccard {p['jaccard']})",
                f"- Only {la}: {p[f'only_{la}']}  ·  Only {lb}: {p[f'only_{lb}']}"]
+        if not p["intensity_comparable"]:
+            md.append("- **Not comparable:** the two searches quantify at different levels "
+                      "(peptide vs protein), so the Pearson below compares different quantities.")
         if p["median_pearson_log2"] is not None:
             md.append(f"- Agreement on shared proteins, log2 intensity: median Pearson "
                       f"**{p['median_pearson_log2']}** across {p['runs_compared']} runs")
@@ -335,6 +407,8 @@ def main():
             p.pop(k, None)
     result = {"out": a.out, "q_cutoff": a.q, "searches": summaries, "pairs": pairs,
               "report": os.path.join(a.out, "SEARCH_COMPARISON.md")}
+    with open(os.path.join(a.out, "search_comparison.json"), "w") as fh:
+        json.dump(result, fh, indent=2)       # make_comparison_report.py reads the quantity labels
     print(json.dumps(result, indent=2))
 
 

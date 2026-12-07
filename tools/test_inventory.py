@@ -54,8 +54,10 @@ class TheCommittedInventory(unittest.TestCase):
         outside_tests = {f for f in shipped if not f.startswith("tests/")}
         self.assertEqual(sorted(outside_tests - set(listed)), [], "shipped, not in the inventory")
         self.assertEqual(sorted(set(listed) - outside_tests), [], "in the inventory, not shipped")
-        n_tests = sum(f.startswith("tests/") for f in shipped)
-        self.assertIn(f"`tests/`: {n_tests} files", self.committed, "the tests summary is stale")
+        # The tests section carries no count, so adding a test file never changes the page.
+        tests_section = self.committed.split("## Tests", 1)[1]
+        self.assertFalse(re.search(r"\d", tests_section.replace("python3", "").replace("3.", "")),
+                         "the tests summary must not hold a number that changes with each test")
 
     def test_the_committed_inventory_is_current(self):
         self.assertEqual(self.committed, self.fresh,
@@ -168,16 +170,20 @@ class TheReader(unittest.TestCase):
             "scripts/helper.py": '"""helper.py -- A helper module the search imports."""\n',
             "scripts/hook_tool.py": '"""hook_tool.py -- Save the made-up conversation at the end."""\n',
             "tests/identifier_rules.py": "def problems(rel, line):\n    return []\n",
+            "tests/fixtures/.keep": "",
             "tests/test_x.py": "import unittest\nclass T(unittest.TestCase):\n    def test_a(self): pass\n",
         }.items():
             os.makedirs(os.path.dirname(os.path.join(sk, rel)), exist_ok=True)
             with open(os.path.join(sk, rel), "w") as fh:
                 fh.write(text)
-        sys.modules.pop("identifier_rules", None)
-        try:
-            text, rows = mi.render(d)
-        finally:
+        def render():
             sys.modules.pop("identifier_rules", None)
+            try:
+                return mi.render(d)
+            finally:
+                sys.modules.pop("identifier_rules", None)
+
+        text, rows = render()
         by = {r["path"]: r for r in rows}
         self.assertEqual(sorted(by), [".claude-plugin/plugin.json", "SKILL.md", "hooks/hooks.json",
                                       "scripts/helper.py", "scripts/hook_tool.py", "scripts/run_search.py"])
@@ -185,7 +191,14 @@ class TheReader(unittest.TestCase):
         self.assertIn("SKILL.md (Step 1. Go)", by["scripts/run_search.py"]["named_in"])
         self.assertEqual(by["scripts/helper.py"]["runs"], "only used by other scripts: run_search.py")
         self.assertTrue(by["scripts/hook_tool.py"]["runs"].startswith("run by the plugin hook"))
-        self.assertIn("`tests/`: 2 files: 1 test files holding 1 test methods", text)
+        tests_section = text.split("## Tests", 1)[1]
+        self.assertIn("`tests/` holds the test files", tests_section)
+        self.assertNotRegex(tests_section, r"\b\d+ (files|test)")
+        # adding a test file (and a fixture) changes nothing in the page
+        for rel in ("tests/test_y.py", "tests/fixtures/f.txt"):
+            with open(os.path.join(sk, rel), "w") as fh:
+                fh.write("import unittest\nclass U(unittest.TestCase):\n    def test_b(self): pass\n")
+        self.assertEqual(text, render()[0])
         self.assertIn("version 9.9.9", text)
 
 
