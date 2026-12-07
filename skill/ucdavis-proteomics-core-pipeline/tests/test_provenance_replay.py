@@ -29,14 +29,13 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 SCRIPTS = os.path.join(ROOT, "scripts")
+sys.path.insert(0, HERE)
+
+import detect_env_json  # noqa: E402
 
 
 def write_env(tmp):
-    env = os.path.join(tmp, "env.json")
-    with open(env, "w") as fh:
-        subprocess.run(["bash", os.path.join(SCRIPTS, "detect_env.sh")],
-                       stdout=fh, stderr=subprocess.DEVNULL, check=True)
-    return env
+    return detect_env_json.write_env(os.path.join(tmp, "env.json"))
 
 
 def build_bundle(tmp, taxid="10090"):

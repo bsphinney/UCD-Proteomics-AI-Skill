@@ -40,7 +40,9 @@ from unittest import mock
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPTS = os.path.join(os.path.dirname(HERE), "scripts")
 sys.path.insert(0, SCRIPTS)
+sys.path.insert(0, HERE)
 
+import detect_env_json  # noqa: E402
 import fetch_fasta as ff  # noqa: E402
 
 
@@ -806,10 +808,7 @@ class KeepTargetContaminants(unittest.TestCase):
 
     def repro(self, fasta_info):
         with tempfile.TemporaryDirectory() as tmp:
-            env = os.path.join(tmp, "env.json")
-            with open(env, "w") as fh:
-                subprocess.run(["bash", os.path.join(SCRIPTS, "detect_env.sh")], stdout=fh,
-                               stderr=subprocess.DEVNULL, check=True)
+            env = detect_env_json.write_env(os.path.join(tmp, "env.json"))
             wf = os.path.join(tmp, "wf")
             subprocess.run([sys.executable, os.path.join(SCRIPTS, "resolve_defaults.py"),
                             "--acquisition", "DIA", "--instrument", "timsTOF HT",
