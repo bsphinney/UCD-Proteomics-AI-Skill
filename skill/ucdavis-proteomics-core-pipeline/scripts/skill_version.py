@@ -283,6 +283,10 @@ def _checkout_behind(root, refresh):
     return (top, int(n)) if n.isdigit() else None
 
 
+# Updating is safe while another session runs an analysis (the old version's folder stays on
+# disk); reloading in the middle of one is not.
+RELOAD_TIMING = (" If an analysis is running in this session, they type it after it finishes: a reload mid-analysis runs the later steps on the new version and the earlier ones on the old, and the run's records would mix the two.")
+
 def update_notice(here=HERE, plugins_file=None, cache_dir=None, now=None, claude_on_path=None):
     """The notice text, or "" when nothing is to be said (up to date, or the latest release is
     not known). Never raises."""
@@ -320,8 +324,8 @@ def _update_notice(here, plugins_file, cache_dir, now, claude_on_path):
     new = latest["version"]
     if any((_vtuple(v) or ()) >= _vtuple(new) for v in _installed_versions(plugins_file)):
         return ("Skill update installed, not yet loaded: this session still runs skill %s and %s "
-                "is installed. Tell the person to type /reload-plugins (only they can)."
-                % (running, new))
+                "is installed. Tell the person to type /reload-plugins (only they can).%s"
+                % (running, new, RELOAD_TIMING))
     if claude_on_path is None:
         claude_on_path = bool(shutil.which("claude"))
     head = ("Skill update available: you are running the UC Davis Proteomics skill %s; the latest "
@@ -333,10 +337,10 @@ def _update_notice(here, plugins_file, cache_dir, now, claude_on_path):
     if claude_on_path:
         return head + ("Agent: the `claude` CLI is on PATH, so run those two commands yourself "
                        "now, without asking, then tell the person to type /reload-plugins (only "
-                       "they can). Mention this notice in one line before other work, every "
-                       "session until the skill is updated.")
+                       "they can).%s Mention this notice in one line before other work, every "
+                       "session until the skill is updated." % RELOAD_TIMING)
     return head + ("Agent: tell the person this in one line before other work, every session "
-                   "until the skill is updated.")
+                   "until the skill is updated.%s" % RELOAD_TIMING)
 
 
 def label(version, ascii=False):

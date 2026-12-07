@@ -125,6 +125,14 @@ class PluginCopy(Base):
         self.assertIn("/reload-plugins", n)
         self.assertNotIn("claude plugin update", n)
 
+    def test_every_notice_says_to_reload_after_the_running_analysis(self):
+        """A reload mid-analysis would run the later steps on the new version; every notice that
+        asks for /reload-plugins says to wait for the analysis in that session to finish."""
+        self.assertIn("after it finishes", sv.RELOAD_TIMING)
+        here = self.make_copy("old2", "2.15.1")
+        self.record([{"installPath": "/elsewhere", "version": "2.18.0", "gitCommitSha": "b" * 40}])
+        self.assertIn(sv.RELOAD_TIMING.strip(), self.notice(here))
+
     def test_unknown_running_version_is_silent(self):
         root = os.path.join(self.t, "bare")
         os.makedirs(os.path.join(root, "scripts"))

@@ -17,17 +17,17 @@ jobs** on HIVE — nothing depends on an interactive session staying open.
 - 71: HPC@UCD's `ucd-hpc` skill (anyone on a UC Davis cluster)
 - 97: hive_remote runbook (Claude Code local → HIVE over SSH)
 - 167: Keeping the skill current (hive_remote)
-- 307: Data already on a network drive (check BEFORE any upload)
-- 341: Windows (Git Bash)
-- 362: HIVE host key (first contact)
-- 376: Core staff — submission workflow prerequisites
-- 417: Rebuild on HIVE (non-Core users) — exact steps, no guessing
-- 451: Notes
-- 484: On HIVE: the login node or a compute node (golden rule 3, step 0a)
-- 543: Step 0a: the questions, the check and the modes
-- 622: Step 0: is this skill current? (every conversation)
-- 766: Step 1: locating the raw files
-- 771: Step 1: a path the user gave on a network drive
+- 309: Data already on a network drive (check BEFORE any upload)
+- 343: Windows (Git Bash)
+- 364: HIVE host key (first contact)
+- 378: Core staff — submission workflow prerequisites
+- 419: Rebuild on HIVE (non-Core users) — exact steps, no guessing
+- 453: Notes
+- 486: On HIVE: the login node or a compute node (golden rule 3, step 0a)
+- 545: Step 0a: the questions, the check and the modes
+- 624: Step 0: is this skill current? (every conversation)
+- 768: Step 1: locating the raw files
+- 773: Step 1: a path the user gave on a network drive
 <!-- /contents -->
 
 ## Step 0a asks two questions (Core staff, three) → pick a mode
@@ -254,8 +254,10 @@ it prints, every session until updated: the running and latest versions, what is
 commands (`claude plugin marketplace update ucdavis-proteomics-core`, `claude plugin update
 ucdavis-proteomics-core-pipeline@ucdavis-proteomics-core`) and `/reload-plugins`. With the `claude`
 CLI on PATH it tells the agent to run both itself, unasked, then ask the person to type
-`/reload-plugins` (only they can). When `installed_plugins.json` already holds the new version it
-says only to type `/reload-plugins`. A git checkout (the HIVE copy; `skill_commit` says "git
+`/reload-plugins` (only they can), after any analysis running in that session finishes: updating
+is safe while other sessions work (the old version's folder stays on disk), but a reload
+mid-analysis would run the later steps on the new version. When `installed_plugins.json`
+already holds the new version it says only to type `/reload-plugins`, with the same timing. A git checkout (the HIVE copy; `skill_commit` says "git
 checkout") is told how many commits it is behind `origin/main` (after a time-limited `git fetch`,
 at most every 12 h) and `git -C <dir> pull --ff-only`. The hook only starts working once a copy
 that has it is loaded, so the update to 2.18.0 itself still comes from step 0 above.
