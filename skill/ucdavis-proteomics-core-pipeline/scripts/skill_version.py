@@ -19,10 +19,27 @@ imports it; notes.py's copy sent over stdin to HIVE carries a copy, kept equal b
 tests/test_notes.py.
 
     python3 skill_version.py        # prints the version, or UNKNOWN
+
+It is also the session-start UPDATE NOTICE (2.18.0), run by the plugin's SessionStart hook
+(hooks/hooks.json): `python3 skill_version.py --update-notice` prints nothing when this copy is
+the latest release, and otherwise one plain notice, every session until it is updated -- the two
+`claude plugin` commands, `/reload-plugins`, the new version's one-line summary (the first
+paragraph of its CHANGELOG entry) and, when the `claude` CLI is on PATH, the instruction to run
+them unasked. The latest release is `version` in .claude-plugin/marketplace.json on GitHub main,
+fetched with a 3 s limit and cached ~12 h in ~/.proteomics-pipeline/update_check.json; offline it
+is silent (and retried hourly). A git checkout (HIVE) is told how far behind origin/main it is and
+`git -C <dir> pull --ff-only`. It never raises and always exits 0. This is the quick, cached notice
+that works without the agent following SKILL.md; skill_version.sh --session-start / --update
+(SKILL.md step 0, access.md "Step 0") remain the full check and the update itself.
 """
 import json
 import os
+import re
+import shutil
 import subprocess
+import sys
+import time
+import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 UNKNOWN = "(unknown — plugin.json not found)"
@@ -154,6 +171,174 @@ def core_admins(path=None):
     return admin_lines(data.decode("utf-8", "replace"))
 
 
+# ---- the session-start update notice -------------------------------------------------------
+RAW = "https://raw.githubusercontent.com/bsphinney/UCD-Proteomics-AI-Skill/main/"
+#: Where the latest release is read; a test points these at file:// URLs (no network in tests).
+LATEST_URL_ENV, CHANGELOG_URL_ENV = "SKILL_LATEST_URL", "SKILL_CHANGELOG_URL"
+CACHE_DIR_ENV = "SKILL_UPDATE_CACHE_DIR"
+MARKETPLACE = "ucdavis-proteomics-core"
+PLUGIN_ID = "ucdavis-proteomics-core-pipeline@" + MARKETPLACE
+CACHE_TTL = 12 * 3600          # a good answer is reused this long
+RETRY_AFTER = 3600             # after a failed fetch (offline), try again this late
+FETCH_TIMEOUT = 3              # seconds, per request
+
+
+def _cache_path(cache_dir=None):
+    return os.path.join(cache_dir or os.environ.get(CACHE_DIR_ENV) or os.path.join(
+        os.path.expanduser("~"), ".proteomics-pipeline"), "update_check.json")
+
+
+def _vtuple(v):
+    """'2.17.0' (or 'v2.17.0', '2.17.0-rc1') -> (2, 17, 0); None when it is not a plain version."""
+    m = re.match(r"^v?(\d+(?:\.\d+)*)", v.strip()) if isinstance(v, str) else None
+    return tuple(int(x) for x in m.group(1).split(".")) if m else None
+
+
+def _fetch(url, timeout=FETCH_TIMEOUT):
+    """The text at url (https or file), or None on any failure or a slow answer."""
+    try:
+        with urllib.request.urlopen(url, timeout=timeout) as r:
+            return r.read(2_000_000).decode("utf-8", "replace")
+    except Exception:
+        return None
+
+
+def _changelog_summary(text, version):
+    """The first paragraph of `version`'s entry in CHANGELOG.md text (`## [Skill X.Y.Z] ...`), on
+    one line and at most ~400 characters; "" when there is none."""
+    m = re.search(r"^## \[(?:Skill )?v?" + re.escape(version) + r"\][^\n]*\n+", text or "", re.M)
+    if not m:
+        return ""
+    para = re.split(r"\n\s*\n|\n#", text[m.end():], maxsplit=1)[0]
+    para = " ".join(para.split())
+    return para if len(para) <= 400 else para[:397].rsplit(" ", 1)[0] + "..."
+
+
+def latest_release(cache_dir=None, now=None):
+    """{"version", "summary"} of the latest release, or None when it is not known. One short
+    fetch of marketplace.json (+ the CHANGELOG when the version is new), cached in
+    <cache_dir>/update_check.json for 12 h (1 h after a failed fetch, so an offline session is
+    not slowed every time); a stale answer is still used when the refresh fails."""
+    path = _cache_path(cache_dir)
+    now = time.time() if now is None else now
+    try:
+        with open(path, encoding="utf-8") as fh:
+            cache = json.load(fh)
+        if not isinstance(cache, dict):
+            cache = {}
+    except (OSError, ValueError):
+        cache = {}
+    checked = cache.get("checked")
+    age = now - checked if isinstance(checked, (int, float)) else None
+    if age is not None and 0 <= age < (CACHE_TTL if cache.get("ok") else RETRY_AFTER):
+        return {"version": cache["version"], "summary": cache.get("summary", "")} \
+            if cache.get("version") else None
+    new = {"checked": now, "ok": False, "version": cache.get("version"),
+           "summary": cache.get("summary", "")}
+    text = _fetch(os.environ.get(LATEST_URL_ENV) or RAW + ".claude-plugin/marketplace.json")
+    try:
+        ver = json.loads(text).get("version") if text else None
+    except (ValueError, AttributeError):
+        ver = None
+    if _vtuple(ver):
+        summary = cache.get("summary", "") if ver == cache.get("version") else ""
+        if not summary:
+            summary = _changelog_summary(
+                _fetch(os.environ.get(CHANGELOG_URL_ENV) or RAW + "CHANGELOG.md") or "", ver)
+        new.update(ok=True, version=ver, summary=summary)
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump(new, fh)
+    except OSError:
+        pass
+    return {"version": new["version"], "summary": new["summary"]} if new["version"] else None
+
+
+def _installed_versions(plugins_file=None):
+    """The versions installed_plugins.json records for this plugin (a list, maybe empty)."""
+    path = plugins_file or os.environ.get(INSTALLED_PLUGINS_ENV) or os.path.join(
+        os.path.expanduser("~"), ".claude", "plugins", "installed_plugins.json")
+    try:
+        with open(path, encoding="utf-8") as fh:
+            entries = ((json.load(fh) or {}).get("plugins") or {}).get(PLUGIN_ID) or []
+        return [e["version"] for e in entries if isinstance(e, dict) and _vtuple(e.get("version"))]
+    except (OSError, ValueError, AttributeError, TypeError):
+        return []
+
+
+def _checkout_behind(root, refresh):
+    """(toplevel, commits behind origin/main) for a git checkout, or None. `refresh` first runs a
+    time-limited `git fetch origin main`."""
+    top = (_git(root, "rev-parse", "--show-toplevel") or "").strip()
+    if not top:
+        return None
+    if refresh:
+        try:
+            subprocess.run(["git", "-C", top, "fetch", "--quiet", "origin", "main"],
+                           capture_output=True, timeout=8, stdin=subprocess.DEVNULL)
+        except (OSError, subprocess.SubprocessError):
+            pass
+    n = (_git(top, "rev-list", "--count", "HEAD..origin/main") or "").strip()
+    return (top, int(n)) if n.isdigit() else None
+
+
+def update_notice(here=HERE, plugins_file=None, cache_dir=None, now=None, claude_on_path=None):
+    """The notice text, or "" when nothing is to be said (up to date, or the latest release is
+    not known). Never raises."""
+    try:
+        return _update_notice(here, plugins_file, cache_dir, now, claude_on_path)
+    except Exception:
+        return ""
+
+
+def _update_notice(here, plugins_file, cache_dir, now, claude_on_path):
+    running = skill_version(here)
+    if not _vtuple(running):
+        return ""
+    info = skill_commit(here, plugins_file)
+    cache_file = _cache_path(cache_dir)
+    try:
+        stale = (time.time() if now is None else now) - os.path.getmtime(cache_file) > CACHE_TTL
+    except OSError:
+        stale = True
+    latest = latest_release(cache_dir, now)
+    newer = bool(latest and _vtuple(latest["version"]) > _vtuple(running))
+    if info["source"] == "git checkout":
+        behind = _checkout_behind(os.path.realpath(os.path.join(here, "..")), refresh=stale)
+        if not behind or behind[1] == 0:
+            return ""
+        top, n = behind
+        return ("Skill update available: this copy of the skill (%s, a git checkout in %s) is %d "
+                "commit%s behind origin/main%s.%s\nTo update it, run: git -C %s pull --ff-only"
+                % (running, top, n, "" if n == 1 else "s",
+                   " (latest release %s)" % latest["version"] if newer else "",
+                   " What is new: " + latest["summary"] if newer and latest["summary"] else "",
+                   top))
+    if not newer:
+        return ""
+    new = latest["version"]
+    if any((_vtuple(v) or ()) >= _vtuple(new) for v in _installed_versions(plugins_file)):
+        return ("Skill update installed, not yet loaded: this session still runs skill %s and %s "
+                "is installed. Tell the person to type /reload-plugins (only they can)."
+                % (running, new))
+    if claude_on_path is None:
+        claude_on_path = bool(shutil.which("claude"))
+    head = ("Skill update available: you are running the UC Davis Proteomics skill %s; the latest "
+            "release is %s.%s\nTo update, run these two commands in a terminal, then type "
+            "/reload-plugins in Claude Code:\nclaude plugin marketplace update %s\n"
+            "claude plugin update %s\n"
+            % (running, new, " What is new: " + latest["summary"] if latest["summary"] else "",
+               MARKETPLACE, PLUGIN_ID))
+    if claude_on_path:
+        return head + ("Agent: the `claude` CLI is on PATH, so run those two commands yourself "
+                       "now, without asking, then tell the person to type /reload-plugins (only "
+                       "they can). Mention this notice in one line before other work, every "
+                       "session until the skill is updated.")
+    return head + ("Agent: tell the person this in one line before other work, every session "
+                   "until the skill is updated.")
+
+
 def label(version, ascii=False):
     """How a version reads after the skill's name: "v2.8.0", or the UNKNOWN tag as it is --
     UNKNOWN_ASCII with ascii=True."""
@@ -163,4 +348,9 @@ def label(version, ascii=False):
 
 
 if __name__ == "__main__":
+    if sys.argv[1:] == ["--update-notice"]:
+        _n = update_notice()
+        if _n:
+            print(_n)
+        sys.exit(0)
     print(skill_version())
