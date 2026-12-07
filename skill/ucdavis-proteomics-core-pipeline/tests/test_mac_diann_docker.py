@@ -252,6 +252,7 @@ class ColimaOnlyWhenDiannNeedsIt(Harness):
     def run_wrapper(self, **extra):
         w = self.copy_with_stub("diann_docker.sh")
         env = self.env(DIANN_DOCKER_IMAGE="proteomics-pipeline/diann:2.7.0", **extra)
+        # job_env: not a search job -- a copy of the Mac wrapper with a fake docker and uname
         return subprocess.run(["bash", w, "--version"], capture_output=True, text=True,
                               env=env, cwd=self.work, timeout=60)
 
@@ -266,6 +267,7 @@ class ColimaOnlyWhenDiannNeedsIt(Harness):
 
     def test_the_build_starts_colima_when_no_engine_answers(self):
         b = self.copy_with_stub("build_diann_docker.sh")
+        # job_env: not a search job -- a copy of the image build with a fake docker and uname
         subprocess.run(["bash", b, "2.7.0"], capture_output=True, text=True,
                        env=self.env(FAKE_NO_DAEMON="1"), cwd=self.work, timeout=60)
         self.assertTrue(os.path.exists(self.marker))
