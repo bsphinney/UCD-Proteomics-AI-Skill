@@ -483,6 +483,10 @@ def dotnet_env_for(files):
             "  DIA-NN 2.6 will not read .raw. Options: re-run ensure_dotnet8.sh (needs\n"
             "  internet; on a cluster login node it moves to a compute node), or feed mzML.\n")
         return ""
+    if not os.path.isdir(root):
+        # e.g. a Mac, where DIA-NN runs in its container (which carries its own .NET) and
+        # ensure_dotnet8.sh made no install: never export a folder that is not there.
+        return ""
     return (f"export DOTNET_ROOT={shlex.quote(root)}; "
             f'export PATH={shlex.quote(root)}:"$PATH";')
 

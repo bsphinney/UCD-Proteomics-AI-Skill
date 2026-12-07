@@ -9,12 +9,12 @@ genuine manual fallback.
 - 20: Installing the SKILL itself — marketplace only
 - 92: What `setup.sh` installs automatically (no admin / no sudo)
 - 177: The search engines
-- 190: The ONE manual step: Docker on macOS (only for DIA-NN / DIA data)
-- 204: macOS + Sage + Bruker/Thermo
-- 216: Windows
-- 247: Assume nothing about the user's computer (golden rule 7)
-- 268: When something is missing (a tool, an unrecognised instrument)
-- 283: Step 0: the one-time setup, and what `setup.json` says
+- 190: Docker on macOS (only for DIA-NN / DIA data): Colima by default
+- 237: macOS + Sage + Bruker/Thermo
+- 249: Windows
+- 280: Assume nothing about the user's computer (golden rule 7)
+- 301: When something is missing (a tool, an unrecognised instrument)
+- 316: Step 0: the one-time setup, and what `setup.json` says
 <!-- /contents -->
 
 ## Installing the SKILL itself — marketplace only
@@ -187,16 +187,49 @@ both).
   the Core's install is used; elsewhere it is downloaded on demand, and MSFragger/IonQuant are
   license-gated and can't be auto-downloaded — `acquire_tools.sh` says so (environment.md "5.").
 
-## The ONE manual step: Docker on macOS (only for DIA-NN / DIA data)
+## Docker on macOS (only for DIA-NN / DIA data): Colima by default
 
-DIA-NN can't run natively on a Mac. `build_diann_docker.sh` builds an image from
-DIA-NN's **own official** Academia zip + Dockerfile (no third-party images), but
-that needs Docker:
+DIA-NN has no macOS build; on a Mac it runs as its Linux build (x86-64 only) in a container.
+`build_diann_docker.sh` builds the image from DIA-NN's **own official** Academia zip +
+Dockerfile (no third-party images), as `linux/amd64`, and `diann_docker.sh` runs it with the
+same arguments as `diann-linux`.
 
-1. Install Docker Desktop (free): https://docs.docker.com/desktop/setup/install/mac-install/
-2. Open it once so setup finishes (steady whale icon in the menu bar).
-3. Re-run the analysis — `build_diann_docker.sh` builds the image and records it as
-   `DIANN_DOCKER_IMAGE`; the AI continues automatically.
+**The default engine is Colima**, installed and started by `setup_colima.sh` only when a DIA-NN
+search needs it: `build_diann_docker.sh` and `diann_docker.sh` call it when no docker daemon
+answers on an Apple-silicon Mac with Homebrew. `setup.sh` never starts it, so a Mac that only
+runs Sage or the statistics gets no VM:
+
+- Why: it runs amd64 containers through Rosetta at the same speed as Docker Desktop, installs
+  from the terminal with no click-through, has no licence terms to accept, and takes explicit
+  CPUs and memory (`--cpu` cores minus 2, `--memory` about three quarters of the RAM).
+- It installs `colima`, `docker` and `docker-buildx` with Homebrew, checks Rosetta, and starts
+  `colima start --vm-type vz --vz-rosetta --arch aarch64 --cpu N --memory G --mount "$HOME:w"`
+  plus any data folder (`PP_DATA_DIRS=/Volumes/Data:/other bash setup.sh`). What it did goes in
+  `~/.proteomics-pipeline/colima_setup.log` and in the notes. Running it again changes nothing.
+- A running Docker Desktop (or an already running Colima) is used as it is.
+- No Homebrew: install Homebrew (https://brew.sh), or Docker Desktop
+  (https://docs.docker.com/desktop/setup/install/mac-install/, open it once). Docker Desktop
+  ships buildx and has its own folder list (Settings > Resources > File sharing).
+
+**The folder-sharing rule.** Colima shares only the home folder unless told otherwise, and a
+folder it does not share appears *empty* in the container with no error, so a search would find
+no files. Every folder a search reads or writes (`/Volumes/...` drives, other disks) must be
+shared. `diann_docker.sh` checks each one and exits 3 naming the folder; the fix is
+`colima stop && colima start --mount "$HOME:w" --mount /Volumes/Data --mount /Volumes/Out:w ...`
+(a plain `--mount` is read-only, right for raw data; `:w` for folders DIA-NN writes to) with the
+same `--cpu`/`--memory`. Restarting Colima interrupts anything else running in it.
+
+**The Rosetta caveat.** Rosetta is what makes the amd64 image fast. If it is missing
+(`arch -x86_64 /usr/bin/true` fails), the one command is
+`softwareupdate --install-rosetta --agree-to-license`; it needs the administrator password, so
+only the person can run it. Apple keeps general-purpose Rosetta through macOS 27; whether
+Rosetta for Linux VMs survives after that is not confirmed (issue #43). Without it QEMU still
+works, but several times slower.
+
+**Measured (issue #43, 2026-12):** six PXD063416 HeLa/yeast files, DIA-NN 2.7.0, on an M5 Max
+with 12 CPUs and 48 GB in Colima (vz + Rosetta): 26.5 min wall (library 9:56, search 16:25).
+HIVE's five-step chain took about 16 min of steps plus the SLURM queue. The results agree
+(10,390 vs 10,383 protein groups; human and yeast mix ratios within 0.03 log2).
 
 DDA data (Sage) and all DE steps need **no** Docker. A Mac user with DDA data that
 is already in mzML never touches Docker at all.
@@ -260,17 +293,17 @@ Public download links for every program are in `references/search-engines.md`
 The user may be a biologist on a fresh laptop with no R, no Python packages, no
 Docker. **Do not ask them to install things by hand.** Run `setup.sh` — it
 installs everything that can be installed without admin rights into one
-self-contained conda env. Only one thing ever needs the user's hands (Docker
-Desktop, and only for DIA-NN on macOS), and `setup.sh`/`build_diann_docker.sh`
-print the exact step. Never dump a generic "please install R/limma/..." message;
+self-contained conda env. Only one thing can need the user's hands (Rosetta's
+administrator password, or Homebrew where it is missing, only for DIA-NN on macOS), and
+`setup.sh`/`setup_colima.sh` print the exact step. Never dump a generic "please install R/limma/..." message;
 the scripts handle it.
 
 ## When something is missing (a tool, an unrecognised instrument)
 
 - Anything in the env (R, limpa, Sage, pyarrow) → re-run `setup.sh`; relay its
   `notes`. Never tell the biologist to "install R/limma/..." by hand.
-- macOS + DIA data + no Docker → run `build_diann_docker.sh` and relay its exact
-  steps (install Docker Desktop, open once). Don't silently switch to a DDA engine.
+- macOS + DIA data + no Docker → run `build_diann_docker.sh` (it installs and starts Colima
+  through `setup_colima.sh`); relay any step it prints. Don't silently switch to a DDA engine.
 - macOS + DDA + Bruker `.d` → msconvert is Linux-only on bioconda; see
   `references/install.md` ("macOS + Sage"). Prefer DIA-NN if the data is DIA; else convert
   to mzML first. Thermo `.raw` is converted with ThermoRawFileParser (bioconda has a macOS
@@ -320,8 +353,8 @@ Read `setup.json` and **gate on `ready_for`**:
   nanoparquet its contaminant share is then read from `Precursor.Normalised`. Upgrading an env
   that other analyses run on changes their limpa mid-analysis: Core staff ask the Core's director first.
 - `ready_for.dia` false → on macOS this means Docker is missing. Run
-  `bash scripts/build_diann_docker.sh` and relay its instructions (install Docker
-  Desktop, open it once), then continue. Don't silently fall back to a DDA engine.
+  `bash scripts/build_diann_docker.sh` (it installs and starts Colima through
+  `setup_colima.sh`), and relay what it prints, then continue. Don't silently fall back to a DDA engine.
 - `ready_for.dda` false → Sage/R not ready, or (macOS) msconvert is unavailable for
   `.d`/`.raw` → mzML; tell the user and, if their data is DIA, route to DIA-NN.
 - `ready_for.thermo_raw` false **and the input has Thermo `.raw`** → fix it before step 2:

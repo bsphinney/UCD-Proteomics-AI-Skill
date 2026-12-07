@@ -251,7 +251,7 @@ class DockerImageTests(AcquireHarness):
         record; `latest` must not be written over it."""
         _exe(os.path.join(self.bin, "docker"), "#!/bin/sh\nexit 0\n")
         t = self.acquire("mac", extra_env={"DIANN_DOCKER_IMAGE": "proteomics-pipeline/diann:2.6.1"})
-        self.assertIn("proteomics-pipeline/diann:2.6.1", t["diann"])
+        self.assertTrue(t["diann"].endswith("scripts/diann_docker.sh"), t["diann"])  # the wrapper, not a bare docker run
         self.assertEqual(t["versions"]["diann"], "2.6.1")
 
     def test_an_untagged_image_records_no_version_and_says_why(self):

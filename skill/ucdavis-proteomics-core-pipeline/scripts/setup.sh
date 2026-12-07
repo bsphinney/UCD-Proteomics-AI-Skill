@@ -564,6 +564,15 @@ if env_ready && ! $GENAI_OK; then
   NOTES+=("google-genai ${GENAI_VERSION:-is not installed}${GENAI_VERSION:+ is older than $GENAI_MIN}: the podcast's Gemini voices (step 9e; on HIVE, make_podcast.py job) need google-genai >= $GENAI_MIN. Nothing else needs it. Fix: $GENAI_FIX.")
 fi
 
+# ---- 2z. macOS on Apple silicon: a docker engine for DIA-NN (Colima + Rosetta) ----------------
+# DIA-NN has no macOS build; it runs as its Linux build in a container. Setup does NOT start
+# one: Sage (DDA) and the statistics need no Docker, and a VM sized for DIA-NN (most of the
+# memory) should not run on every Mac. The first DIA-NN search does it: build_diann_docker.sh
+# and diann_docker.sh call setup_colima.sh when no docker engine answers. Here: a note only.
+if [ "$OS" = "darwin" ] && [ "$ARCH" = "arm64" ] && ! docker info >/dev/null 2>&1; then
+  NOTES+=("DIA-NN on this Mac runs in a container. No docker engine is running now; the first DIA-NN search sets one up (Colima, through setup_colima.sh) and says what it did. Sage and the statistics need none.")
+fi
+
 # ---- 3. resolve tool paths --------------------------------------------------
 resolve() { [ -x "$ENV_PREFIX/bin/$1" ] && echo "$ENV_PREFIX/bin/$1" || (have "$1" && command -v "$1" || echo ""); }
 PY="$(resolve python)";     [ -z "$PY" ] && PY="$(command -v python3 || true)"
@@ -588,8 +597,8 @@ DIANN_PATH="diann_engine"; DIANN_READY=false; DIANN_NOTE=""
 # instructions it actually needs.
 if   [ "$OS" = "linux" ] && $QUOBYTE; then DIANN_READY=true;  DIANN_NOTE="HIVE: reuse the Core's native DIA-NN builds under $QUOBYTE_DIR/dia-nn (acquire_tools.sh resolves the pinned version, or downloads it if the Core has none)."
 elif [ "$OS" = "linux" ];        then DIANN_READY=true;  DIANN_NOTE="Linux: acquire_tools.sh downloads the free DIA-NN Academia binary."
-elif [ "$OS" = "darwin" ] && $HAS_DOCKER; then DIANN_READY=true; DIANN_NOTE="macOS+Docker: build the image with build_diann_docker.sh, then export DIANN_DOCKER_IMAGE."
-elif [ "$OS" = "darwin" ];       then DIANN_READY=false; DIANN_NOTE="macOS: DIA-NN has NO native build. Install Docker Desktop (https://docs.docker.com/desktop/setup/install/mac-install/), then re-run setup.sh and build_diann_docker.sh."
+elif [ "$OS" = "darwin" ] && $HAS_DOCKER; then DIANN_READY=true; DIANN_NOTE="macOS+Docker: build the image with build_diann_docker.sh (linux/amd64, needs docker buildx), then export DIANN_DOCKER_IMAGE; scripts/diann_docker.sh runs it."
+elif [ "$OS" = "darwin" ];       then DIANN_READY=false; DIANN_NOTE="macOS: DIA-NN has NO native build. setup.sh installs Colima with Homebrew (references/install.md); without Homebrew, install Docker Desktop (https://docs.docker.com/desktop/setup/install/mac-install/), then re-run setup.sh and build_diann_docker.sh."
 fi
 
 # readiness per acquisition type (for the orchestrator to gate on)
@@ -700,7 +709,7 @@ if ! $DIA_READY; then
   if $DIANN_READY; then
     next_step dia "Only for DIA data: DIA-NN can run here, but R is not installed yet (${DIANN_NOTE}); run $RERUN_SETUP."
   elif [ "$OS" = "darwin" ]; then
-    next_step dia "Only for DIA data, and never by falling back to a DDA engine: run bash $SCRIPT_DIR/build_diann_docker.sh and relay what it prints to the user (install Docker Desktop, open it once) -- $DIANN_NOTE"
+    next_step dia "Only for DIA data, and never by falling back to a DDA engine: run bash $SCRIPT_DIR/build_diann_docker.sh and relay what it prints to the user (Colima is installed and started by setup.sh; Docker Desktop is the alternative) -- $DIANN_NOTE"
   else
     next_step dia "Only for DIA data: setup.sh knows no DIA-NN route on $OS; references/install.md says how to run DIA-NN there (Windows: its native build, from Git Bash or MSYS2)."
   fi

@@ -6,7 +6,13 @@
 # "Academia-Linux" release + the Dockerfile it ships — no third-party images.
 #
 # Requires Docker to be installed and running. If it isn't, this prints the one
-# step the user must take (install Docker Desktop) and exits non-zero.
+# step the user must take (install Docker Desktop or Colima) and exits non-zero.
+#
+# The image is built for linux/amd64: DIA-NN ships x86-64 Linux only, and an arm64 build
+# on Apple silicon fails at `apt-get install dotnet-runtime-8.0` (Microsoft publishes no
+# arm64 package for it). The legacy docker builder ignores DOCKER_DEFAULT_PLATFORM, so
+# the build needs buildx: Docker Desktop ships it; with Homebrew's docker it is
+# `brew install docker-buildx`, which this script does when Homebrew is present.
 #
 #   Usage: bash build_diann_docker.sh [version]
 #          version defaults to the workflow's pinned DIA-NN version, else latest.
@@ -21,6 +27,15 @@ VER="${1:-${PIN_VERSION:-latest}}"
 TAG="proteomics-pipeline/diann:${VER}"
 WORK="$PP_HOME/diann_build"
 mkdir -p "$WORK"
+
+# On an Apple-silicon Mac with no docker engine answering, set one up now: this script runs
+# only when a DIA-NN search on a Mac needs it, so Colima's VM is never started for anyone
+# who searches with Sage or only runs the statistics. setup_colima.sh installs what is missing
+# with Homebrew, starts Colima, or leaves a running engine alone, and says what it did.
+if [ "$(uname -s)" = Darwin ] && [ "$(uname -m)" = arm64 ] && ! docker info >/dev/null 2>&1 \
+   && [ -f "$(dirname "$0")/setup_colima.sh" ]; then
+  bash "$(dirname "$0")/setup_colima.sh" || true
+fi
 
 if ! command -v docker >/dev/null 2>&1; then
   cat >&2 <<'MSG'
@@ -84,8 +99,31 @@ if [ -z "$DF" ]; then
   exit 6
 fi
 CTX="$(dirname "$DF")"
+# --platform needs buildx. Install it when Homebrew is there (and say so), else say how.
+if ! docker buildx version >/dev/null 2>&1; then
+  if command -v brew >/dev/null 2>&1; then
+    echo "[diann-docker] docker buildx is missing: installing it with 'brew install docker-buildx' ..."
+    brew install docker-buildx >&2 || true
+    bp="$(brew --prefix 2>/dev/null)/opt/docker-buildx/bin/docker-buildx"
+    if [ -x "$bp" ]; then
+      mkdir -p "$HOME/.docker/cli-plugins"
+      ln -sfn "$bp" "$HOME/.docker/cli-plugins/docker-buildx"
+      echo "[diann-docker] linked $bp -> ~/.docker/cli-plugins/docker-buildx"
+    fi
+  fi
+  if ! docker buildx version >/dev/null 2>&1; then
+    cat >&2 <<'MSG'
+[diann-docker] docker buildx is not available, and the image must be built for linux/amd64.
+  Fix (either one):
+    brew install docker-buildx
+    mkdir -p ~/.docker/cli-plugins && ln -sfn "$(brew --prefix)/opt/docker-buildx/bin/docker-buildx" ~/.docker/cli-plugins/docker-buildx
+  or use Docker Desktop, which ships buildx. Then re-run this script.
+MSG
+    exit 8
+  fi
+fi
 echo "[diann-docker] building $TAG from $DF (this takes a few minutes the first time)..."
-if docker build -t "$TAG" -f "$DF" "$CTX"; then
+if docker build --platform linux/amd64 -t "$TAG" -f "$DF" "$CTX"; then
   echo "$TAG" > "$PP_HOME/diann_docker_image"
   echo "[diann-docker] built $TAG  ->  recorded in $PP_HOME/diann_docker_image"
   echo "[diann-docker] re-source activate.sh so DIANN_DOCKER_IMAGE is exported."

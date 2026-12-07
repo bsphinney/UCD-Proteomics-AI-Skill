@@ -52,7 +52,7 @@ GROUPS = (
      "Installing the toolchain and the pinned engines, checking the environment, and keeping the "
      "skill current.",
      (r"/setup\.sh$", r"/acquire_tools\.sh$", r"/detect_env\.sh$", r"/check_access\.sh$",
-      r"/build_diann_docker\.sh$", r"/diann_release\.sh$", r"/ensure_dotnet8\.sh$",
+      r"/build_diann_docker\.sh$", r"/setup_colima\.sh$", r"/diann_release\.sh$", r"/ensure_dotnet8\.sh$",
       r"/skill_version\.", r"/bump_version\.py$", r"/report_issue\.sh$", r"/install\.md$",
       r"/environment\.md$", r"/fragpipe_bootstrap\.py$", r"/build_directlfq_venv\.sh$",
       r"/skill-issues\.md$")),
