@@ -6,7 +6,7 @@ Every file the skill `ucdavis-proteomics-core-pipeline` ships (version 2.17.0, u
 
 191 files, plus the tests (below).
 
-Jump to: [The skill and the plugin](#the-skill-and-the-plugin) · [Staff only](#staff-only) · [Setup and tools](#setup-and-tools) · [Cluster and transport](#cluster-and-transport) · [Search](#search) · [Differential expression](#differential-expression) · [Report and Methods](#report-and-methods) · [The protein screen](#the-protein-screen) · [Reproducibility and finalize](#reproducibility-and-finalize) · [Delivery and CoreOmics](#delivery-and-coreomics) · [Other](#other) · [Tests](#tests)
+Jump to: [The skill and the plugin](#the-skill-and-the-plugin) · [Staff only](#staff-only) · [Setup and tools](#setup-and-tools) · [Cluster and transport](#cluster-and-transport) · [Search](#search) · [Differential expression](#differential-expression) · [Report and Methods](#report-and-methods) · [The protein screen](#the-protein-screen) · [Reproducibility and finalize](#reproducibility-and-finalize) · [Delivery and CoreOmics](#delivery-and-coreomics) · [Tests](#tests)
 
 ## The skill and the plugin
 
@@ -59,6 +59,7 @@ Installing the toolchain and the pinned engines, checking the environment, and k
 | `scripts/fragpipe_bootstrap.py` | Python | Make headless FragPipe actually run on a fresh account. | fragpipe-diatracer.md; search-engines.md | run directly (a command in the docs) |
 | `scripts/report_issue.sh` | shell | Record a problem with THIS SKILL the moment it happens, so the Core can fix it. | SKILL.md (Golden rules (do not violate); 0. Is this skill current? Then one-time setup; 12. Finalize the session + report to the user, +1 more); access.md; board.md; core-submissions.md; notes.md; notifications.md; outputs.md; run-registry.md; skill-issues.md; slack-collab.md | run directly (a command in the docs); also used by core_submission.py, notes.py, record_run.py, slack_collab.py |
 | `scripts/setup.sh` | shell | One-shot environment bootstrap for the proteomics-pipeline skill. | SKILL.md (Golden rules (do not violate); 0a. Access & environment; 0. Is this skill current? Then one-time setup); access.md; de-analysis.md; environment.md; install.md; podcast.md; reproducibility.md; search-engines.md; set-tests.md; skyline.md | run directly (a command in the docs); also used by compare_searches.py, detect_acquisition.py, ensure_dotnet8.sh, make_figures.R +10 more |
+| `scripts/setup_colima.sh` | shell | Give an Apple-silicon Mac a running Docker engine that can run DIA-NN's linux/amd64 image fast, from the terminal, with no licence terms: Colima (a Lima VM) with Apple's virtualization framework (vz) and Rosetta. | install.md | only used by other scripts: setup.sh |
 | `scripts/skill_version.R` | R | R mirror of skill_version.py, the ONE reader of this skill's version (.claude-plugin/plugin.json beside scripts/). | – | only used by other scripts: make_screen_data.R, run_de.R, run_sets.R, run_silac.R |
 | `scripts/skill_version.py` | Python | The ONE reader of this skill's version: .claude-plugin/plugin.json beside scripts/. | access.md; notes.md; slack-collab.md | only used by other scripts: box_save.py, core_submission.py, credit.py, make_analysis_html.py +7 more |
 | `scripts/skill_version.sh` | shell | skill_version.py for bash, and the check that HIVE runs the same skill as this computer, and the Core's current release. | SKILL.md (0. Is this skill current? Then one-time setup); access.md; install.md; notes.md; slack-collab.md; watcher.md | run directly (a command in the docs); also used by bump_version.py, core_sync.sh, report_issue.sh, setup.sh |
@@ -267,14 +268,6 @@ Core service runs: the CoreOmics submission, high-throughput plates, delivery to
 | `scripts/notify_slack.py` | Python | Tell the Core's Slack channel when a search ends and when an analysis is finalized. | fran.md; notes.md; notifications.md; outputs.md; run-registry.md | run directly (a command in the docs); also used by contaminant_competition.py, custom_work.py, diann_parallel.py, fran_deposit.py +10 more |
 | `scripts/record_run.py` | Python | Record every search the UC Davis Proteomics Core runs with this skill in the Core's run registry on HIVE, laid out the way Brett's DataAnalysis sessions are. | SKILL.md (7b. Watch the run); core-submissions.md; notifications.md; outputs.md; qc-bracket.md; run-registry.md; watcher.md | run directly (a command in the docs); also used by box_save.py, notes.py, notify_slack.py, podcast_local.py +2 more |
 | `scripts/submission_report.py` | Python | The CoreOmics submission a session answers: stored once in the session, shown in every report. | SKILL.md (3b. Create the analysis session (organize all …); access.md; analysis.md; core-submissions.md; methods.md; outputs.md; podcast.md | run directly (a command in the docs); also used by analysis_prompt.py, core_submission.py, experiment_type.py, make_analysis_html.py +6 more |
-
-## Other
-
-Files no rule in tools/make_inventory.py's GROUPS places yet: add one.
-
-| File | Kind | What it does | Named in | How it runs |
-|---|---|---|---|---|
-| `scripts/setup_colima.sh` | shell | Give an Apple-silicon Mac a running Docker engine that can run DIA-NN's linux/amd64 image fast, from the terminal, with no licence terms: Colima (a Lima VM) with Apple's virtualization framework (vz) and Rosetta. | install.md | only used by other scripts: setup.sh |
 
 ## Tests
 
