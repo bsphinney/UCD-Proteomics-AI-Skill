@@ -93,7 +93,7 @@ set**, and check per-protein claims at peptide level first.
 ## Building the report
 
 Follow the structure DE-LIMP's Run Comparator prompt defines
-(DE-LIMP's `https://github.com/bsphinney/DE-LIMP/blob/main/docs/AI_PROMPTS.md` §1) — `make_comparison_report.py` emits it as a skeleton:
+(DE-LIMP's Run Comparator prompt, copied to `https://github.com/bsphinney/UCD-Proteomics-AI-Skill/blob/main/docs/run-comparator-prompt.md`) — `make_comparison_report.py` emits it as a skeleton:
 
 1 Factual Observations · 2 Sources of Disagreement · 3 Case for A · 4 Case for B ·
 5 Settings Audit · 6 Concordant Proteins · 7 Synthesis · 8 Recommended Follow-ups
@@ -207,7 +207,7 @@ the contrast, the more the engine choice decides the answer. They also say to **
 
 It emits an **interactive standalone HTML** (metric toggles, hover tooltips, a 3x3
 concordance matrix, sortable tables, theme-aware, no CDN) plus a markdown skeleton in
-the section order DE-LIMP's Run Comparator prompt defines — `https://github.com/bsphinney/DE-LIMP/blob/main/docs/AI_PROMPTS.md` §1:
+the section order DE-LIMP's Run Comparator prompt defines (`https://github.com/bsphinney/UCD-Proteomics-AI-Skill/blob/main/docs/run-comparator-prompt.md`):
 Factual Observations, Sources of Disagreement, Case for A, Case for B, Settings Audit,
 Concordant Proteins, Synthesis, Follow-ups. **The generator writes every number; you
 write the judgement** — fill each `TODO(model)` block from the data and never invent a

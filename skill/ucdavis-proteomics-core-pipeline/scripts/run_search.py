@@ -487,7 +487,7 @@ def dotnet_env_for(files):
             f'export PATH={shlex.quote(root)}:"$PATH";')
 
 
-# Per-user CPU cap on HIVE's genome-center-grp/high (https://github.com/bsphinney/DE-LIMP/blob/main/docs/QUEUE_SWITCHING.md). The fallback
+# Per-user CPU cap on HIVE's genome-center-grp/high (https://github.com/bsphinney/UCD-Proteomics-AI-Skill/blob/main/docs/hive-queue-switching.md). The fallback
 # only: user_limits() reads the QOS's own MaxTRESPU from sacctmgr first (cpu=64,mem=1T on
 # genome-center-grp-high-qos; publicgrp-low-qos has none -- `sacctmgr show qos`, 2026-10-01).
 HIVE_USER_CPU_CAP = int(os.environ.get('HIVE_USER_CPU_CAP', '64'))
@@ -5555,7 +5555,7 @@ def user_limits(partition, account, qos=None):
     elif (account, partition) == ("genome-center-grp", "high"):
         lim.update(cpu=HIVE_USER_CPU_CAP,
                    source=(f"HIVE_USER_CPU_CAP={HIVE_USER_CPU_CAP} (sacctmgr could not be read "
-                           f"for {qos or 'this queue'}; https://github.com/bsphinney/DE-LIMP/blob/main/docs/QUEUE_SWITCHING.md)"))
+                           f"for {qos or 'this queue'}; https://github.com/bsphinney/UCD-Proteomics-AI-Skill/blob/main/docs/hive-queue-switching.md)"))
     else:
         lim["source"] = (f"unknown: sacctmgr could not be read for {qos or 'this queue'} "
                          f"({account}/{partition}), so no per-user cap is assumed")
