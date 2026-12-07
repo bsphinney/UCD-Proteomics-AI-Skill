@@ -314,12 +314,17 @@ Built (2026-12-02): `scripts/screen_xic.py`, one reader with a source per engine
 Intensities and times are kept as stored, unrounded (from 2026-12-02; earlier screen data held 4 significant digits
 and says so on the page). Skyline's traces are a later source.
 On the three-block page (proposal, not yet approved): thumbnails under block 2, laid out like its grid (rows
-`gridRows()`, columns the comparison's samples), one time axis and intensity scale per row, not-found cells drawn
-when the file holds a trace and stated when not; a click opens a large view (asked for by Brett, 2026-12-02: readable
-at full size, zoomable, laid out like Spectronaut's own XIC window): MS2 above MS1 on one time axis, drag to zoom,
-by default the intensity axis fits 1.2 x the tallest point between the peak's start and stop (around the apex
-where there is none), as Spectronaut's window does, with cut traces marked; or fit to the tallest; legend toggles, hover readout of the stored values, previous / next
-run with an optional shared scale, the report's apex, peak window and predicted RT each named with its column.
+`gridRows()`, columns the comparison's samples), each a mirror (fragments up from a middle line, MS1 down), one time
+axis per row and one intensity scale per row for each half, not-found cells drawn when the file holds a trace and
+stated when not; a click opens a large view (asked for by Brett, 2026-12-02: readable at full size, zoomable). Its
+layout, decided by the Core on 2026-12-06: one mirror plot, the fragment (MS2) traces up from a zero line and the
+MS1 traces mirrored down, on one time axis, each half with its own intensity axis labelled with the stored values
+(Spectronaut's own window, which draws two separate panels, is not copied). Drag to zoom; by default each half's
+axis fits 1.2 x its tallest point between the peak's start and stop (around the apex where there is none), with
+cut traces marked at the top (MS2) or bottom (MS1) edge; or fit to the tallest; one grouped legend with toggles,
+hover readout of the stored values of the half under the pointer, previous / next run with an optional shared
+scale per half, the report's apex, peak window and predicted RT each named with its column and drawn across both
+halves.
 
 ## 6. Flags, and where they go
 

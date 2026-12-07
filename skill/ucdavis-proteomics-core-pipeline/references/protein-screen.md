@@ -8,14 +8,14 @@ fact comes from: `protein-card-sources.md`.
 **Contents** (section: line)
 - 21: 8g. Screen data for "show me the data" (limpa analyses)
 - 69: XICs (the peaks behind the values)
-- 139: Which analyses part 1 covers
-- 191: Show me the data for <protein>
-- 236: What the folder holds
-- 249: The protein record
-- 266: What the page shows
-- 300: How the page is built
-- 320: What is not in part 1, and why
-- 330: The CPU-family rule
+- 148: Which analyses part 1 covers
+- 200: Show me the data for <protein>
+- 245: What the folder holds
+- 258: The protein record
+- 275: What the page shows
+- 309: How the page is built
+- 329: What is not in part 1, and why
+- 339: The CPU-family rule
 <!-- /contents -->
 
 ## 8g. Screen data for "show me the data" (limpa analyses)
@@ -93,33 +93,42 @@ of the page says it. Skyline's traces are not read yet.
 
 On the page the block "The peaks behind the values" sits directly under block 2 and is laid out like its
 grid: one small picture per precursor (the same rows, the same "at most 10, show all" rule) and sample of
-the comparison, every stored fragment point, one time axis and by default one intensity scale per row
-(a toggle scales each picture to its own peak; another draws them larger). Nothing is downsampled. The
-report's apex is marked, and the peak's start and stop where the report records them; where it does not,
-the page says only the apex is marked. A click (or Enter on a focused picture) opens the large view over
-the page, laid out like Spectronaut's own XIC window (from its 21.3 screenshots) in the page's theme: an
-MS2 panel (one line per fragment ion, named as the engine names it) above an MS1 panel (the isotope traces),
-each titled with the precursor m/z where the report gives it (Spectronaut `FG.PrecMz`, DIA-NN
-`Precursor.Mz`) and with a boxed legend of its traces and markers above it, one time axis, every stored
-point joined by straight lines with a light fill to the baseline. The engine's XIC files hold no fragment
-m/z, so the legend gives none. In it: drag across a plot to zoom to that time, double-click (or `0`) to
-reset, `+`/`-` to zoom about the apex. By default the intensity axis fits 1.2 x the tallest stored point
-between the peak's start and stop, as Spectronaut's window does (where the report has no start or stop,
-within 0.05 min of its apex, and the view says which); "fit to the tallest" fits everything in view.
-Taller signal is cut at the top, each cut point marked with a triangle there and the traces named. (In
+the comparison, drawn as a mirror: every stored fragment (MS2) point drawn up from a middle zero line, every
+stored MS1 point drawn down from it, one time axis per row. The two halves never share an intensity scale:
+by default each row has one scale for its fragments and another for its MS1 (a toggle scales each half of
+each picture to its own tallest point; another draws the pictures larger). A picture whose XIC holds only
+one kind of trace leaves the other half empty. Nothing is downsampled. The report's apex is marked, and the
+peak's start and stop where the report records them; where it does not, the page says only the apex is
+marked. A click (or Enter on a focused picture) opens the large view over the page: one mirror plot, chosen
+by the Core on 2026-12-06 (Spectronaut's own XIC window draws two separate panels; this view does not copy
+it). The fragment traces (one line per fragment ion, named as the engine names it) go up from a zero line
+and the precursor's MS1 traces (the isotopes) are mirrored down from it, on one time axis. Each half has
+its own intensity axis, titled ("Fragments (MS2) intensity", "MS1 intensity") and ticked with the stored,
+positive values; the plot is titled with the precursor m/z where the report gives it (Spectronaut
+`FG.PrecMz`, DIA-NN `Precursor.Mz`). One boxed legend above the plot groups the fragments (drawn up), the
+MS1 traces (mirrored down) and the markers; every stored point is joined by straight lines with a light
+fill to the zero line (up for MS2, down for MS1). A half with no trace in that run is left empty and says
+so. The engine's XIC files hold no fragment m/z, so the legend gives none. In it: drag across the plot to
+zoom to that time, double-click (or `0`) to reset, `+`/`-` to zoom about the apex. By default each half's
+intensity axis fits 1.2 x its own tallest stored point between the peak's start and stop, as Spectronaut's
+window does for its axes (where the report has no start or stop, within 0.05 min of its apex, and the view
+says which); "fit to the tallest" fits everything in view. Taller signal is cut at the edge, fragments at
+the top and MS1 at the bottom, each cut point marked with a triangle there and the traces named. (In
 Spectronaut's window some interfered ions are drawn off-scale even inside the window; which ones it leaves
 out is not in the factory report, so the view fits every ion and the legend can hide one.) A legend entry
-hides or shows its trace; hover reads out each trace's nearest stored point as stored; previous / next
-(or the arrow keys) step the same precursor through the comparison's runs, with an option to keep one
-intensity scale for all of them; Esc closes. The markers are the report's own, each named with the report
-column it comes from (`manifest.json` `xic.marks`): the apex, the peak's start and stop, the predicted
-retention time (DIA-NN `Predicted.RT`, Spectronaut `EG.RTPredicted`); a column the report lacks gives no
-marker and the view says so. `#p=<precursor>&s=<sample index>&xc=1` opens it from the address, with
-`xz=<from>-<to>`, `xfit=tall`, `xlock=1` and `xhide=<level>:<name>,...` for its settings. Colours and
-marker styles live in one place (`XV_STYLE` and the `--xv*` colours in the template), so the look of an
-engine's own XIC window can be matched there. Values below 1 are drawn as stored; for Spectronaut the view
-says in one line that its 21.3 window was seen to draw such traces at zero (`screen_xic.py` `OBSERVED`, an
-observation, carried as `manifest.json` `xic.observed`). The page uses no verdict words about a peak.
+hides or shows its trace; hover reads out, for the half under the pointer, each trace's nearest stored
+point as stored, naming the half; previous / next (or the arrow keys) step the same precursor through the
+comparison's runs, with an option to keep one intensity scale per half for all of them; Esc closes. The
+markers are the report's own, drawn across both halves, each named with the report column it comes from
+(`manifest.json` `xic.marks`): the apex, the peak's start and stop, the predicted retention time (DIA-NN
+`Predicted.RT`, Spectronaut `EG.RTPredicted`); a column the report lacks gives no marker and the view says
+so. `#p=<precursor>&s=<sample index>&xc=1` opens it from the address, with `xz=<from>-<to>`, `xfit=tall`,
+`xlock=1` and `xhide=<level>:<name>,...` for its settings. Colours and marker styles live in one place
+(`XV_STYLE` and the `--xv*` colours in the template; the MS1 traces take the colours from the other end of
+the set, so the first MS1 trace does not share the first fragment's colour). Values below 1 are drawn as
+stored; for Spectronaut the view says in one line that its 21.3 window was seen to draw such traces at zero
+(`screen_xic.py` `OBSERVED`, an observation, carried as `manifest.json` `xic.observed`). The page uses no
+verdict words about a peak.
 
 Every precursor has a cell for every run, so a page can lay the traces out as precursors x samples
 without reading anything else. A cell carries `found` (1 when the report has a row there), the report's

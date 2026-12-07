@@ -1161,53 +1161,107 @@ def xv_hash(pid, si, extra=""):
     return "#p=%s&s=%d&xc=1%s" % (urllib.parse.quote(pid, safe=""), si, extra)
 
 
-# what a drive() script uses: the MS2 plot, its time range and the two panels' axis tops, a pointer event at a
-# share of its width
+# what a drive() script uses: the mirror plot, its time range and its two halves' axis tops (fragments, MS1), a
+# pointer event at a share of its width (in the upper half)
 XV_JS = """
-const plot = (lv) => document.querySelector('svg[data-xvplot][data-lv="' + (lv || 2) + '"]');
-const rec = (k) => { const p = plot(), q = plot(1); document.body.dataset[k] = p ? [p.dataset.t0, p.dataset.t1, p.dataset.top, q ? q.dataset.top : ''].join(' ') : 'none'; };
+const plot = () => document.querySelector('svg[data-xvplot]');
+const rec = (k) => { const p = plot(); document.body.dataset[k] = p ? [p.dataset.t0, p.dataset.t1, p.dataset.top2, p.dataset.top1].join(' ') : 'none'; };
 const at = (type, share) => { const p = plot(), b = p.getBoundingClientRect();
   p.dispatchEvent(new PointerEvent(type, { bubbles: true, clientX: b.left + b.width * share, clientY: b.top + b.height * 0.25, button: 0, pointerId: 1 })); };
 const head = () => { const h = document.getElementById('qt-xv-h'); return h ? h.textContent : 'closed'; };
 const key = (k) => document.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true }));
+// a pointer move at a time (min) and a height (viewBox units) on the plot
+const hoverAt = (t, y) => { const p = plot(), t0 = +p.dataset.t0, t1 = +p.dataset.t1, m = p.getScreenCTM(), pt = p.createSVGPoint();
+  pt.x = 78 + (1000 - 78 - 16) * (t - t0) / (t1 - t0); pt.y = y; const s = pt.matrixTransform(m);
+  p.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: s.x, clientY: s.y, pointerId: 1 })); };
 """
+
+
+def jsnum(v):
+    """A float as JavaScript's String() writes it (shortest round trip, no trailing .0)."""
+    r = repr(float(v))
+    return r[:-2] if r.endswith(".0") else r
+
+
+def path_ys(d):
+    """The y of every point of an SVG path made of M and L commands."""
+    return [float(y) for y in re.findall(r"[ML][-\d.]+ ([-\d.]+)", d)]
+
+
+def legend(r):
+    """The large view's one legend: its groups (fragments, MS1, markers)."""
+    m = re.search(r'<div class="lg">(.*?)</div></div>', r, re.S)
+    return m.group(0) if m else ""
 
 
 @unittest.skipUnless(BROWSER, "no Chrome, Chromium or Edge found")
 class XicView(unittest.TestCase):
-    """The large XIC view a picture opens: drawn from the stored points, zoomable, and stepping through the runs."""
+    """The large XIC view a picture opens: one mirror plot drawn from the stored points, zoomable, stepping through the runs."""
 
     @staticmethod
     def nums(v):
         return [float(x) for x in v.split()]
 
-    def test_ms2_above_ms1_every_stored_point_and_the_records_markers(self):
+    @staticmethod
+    def geo(r):
+        """The mirror plot's zero line and bottom edge, and its two halves' axis tops."""
+        m = re.search(r'data-xvplot="1"[^>]*data-top2="([^"]+)" data-top1="([^"]+)" data-z0="([^"]+)" data-yb="([^"]+)"', r)
+        return {"top2": float(m.group(1)), "top1": float(m.group(2)), "z0": float(m.group(3)), "yb": float(m.group(4))}
+
+    def test_a_mirror_ms2_up_ms1_down_every_stored_point_and_the_records_markers(self):
         D, ids, cmp_, frags, ms1 = xic_view_D("DIA-NN")
         si = cmp_[1]
         dom = page_from_D(D, xv_hash(ids[0], si))
         self.assertIn('data-render="ok"', dom, render_state(dom))
         r = rendered(dom)
         self.assertEqual(len(re.findall(r'role="dialog"', r)), 1)
+        self.assertEqual(len(re.findall(r'data-xvplot="1"', r)), 1)                            # one plot, not two panels
         self.assertEqual(re.findall(r'class="xv-tr" data-lv="2" data-name="([^"]+)"', r), frags)   # names as given
         self.assertEqual(re.findall(r'class="xv-tr" data-lv="1" data-name="([^"]+)"', r), ms1)
-        self.assertLess(r.index('data-lv="2"'), r.index('data-lv="1"'))                       # MS2 above MS1
+        g = self.geo(r)
+        line = lambda name: re.search(r'data-name="%s".*?class="xv-line" d="([^"]+)"' % re.escape(name), r, re.S).group(1)
+        up, down = path_ys(line("y7^1")), path_ys(line("ms1"))
+        self.assertEqual((len(up), len(down)), (21, 21))
+        self.assertTrue(all(y <= g["z0"] for y in up), up)                                   # fragments above the zero line
+        self.assertTrue(all(y >= g["z0"] for y in down), down)                               # MS1 below it
+        self.assertLess(min(up), g["z0"] - 100)
+        self.assertGreater(max(down), g["z0"] + 100)
         self.assertEqual(len(re.findall(r"<circle ", re.search(r'data-name="y7\^1".*?</g></g>', r, re.S).group(0))), 21)
         self.assertEqual(sorted(set(re.findall(r'data-mk="(\w+)"', r))), ["apex", "win"])        # no predicted RT here
+        apex = re.search(r'data-mk="apex"[^>]*y1="([^"]+)" y2="([^"]+)"', r)
+        self.assertLess(float(apex.group(1)), g["z0"])                                     # across the full height
+        self.assertEqual(float(apex.group(2)), g["yb"])
+        self.assertIn('class="xv-zero"', r)
+        # each half's axis: its own title, ticked with the stored (positive) values
+        self.assertIn(">Fragments (MS2) intensity</text>", r)
+        self.assertIn(">MS1 intensity</text>", r)
+        ticks1 = re.findall(r'<text class="xv-t" data-lv="1"[^>]*>([^<]+)</text>', r)
+        self.assertTrue(ticks1)
+        self.assertFalse([t for t in ticks1 if t.strip()[0] in "-−"], ticks1)
         text = visible_text(dom)
+        self.assertIn("the fragment (MS2) traces go up from the zero line and the precursor’s MS1 traces go down from it", text)
+        self.assertIn("none of its values is negative", text)
         self.assertIn("joined by straight lines: nothing is smoothed, filled in or interpolated, and zooming only "
                       "changes the axes", text)
         self.assertIn("The dotted grey line is the apex (12.500 min), from RT in ", text)
         self.assertIn("The shaded band between dashed lines is peak start to stop (12.440–12.560 min), from RT.Start "
                       "and RT.Stop in ", text)
+        self.assertIn("They run across both halves.", text)
         self.assertIn("No predicted retention time: the report has no column for it.", text)
-        self.assertIn("No m/z in the panel titles", text)
+        self.assertIn("No precursor m/z in the title", text)
         self.assertIn("it gives no fragment m/z, which the XIC file does not hold", text)
-        # the legend above each panel: its traces, then the markers drawn there
-        lg = re.findall(r'<div class="lg".*?</div>', r, re.S)
-        self.assertEqual(len(lg), 2)
-        self.assertEqual(re.findall(r'data-act="xv-hide:2:\d+"[^>]*>.*?</svg>([^<]+)</button>', lg[0]), frags)
-        self.assertIn("Peak start to stop", lg[0])
-        self.assertIn("Apex", lg[0])
+        self.assertNotIn("Spectronaut", text)
+        # one legend above the plot: the fragments (up), the MS1 traces (down), then the markers
+        lg = legend(r)
+        self.assertEqual(len(re.findall(r'<div class="lg"', r)), 1)
+        groups = re.findall(r'<div class="lgg".*?</div>', lg, re.S)
+        self.assertEqual(len(groups), 3)
+        self.assertIn("▲ Fragments (MS2), drawn up", groups[0])
+        self.assertEqual(re.findall(r'data-act="xv-hide:2:\d+"[^>]*>.*?</svg>([^<]+)</button>', groups[0]), frags)
+        self.assertIn("▼ MS1, mirrored down", groups[1])
+        self.assertEqual(re.findall(r'data-act="xv-hide:1:\d+"[^>]*>.*?</svg>([^<]+)</button>', groups[1]), ms1)
+        self.assertIn("Peak start to stop", groups[2])
+        self.assertIn("Apex", groups[2])
         view = visible_text(re.search(r'id="qt-xv".*?Esc close', r, re.S).group(0)).lower()
         for word in ("good", "bad", "poor", "trustworthy", "reliable", "noisy"):
             self.assertNotIn(word, view)
@@ -1225,11 +1279,11 @@ class XicView(unittest.TestCase):
         self.assertIn("The dash-dot line is the predicted retention time (12.430 min), from EG.RTPredicted in ", text)
         self.assertIn("The dotted grey line is the apex (12.500 min), from EG.ApexRT in ", text)
         self.assertIn("No peak start or stop is drawn: the report has no column for them.", text)
-        self.assertIn("Each intensity axis fits the tallest stored point within 0.05 min of the apex (× 1.2): the "
-                      "report has no start or stop to fit to.", text)
+        self.assertIn("Each half’s intensity axis fits the tallest stored point within 0.05 min of the apex (× 1.2): "
+                      "the report has no start or stop to fit to.", text)
         self.assertIn("Seen once: the engine's own window draws such traces at zero.", text)    # the observed note
-        self.assertIn("MS2 XIC · 512.25 m/z", text)                                         # titled with the m/z
-        self.assertIn("Predicted retention time", re.findall(r'<div class="lg".*?</div>', r, re.S)[0])
+        self.assertIn("Fragments (MS2) up, MS1 mirrored down · precursor 512.25 m/z", text)  # titled with the m/z
+        self.assertIn("Predicted retention time", re.findall(r'<div class="lgg".*?</div>', legend(r), re.S)[2])
         self.assertEqual(re.findall(r'class="xv-tr" data-lv="1" data-name="([^"]+)"', r), ms1)
         D, ids, cmp_, _, _ = xic_view_D("Spectronaut", before=True)
         for c in D["xic"][ids[0]].values():
@@ -1272,19 +1326,24 @@ plot().dispatchEvent(new MouseEvent('dblclick', { bubbles: true })); rec('reset'
         h = 1000.37 * (si + 1)
         dom = page_from_D(D, xv_hash(ids[0], si))
         r, text = rendered(dom), visible_text(dom)
-        tops = [float(t) for t in re.findall(r'data-xvplot="1" data-lv="\d" data-t0="[^"]+" data-t1="[^"]+" data-top="([^"]+)"', r)]
-        self.assertAlmostEqual(tops[0], h * 1.2, places=3)                 # MS2: the tallest point inside the band
-        self.assertAlmostEqual(tops[1], h * 5 * 1.2, places=3)             # MS1: its own
-        self.assertIn("Each intensity axis fits the tallest stored point between the peak’s start and stop (× 1.2).", text)
-        self.assertIn("Cut at the top of the axis (each cut point marked with a triangle there): y7^1.", text)
-        self.assertEqual(re.findall(r'class="xv-cut" data-name="([^"]+)"', r), ["y7^1"])   # marked where it is cut
-        self.assertEqual(len(re.findall(r"<path ", re.search(r'class="xv-cut".*?</g>', r, re.S).group(0))), 1)
+        g = XicView.geo(r)
+        self.assertAlmostEqual(g["top2"], h * 1.2, places=3)               # MS2: the tallest point inside the band
+        self.assertAlmostEqual(g["top1"], h * 5 * 1.2, places=3)           # MS1: its own
+        self.assertIn("Each half’s intensity axis fits the tallest stored point between the peak’s start and stop (× 1.2).", text)
+        self.assertIn("Fragments cut at the top edge (each cut point marked with a triangle there): y7^1.", text)
+        self.assertNotIn("MS1 cut at the bottom edge", text)
+        self.assertEqual(re.findall(r'class="xv-cut" data-lv="(\d)" data-name="([^"]+)"', r), [("2", "y7^1")])   # marked where it is cut
+        cut = re.search(r'class="xv-cut".*?</g>', r, re.S).group(0)
+        self.assertEqual(len(re.findall(r"<path ", cut)), 1)
+        self.assertEqual(min(path_ys(re.search(r'd="([^"]+)"', cut).group(1))), 12.0)      # its tip on the top edge
         dom = page_from_D(D, xv_hash(ids[0], si, "&xlock=1"))
-        top = float(re.search(r'data-lv="2" data-t0="[^"]+" data-t1="[^"]+" data-top="([^"]+)"', dom).group(1))
-        # each run's own top, the largest kept: the run with no report row has no band, so its tallest point counts
-        own = [9999.5 * (j + 1) * 1.05 if j == cmp_[0] else 1000.37 * (j + 1) * 1.2 for j in cmp_]
-        self.assertAlmostEqual(top, max(own), places=3)
-        self.assertIn("One intensity scale for every run of the comparison", visible_text(dom))
+        g = XicView.geo(rendered(dom))
+        # each run's own top, the largest kept, for each half: the run with no report row has no band, so its tallest point counts
+        own2 = [9999.5 * (j + 1) * 1.05 if j == cmp_[0] else 1000.37 * (j + 1) * 1.2 for j in cmp_]
+        own1 = [1000.37 * (j + 1) * 5 * (1.05 if j == cmp_[0] else 1.2) for j in cmp_]
+        self.assertAlmostEqual(g["top2"], max(own2), places=3)
+        self.assertAlmostEqual(g["top1"], max(own1), places=3)
+        self.assertIn("One intensity scale per half for every run of the comparison", visible_text(dom))
         dom = drive(D, xv_hash(ids[0], si), XV_JS + """
 rec('peak'); document.querySelector('[data-act="xv-fit-tall"]').click(); rec('tall');""")
         d = body_data(dom)
@@ -1327,18 +1386,59 @@ document.body.dataset.focus = document.activeElement ? (document.activeElement.d
         self.assertEqual(d["h4"], "closed")                                   # Esc closes
         self.assertTrue(d["focus"].startswith("xc:"), d["focus"])            # back on a picture
 
-    def test_hover_reads_out_the_stored_values(self):
+    def test_hover_reads_out_the_stored_values_of_the_half_under_the_pointer(self):
         D, ids, cmp_, _, _ = xic_view_D()
         si = cmp_[1]
-        v = D["xic"][ids[0]][D["samples"][si]]["tr"][0][3][10]
+        c = D["xic"][ids[0]][D["samples"][si]]
+        v2, v1, t1 = c["tr"][0][3][10], c["tr"][3][3][10], c["rt"][1][10]
         dom = drive(D, xv_hash(ids[0], si), XV_JS + """
-const p = plot(), t0 = +p.dataset.t0, t1 = +p.dataset.t1, m = p.getScreenCTM(), pt = p.createSVGPoint();
-pt.x = 78 + (1000 - 78 - 16) * (12.5 - t0) / (t1 - t0); pt.y = 100;
-const s = pt.matrixTransform(m);
-p.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: s.x, clientY: s.y, pointerId: 1 }));
-document.body.dataset.ro = document.getElementById('qt-xv-ro').textContent;""")
-        ro = body_data(dom)["ro"]
-        self.assertIn("y7^1 %s at 12.5 min" % repr(v).rstrip("0").rstrip("."), ro.replace("12.500000000000002", "12.5"))
+const g = plot().dataset, z0 = +g.z0, yb = +g.yb;
+hoverAt(12.5, z0 - 120); document.body.dataset.up = document.getElementById('qt-xv-ro').textContent;
+hoverAt(12.5, (z0 + yb) / 2); document.body.dataset.down = document.getElementById('qt-xv-ro').textContent;""")
+        d = body_data(dom)
+        up, down = d["up"].replace("12.500000000000002", "12.5"), d["down"]
+        self.assertTrue(up.startswith("Fragments (MS2), above the zero line, stored points nearest"), up)
+        self.assertIn("y7^1 %s at 12.5 min" % jsnum(v2), up)
+        self.assertNotIn("ms1 ", up)
+        self.assertTrue(down.startswith("MS1, below the zero line, stored points nearest"), down)
+        self.assertIn("ms1 %s at %s min" % (jsnum(v1), jsnum(t1)), down)                    # as stored: positive
+        self.assertNotIn("y7^1", down)
+
+    def test_a_tall_ms1_point_is_cut_and_marked_at_the_bottom_edge(self):
+        D, ids, cmp_, _, ms1 = xic_view_D()
+        si = cmp_[1]
+        c = D["xic"][ids[0]][D["samples"][si]]
+        c["tr"][3][3][0] = 1.0e6                                          # far outside the band, far above the peak
+        dom = page_from_D(D, xv_hash(ids[0], si))
+        r, text = rendered(dom), visible_text(dom)
+        g = XicView.geo(r)
+        self.assertAlmostEqual(g["top1"], 1000.37 * (si + 1) * 5 * 1.2, places=3)   # the MS1 axis still fits the peak
+        self.assertIn("MS1 cut at the bottom edge (each cut point marked with a triangle there): ms1.", text)
+        cut = re.search(r'class="xv-cut" data-lv="1" data-name="ms1".*?</g>', r, re.S)
+        self.assertIsNotNone(cut)
+        ys = path_ys(re.search(r'd="([^"]+)"', cut.group(0)).group(1))
+        self.assertEqual(max(ys), g["yb"])                                 # its tip on the bottom edge
+        self.assertGreater(min(ys), g["z0"])
+
+    def test_a_run_with_only_fragment_traces_leaves_the_ms1_half_empty(self):
+        D, ids, cmp_, frags, ms1 = xic_view_D()
+        si = cmp_[2]
+        c = D["xic"][ids[0]][D["samples"][si]]
+        c["tr"] = [t for t in c["tr"] if t[1] == 2]
+        dom = page_from_D(D, xv_hash(ids[0], si))
+        r, text = rendered(dom), visible_text(dom)
+        self.assertEqual(re.findall(r'class="xv-tr" data-lv="2" data-name="([^"]+)"', r), frags)
+        self.assertEqual(re.findall(r'class="xv-tr" data-lv="1"', r), [])
+        self.assertIn('<text class="xv-empty" data-lv="1"', r)
+        self.assertNotIn('<text class="xv-empty" data-lv="2"', r)
+        self.assertIn("No MS1 trace is stored for this run", text)
+        self.assertIn("This run’s XIC file holds no MS1 trace of this precursor, so the lower half is empty.", text)
+        self.assertIn("The intensity axis fits the tallest stored point between the peak’s start and stop (× 1.2).", text)
+        self.assertRegex(r, r'data-act="xv-hide:1:0"[^>]*disabled')      # stored in other runs, not in this one
+        # the picture: fragments drawn above its middle line, nothing below it
+        cell = re.search(r'<td class="qt-xth[^"]*" data-act="xc:0:%d".*?</td>' % si, r, re.S).group(0)
+        self.assertIn('data-lv="2"', cell)
+        self.assertNotIn('polyline data-lv="1"', cell)
 
     def test_larger_pictures(self):
         D, ids, cmp_, _, _ = xic_view_D()
@@ -1347,6 +1447,45 @@ const w = () => document.querySelector('td.qt-xth svg').getAttribute('width');
 document.body.dataset.small = w(); document.querySelector('[data-act="xbig"]').click(); document.body.dataset.big = w();""")
         d = body_data(dom)
         self.assertEqual((d["small"], d["big"]), ("66", "124"))
+
+    @staticmethod
+    def pictures(r, n):
+        """The first row's n pictures -> [(mid, MS2 ys, MS1 ys)], each half's every drawn point."""
+        out = []
+        for svg in re.findall(r'<td class="qt-xth[^"]*" data-act="xc:[^"]+"[^>]*>(<svg.*?</svg>)</td>', r, re.S)[:n]:
+            mid = float(re.search(r'data-mid="([^"]+)"', svg).group(1))
+            ys = {lv: [float(y) for pts in re.findall(r'<polyline data-lv="%d"[^>]*points="([^"]+)"' % lv, svg)
+                       for y in re.findall(r",([-\d.]+)", pts)] for lv in (2, 1)}
+            out.append((mid, ys[2], ys[1]))
+        return out
+
+    def test_the_pictures_are_mirrors_each_half_on_its_own_scale(self):
+        D, ids, cmp_, _, _ = xic_view_D()
+        n = len(cmp_)
+        dom = drive(D, "", """
+document.body.dataset.row = document.querySelector('#qt-bx .qt-xt tbody tr').outerHTML;
+document.querySelector('[data-act="xown"]').click();
+document.body.dataset.own = document.querySelector('#qt-bx .qt-xt tbody tr').outerHTML;""")
+        d = body_data(dom)
+        self.assertIn("drawn as a mirror on one time axis per row: the fragment (MS2) traces DIA-NN stored in its XIC "
+                      "files go up from the middle line and the precursor’s MS1 traces go down from it", visible_text(dom))
+        shared, own = self.pictures(d["row"], n), self.pictures(d["own"], n)
+        self.assertEqual(len(shared), n)
+        for mid, up, down in shared + own:
+            self.assertTrue(up and down)
+            self.assertTrue(all(y <= mid + 0.05 for y in up), up)          # fragments above the middle line
+            self.assertTrue(all(y >= mid - 0.05 for y in down), down)      # MS1 below it
+        hh = shared[0][0] - 2
+        # one scale per row for each half: the fragments' tallest point (the interference, 9999.5 x (run + 1)) and
+        # MS1's (its peak, 5 x 1000.37 x (run + 1)) each reach the edge only in the row's tallest run
+        k = [j + 1 for j in cmp_]
+        for (mid, up, down), kj in zip(shared, k):
+            self.assertAlmostEqual(mid - min(up), hh * kj / max(k), delta=0.15)
+            self.assertAlmostEqual(max(down) - mid, hh * kj / max(k), delta=0.15)
+        # each picture scaled to its own peak: both halves of every picture reach their edge
+        for mid, up, down in own:
+            self.assertAlmostEqual(mid - min(up), hh, delta=0.15)
+            self.assertAlmostEqual(max(down) - mid, hh, delta=0.15)
 
 @unittest.skipUnless(BROWSER, "no Chrome, Chromium or Edge found")
 class XicScoreLine(unittest.TestCase):
@@ -1364,7 +1503,7 @@ class XicScoreLine(unittest.TestCase):
         self.assertNotIn("EG.RTPredicted 12.4", view)                           # not among the scores
         self.assertNotIn("FG.PrecMz 512", view)
         self.assertIn("predicted retention time (12.430 min), from EG.RTPredicted in ", view)   # shown as a marker
-        self.assertIn("MS2 XIC · 512.25 m/z", view)                             # and in the panel title
+        self.assertIn("MS1 mirrored down · precursor 512.25 m/z", view)          # and in the plot's title
 
 
 @unittest.skipUnless(BROWSER, "no Chrome, Chromium or Edge found")
