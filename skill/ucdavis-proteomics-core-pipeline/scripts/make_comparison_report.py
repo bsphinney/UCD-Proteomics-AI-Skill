@@ -54,6 +54,28 @@ def num(x, d=0.0):
         return d
 
 
+def read_quantity(path):
+    """({search label: {label, level, warning}}, [pair notes]) from compare_searches.py's
+    search_comparison.json. ({}, []) when the file is absent or nothing in it is non-comparable
+    (undeclared and protein-level-only comparisons), so those render as before."""
+    try:
+        with open(path) as fh:
+            res = json.load(fh)
+    except (OSError, ValueError):
+        return {}, []
+    quantity = {}
+    for s in res.get("searches", []):
+        if s.get("quantity_label"):
+            quantity[s["label"]] = {"label": s["quantity_label"], "level": s.get("quantity_level"),
+                                    "warning": s.get("quantity_warning")}
+    notes = [f"{p['pair']}: the two searches quantify at different levels, so intensity "
+             "agreement compares different quantities."
+             for p in res.get("pairs", []) if p.get("intensity_comparable") is False]
+    if not notes and not any(q["warning"] for q in quantity.values()):
+        return {}, []
+    return quantity, notes
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -92,6 +114,10 @@ def main():
                     mats[ct] = [[int(num(r.get(k, 0))) for k in ("Up", "Down", "NS")] for r in rows]
 
     labels = [s["search"] for s in searches]
+    # What each search's quantity is, from compare_searches.py's own JSON (written from the
+    # report's declaration, never from an engine name). Empty for undeclared and
+    # protein-level-only comparisons, which then render exactly as before.
+    quantity, pair_notes = read_quantity(os.path.join(a.search_comparison, "search_comparison.json"))
     A = labels[0]
     B = labels[1] if len(labels) > 1 else None
 
@@ -100,6 +126,8 @@ def main():
         "searches": searches, "concordance": conc, "universe": universe,
         "qc": qc, "matrices": mats, "labels": labels,
     }
+    if quantity or pair_notes:
+        data["quantity"], data["pair_notes"] = quantity, pair_notes
 
     # ---------------------------------------------------------------- markdown
     md = [f"# {a.title}", ""]
@@ -116,6 +144,16 @@ def main():
                   f"{s['per_run_min']} / {s['per_run_median']} / {s['per_run_max']} | "
                   f"{s['complete_in_all_runs']} ({s['completeness_pct']}%) | {s['median_cv_pct']}% |")
     md.append("")
+    for lab, q in quantity.items():
+        md.append(f"- **{lab}** quantity: {q['label']}"
+                  + (" (its median CV above is not comparable)" if q.get("warning") else ""))
+    for lab, q in quantity.items():
+        if q.get("warning"):
+            md += ["", f"> **Warning: quantities are not comparable.** {q['warning']}"]
+    for note in pair_notes:
+        md += ["", f"> **Not comparable:** {note}"]
+    if quantity or pair_notes:
+        md.append("")
     md.append("Depth alone does not decide which search is better — read protein groups, "
               "how many survive in *every* run, and the CV together.")
     md.append("")
@@ -255,6 +293,7 @@ superior.</strong> Sections 2–8 of the markdown carry <code>TODO(model)</code>
 from the data below. The numbers here are generated, not written.</div>
 
 <div class="cards" id="cards"></div>
+<div class="todo" id="qwarn" hidden></div>
 
 <h2>1. Factual observations</h2>
 <div class="panel">
@@ -301,8 +340,18 @@ const COL=i=>i===0?"var(--a)":"var(--b)";
     c.insertAdjacentHTML("beforeend",
      `<div class="card"><div class="lab"><span class="sw ${{i===0?'pa':'pb'}}"></span>${{s.search}}</div>
       <div class="n">${{fmt(s.protein_groups)}}</div>
-      <div class="note">protein groups · ${{s.median_cv_pct}}% median CV</div></div>`);
+      <div class="note">protein groups · ${{s.median_cv_pct}}% median CV${{
+        (D.quantity&&D.quantity[s.search]&&D.quantity[s.search].warning)?
+        " (not comparable; "+D.quantity[s.search].label+")":""}}</div></div>`);
   }});
+  if(D.quantity){{
+    const w=document.getElementById("qwarn"),parts=[];
+    Object.keys(D.quantity).forEach(k=>{{const q=D.quantity[k];
+      parts.push(`<strong>${{k}}</strong> quantity: ${{q.label}}.`+
+        (q.warning?` <strong>Quantities are not comparable.</strong> ${{q.warning}}`:""))}});
+    (D.pair_notes||[]).forEach(n=>parts.push(`<strong>Not comparable:</strong> ${{n}}`));
+    w.innerHTML=parts.join("<br>");w.hidden=false;
+  }}
   D.concordance.forEach(k=>{{
     c.insertAdjacentHTML("beforeend",
      `<div class="card"><div class="lab">${{k.contrast}} · significant</div>
