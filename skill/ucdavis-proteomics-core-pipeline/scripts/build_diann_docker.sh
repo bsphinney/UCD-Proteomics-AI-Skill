@@ -28,6 +28,15 @@ TAG="proteomics-pipeline/diann:${VER}"
 WORK="$PP_HOME/diann_build"
 mkdir -p "$WORK"
 
+# On an Apple-silicon Mac with no docker engine answering, set one up now: this script runs
+# only when a DIA-NN search on a Mac needs it, so Colima's VM is never started for anyone
+# who searches with Sage or only runs the statistics. setup_colima.sh installs what is missing
+# with Homebrew, starts Colima, or leaves a running engine alone, and says what it did.
+if [ "$(uname -s)" = Darwin ] && [ "$(uname -m)" = arm64 ] && ! docker info >/dev/null 2>&1 \
+   && [ -f "$(dirname "$0")/setup_colima.sh" ]; then
+  bash "$(dirname "$0")/setup_colima.sh" || true
+fi
+
 if ! command -v docker >/dev/null 2>&1; then
   cat >&2 <<'MSG'
 [diann-docker] Docker is not installed.

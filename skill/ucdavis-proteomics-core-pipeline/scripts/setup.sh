@@ -565,18 +565,12 @@ if env_ready && ! $GENAI_OK; then
 fi
 
 # ---- 2z. macOS on Apple silicon: a docker engine for DIA-NN (Colima + Rosetta) ----------------
-# DIA-NN has no macOS build; it runs as its Linux build in a container. If no docker daemon
-# answers, setup_colima.sh installs Colima + docker + buildx with Homebrew and starts Colima
-# (vz + Rosetta, CPUs and memory sized to the machine); a running Docker Desktop or Colima is
-# left alone. What it did is in $PP_HOME/colima_setup.log and in the notes. Not under --check.
-if [ "$OS" = "darwin" ] && [ "$ARCH" = "arm64" ] && ! $CHECK_ONLY && [ -f "$SCRIPT_DIR/setup_colima.sh" ]; then
-  _cl="$(bash "$SCRIPT_DIR/setup_colima.sh" 2>&1 | grep '^\[colima\]')" || true
-  if [ -n "$_cl" ]; then
-    while IFS= read -r _l; do say "$_l"; done <<EOF_CL
-$_cl
-EOF_CL
-    NOTES+=("Docker on this Mac (setup_colima.sh, log $PP_HOME/colima_setup.log): $(printf '%s' "$_cl" | tr '\n' ' ')")
-  fi
+# DIA-NN has no macOS build; it runs as its Linux build in a container. Setup does NOT start
+# one: Sage (DDA) and the statistics need no Docker, and a VM sized for DIA-NN (most of the
+# memory) should not run on every Mac. The first DIA-NN search does it: build_diann_docker.sh
+# and diann_docker.sh call setup_colima.sh when no docker engine answers. Here: a note only.
+if [ "$OS" = "darwin" ] && [ "$ARCH" = "arm64" ] && ! docker info >/dev/null 2>&1; then
+  NOTES+=("DIA-NN on this Mac runs in a container. No docker engine is running now; the first DIA-NN search sets one up (Colima, through setup_colima.sh) and says what it did. Sage and the statistics need none.")
 fi
 
 # ---- 3. resolve tool paths --------------------------------------------------

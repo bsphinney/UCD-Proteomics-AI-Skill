@@ -10,11 +10,11 @@ genuine manual fallback.
 - 92: What `setup.sh` installs automatically (no admin / no sudo)
 - 177: The search engines
 - 190: Docker on macOS (only for DIA-NN / DIA data): Colima by default
-- 235: macOS + Sage + Bruker/Thermo
-- 247: Windows
-- 278: Assume nothing about the user's computer (golden rule 7)
-- 299: When something is missing (a tool, an unrecognised instrument)
-- 314: Step 0: the one-time setup, and what `setup.json` says
+- 237: macOS + Sage + Bruker/Thermo
+- 249: Windows
+- 280: Assume nothing about the user's computer (golden rule 7)
+- 301: When something is missing (a tool, an unrecognised instrument)
+- 316: Step 0: the one-time setup, and what `setup.json` says
 <!-- /contents -->
 
 ## Installing the SKILL itself — marketplace only
@@ -194,8 +194,10 @@ DIA-NN has no macOS build; on a Mac it runs as its Linux build (x86-64 only) in 
 Dockerfile (no third-party images), as `linux/amd64`, and `diann_docker.sh` runs it with the
 same arguments as `diann-linux`.
 
-**The default engine is Colima**, installed and started by `setup.sh` (`setup_colima.sh`) when
-no docker daemon answers on an Apple-silicon Mac with Homebrew:
+**The default engine is Colima**, installed and started by `setup_colima.sh` only when a DIA-NN
+search needs it: `build_diann_docker.sh` and `diann_docker.sh` call it when no docker daemon
+answers on an Apple-silicon Mac with Homebrew. `setup.sh` never starts it, so a Mac that only
+runs Sage or the statistics gets no VM:
 
 - Why: it runs amd64 containers through Rosetta at the same speed as Docker Desktop, installs
   from the terminal with no click-through, has no licence terms to accept, and takes explicit
@@ -300,8 +302,8 @@ the scripts handle it.
 
 - Anything in the env (R, limpa, Sage, pyarrow) → re-run `setup.sh`; relay its
   `notes`. Never tell the biologist to "install R/limma/..." by hand.
-- macOS + DIA data + no Docker → run `setup.sh` (it installs and starts Colima), then
-  `build_diann_docker.sh`; relay any step they print. Don't silently switch to a DDA engine.
+- macOS + DIA data + no Docker → run `build_diann_docker.sh` (it installs and starts Colima
+  through `setup_colima.sh`); relay any step it prints. Don't silently switch to a DDA engine.
 - macOS + DDA + Bruker `.d` → msconvert is Linux-only on bioconda; see
   `references/install.md` ("macOS + Sage"). Prefer DIA-NN if the data is DIA; else convert
   to mzML first. Thermo `.raw` is converted with ThermoRawFileParser (bioconda has a macOS
@@ -351,8 +353,8 @@ Read `setup.json` and **gate on `ready_for`**:
   nanoparquet its contaminant share is then read from `Precursor.Normalised`. Upgrading an env
   that other analyses run on changes their limpa mid-analysis: Core staff ask the Core's director first.
 - `ready_for.dia` false → on macOS this means Docker is missing. Run
-  `bash scripts/setup.sh` (installs and starts Colima), then `bash scripts/build_diann_docker.sh`,
-  and relay what they print, then continue. Don't silently fall back to a DDA engine.
+  `bash scripts/build_diann_docker.sh` (it installs and starts Colima through
+  `setup_colima.sh`), and relay what it prints, then continue. Don't silently fall back to a DDA engine.
 - `ready_for.dda` false → Sage/R not ready, or (macOS) msconvert is unavailable for
   `.d`/`.raw` → mzML; tell the user and, if their data is DIA, route to DIA-NN.
 - `ready_for.thermo_raw` false **and the input has Thermo `.raw`** → fix it before step 2:

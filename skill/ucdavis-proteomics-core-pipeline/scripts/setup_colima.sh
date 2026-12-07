@@ -2,7 +2,9 @@
 # =============================================================================
 # setup_colima.sh  --  Give an Apple-silicon Mac a running Docker engine that can run
 # DIA-NN's linux/amd64 image fast, from the terminal, with no licence terms: Colima
-# (a Lima VM) with Apple's virtualization framework (vz) and Rosetta. setup.sh calls it.
+# (a Lima VM) with Apple's virtualization framework (vz) and Rosetta. build_diann_docker.sh
+# and diann_docker.sh call it, only when a DIA-NN search needs a docker engine; setup.sh does
+# not, so a Mac that runs only Sage or the statistics never starts the VM.
 #
 # What it does, in order, and only what is missing (safe to run again):
 #   1. Not macOS on Apple silicon: does nothing (exit 0).
@@ -59,7 +61,7 @@ if [ -n "$missing" ]; then
       fi
     fi
   else
-    say "missing:$missing, and Homebrew is not installed. Install Homebrew (https://brew.sh) or Docker Desktop, then run setup.sh again."
+    say "missing:$missing, and Homebrew is not installed. Install Homebrew (https://brew.sh) or Docker Desktop, then run the DIA-NN search again."
     exit 4
   fi
 fi

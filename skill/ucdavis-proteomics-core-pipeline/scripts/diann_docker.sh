@@ -27,6 +27,13 @@ IMAGE="${DIANN_DOCKER_IMAGE:-}"
 if [ -z "$IMAGE" ]; then
   echo "[diann-docker] no DIA-NN image: run build_diann_docker.sh first." >&2; exit 2
 fi
+# No engine answering on an Apple-silicon Mac (Colima stops when the Mac restarts): start one,
+# here and only here, when a DIA-NN search needs it. setup_colima.sh leaves a running engine
+# alone and says what it did.
+if [ "$(uname -s)" = Darwin ] && [ "$(uname -m)" = arm64 ] && ! docker info >/dev/null 2>&1 \
+   && [ -f "$(dirname "$0")/setup_colima.sh" ]; then
+  bash "$(dirname "$0")/setup_colima.sh" >&2 || true
+fi
 if ! command -v docker >/dev/null 2>&1 || ! docker info >/dev/null 2>&1; then
   echo "[diann-docker] docker is not running. Start it (Colima: 'colima start'; or open Docker Desktop)." >&2; exit 2
 fi

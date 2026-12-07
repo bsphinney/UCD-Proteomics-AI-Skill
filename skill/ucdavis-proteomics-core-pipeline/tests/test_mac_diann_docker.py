@@ -34,7 +34,7 @@ sys.path.insert(0, SCRIPTS)
 # IMAGE -c 'test -e ...'`) fail when FAKE_HIDE is set.
 FAKE_DOCKER = r"""#!/bin/sh
 case "$1" in
-  info) exit 0 ;;
+  info) [ -n "$FAKE_NO_DAEMON" ] && exit 1; exit 0 ;;
   buildx) [ -n "$FAKE_NO_BUILDX" ] && exit 1; exit 0 ;;
   image) exit 1 ;;
 esac
@@ -232,6 +232,48 @@ class DotnetRootTests(unittest.TestCase):
                 self.assertIn(t, out)
             self.assertEqual(run_search.dotnet_env_for(["a.mzML"]), "")
 
+
+
+class ColimaOnlyWhenDiannNeedsIt(Harness):
+    """Colima's VM (sized for DIA-NN: most of the memory) starts only when a DIA-NN search on an
+    Apple-silicon Mac needs a docker engine: build_diann_docker.sh and diann_docker.sh call
+    setup_colima.sh when none answers; setup.sh never does, so a Sage-only Mac gets no VM."""
+
+    def copy_with_stub(self, script):
+        d = os.path.join(self.d, "scripts")
+        os.makedirs(d, exist_ok=True)
+        shutil.copy(os.path.join(SCRIPTS, script), d)
+        self.marker = os.path.join(self.d, "colima_called")
+        _exe(os.path.join(d, "setup_colima.sh"), f"#!/bin/sh\necho called >> {self.marker}\n")
+        _exe(os.path.join(self.bin, "uname"),
+             '#!/bin/sh\ncase "$1" in -s) echo Darwin ;; -m) echo arm64 ;; *) echo Darwin ;; esac\n')
+        return os.path.join(d, script)
+
+    def run_wrapper(self, **extra):
+        w = self.copy_with_stub("diann_docker.sh")
+        env = self.env(DIANN_DOCKER_IMAGE="proteomics-pipeline/diann:2.7.0", **extra)
+        return subprocess.run(["bash", w, "--version"], capture_output=True, text=True,
+                              env=env, cwd=self.work, timeout=60)
+
+    def test_no_engine_answering_starts_colima_for_the_search(self):
+        self.run_wrapper(FAKE_NO_DAEMON="1")
+        self.assertTrue(os.path.exists(self.marker))
+
+    def test_a_running_engine_is_used_as_it_is(self):
+        r = self.run_wrapper()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertFalse(os.path.exists(self.marker))
+
+    def test_the_build_starts_colima_when_no_engine_answers(self):
+        b = self.copy_with_stub("build_diann_docker.sh")
+        subprocess.run(["bash", b, "2.7.0"], capture_output=True, text=True,
+                       env=self.env(FAKE_NO_DAEMON="1"), cwd=self.work, timeout=60)
+        self.assertTrue(os.path.exists(self.marker))
+
+    def test_setup_never_starts_colima(self):
+        with open(os.path.join(SCRIPTS, "setup.sh"), encoding="utf-8") as fh:
+            code = [l for l in fh if not l.lstrip().startswith("#")]
+        self.assertFalse([l for l in code if "setup_colima.sh" in l and "bash" in l])
 
 if __name__ == "__main__":
     unittest.main()
