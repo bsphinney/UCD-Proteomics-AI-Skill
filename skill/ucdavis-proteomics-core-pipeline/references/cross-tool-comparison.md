@@ -14,7 +14,7 @@ files); every pattern below was actually observed in that data.
 - 140: Deliver the HTML
 - 145: 4b. Offering the bake-off (step 4b)
 - 158: 11a. Comparing two searches of the same files (step 11a)
-- 183: 11c. The cross-tool report (step 11c)
+- 192: 11c. The cross-tool report (step 11c)
 <!-- /contents -->
 
 ## Get the design right before computing anything
