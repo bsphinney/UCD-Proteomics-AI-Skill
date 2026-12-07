@@ -9,13 +9,13 @@ inline instead of shipping the prompt to an external API.
 <!-- contents: tests/test_skill_structure.py --toc -->
 **Contents** (section: line)
 - 21: The flow
-- 53: The CoreOmics submission (Core data)
-- 64: Report sections (faithful to DE-LIMP's export prompt)
-- 73: Pipeline self-description (DE-LIMP rule #1)
-- 81: No fabrication (DE-LIMP rule, and the viz-data feedback)
-- 88: Output-files report
-- 94: Less-used flags
-- 109: 9. Writing the report (step 9)
+- 54: The CoreOmics submission (Core data)
+- 65: Report sections (faithful to DE-LIMP's export prompt)
+- 74: Pipeline self-description (DE-LIMP rule #1)
+- 82: No fabrication (DE-LIMP rule, and the viz-data feedback)
+- 89: Output-files report
+- 95: Less-used flags
+- 110: 9. Writing the report (step 9)
 <!-- /contents -->
 
 ## The flow
@@ -35,10 +35,11 @@ inline instead of shipping the prompt to an external API.
    `figures.json` are embedded. What must not depend on the writer is added by the page
    itself: Results at a glance, fixed callouts (inferred values, a contaminant-database
    risk, figures that could not be drawn), the top-protein tables and, as the last section,
-   *Appendix: p-value calibration* (`qc_pvalue_panel.png`). The instrument's QC around the
-   project (step 8e) is **staff-only** and never appears in the report: see
-   `references/qc-bracket.md`. No Word copy of the report is made
-   any more (Word mangled the figures, 2026-09-24); the Methods stay in Word
+   *Appendix: p-value calibration* (`qc_pvalue_panel.png`). The page adds no QC section of its
+   own. The writer adds a short **Instrument QC** paragraph when the brief lists the QC
+   standards (HeLa) and blanks around the samples, using the counts from step 8e's record. The
+   check's verdict and IPS stay **staff-only**: see `references/qc-bracket.md`. No Word copy
+   of the report is made any more (Word mangled the figures, 2026-09-24); the Methods stay in Word
    (`methods.docx`). An older session's `AI_Analysis_Report.docx` is left in place.
    The same call writes two twins beside it:
    - **`Analysis_Report.md`** — the report as plain text with each figure's caption and

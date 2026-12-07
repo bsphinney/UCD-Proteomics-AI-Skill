@@ -1162,5 +1162,261 @@ class PagingStopsAtAnEmptyFilteredPage(ReviewBase):
                         f"baseline QC runs were never fetched: paging stopped at an empty page")
 
 
+# --------------------------------------------------------------- acquisition sessions --
+# A joint session (2026-12, anonymised): 2 timsTOF HT runs on one day in March and 10 on one day
+# in October. The whole span was bracketed as one project: 477 QC runs "during the project", 195
+# flagged, a CONCERN that held the delivery, 47 KB of text -- while the QC runs that actually
+# bracketed the two acquisition days were normal. Synthetic times below, same shape.
+MARCH = datetime(2026, 3, 25, 17, 0, tzinfo=timezone.utc)       # 10:00 PDT
+OCTOBER = datetime(2026, 10, 6, 16, 0, tzinfo=timezone.utc)     # 09:00 PDT
+
+
+def example_entry(name, when, instrument=TIMS):
+    return {"file": f"/data/example_project/{name}", "instrument": instrument,
+            "acquired_at": acq_time.iso_utc(when), "acquired_at_source": "synthetic",
+            "acquired_at_note": None}
+
+
+def two_sessions():
+    return ([example_entry(f"M{k}.d", MARCH + timedelta(hours=2 * k)) for k in range(2)]
+            + [example_entry(f"O{k:02d}.d", OCTOBER + timedelta(minutes=40 * k))
+               for k in range(10)])
+
+
+def around(start, end, bad_after_start=None):
+    """Normal QC: a 30-day baseline before `start`, one 2 h before it, one 3 h after `end`;
+    `bad_after_start` puts two zero-ID QC runs in a row that long after `start` (two in a row:
+    one alone, between normal runs, is an isolated failed injection and counts one lower)."""
+    rows = [run(start - timedelta(days=d, hours=3)) for d in range(2, 30, 2)]
+    rows += [run(start - timedelta(hours=2), name="QC_HeL50_60spd_before.d"),
+             run(end + timedelta(hours=3), name="QC_HeL50_60spd_after.d")]
+    if bad_after_start is not None:
+        rows += [run(start + bad_after_start, ids=0),
+                 run(start + bad_after_start + timedelta(minutes=30), ids=0)]
+    return rows
+
+
+def between_sessions():
+    """Six months of other projects' QC between the two sessions, many of them poor: none of it
+    brackets a file of this project."""
+    t, rows = MARCH + timedelta(days=7), []
+    while t < OCTOBER - timedelta(days=31):
+        rows.append(run(t, ids=12000 if len(rows) % 3 else 41000))     # two poor in a row
+        t += timedelta(hours=9)
+    return rows
+
+
+class AcquisitionSessions(ReviewBase):
+    def setUp(self):
+        super().setUp()
+        self.march_end = MARCH + timedelta(hours=2)
+        self.oct_end = OCTOBER + timedelta(minutes=40 * 9)
+
+    def test_two_sessions_months_apart_with_normal_brackets_are_not_a_concern(self):
+        rows = (around(MARCH, self.march_end) + between_sessions()
+                + around(OCTOBER, self.oct_end))
+        rc, rec, _ = self.check(rows, two_sessions())
+        self.assertEqual(rc, qb.EXIT_OK)
+        o = rec["instruments"][0]
+        self.assertEqual(rec["verdict"], "good", rec["summary"][:2000])
+        self.assertEqual([p["window"]["n_files"] for p in o["sessions"]], [2, 10])
+        self.assertEqual([p["verdict"] for p in o["sessions"]], ["good", "good"])
+        self.assertEqual(o["window"]["n_sessions"], 2)
+        self.assertEqual(o["during"], [], "QC runs between the sessions were judged as during")
+        self.assertIn("2 acquisition sessions more than 3 days apart", rec["summary"])
+        self.assertIn("Session 1 of 2: timsTOF HT (2 files, acquired 2026-03-25): GOOD.",
+                      rec["summary"])
+        self.assertIn("Session 2 of 2: timsTOF HT (10 files, acquired 2026-10-06): GOOD.",
+                      rec["summary"])
+        self.assertNotIn("None of this project's files", rec["summary"])
+        self.assertLess(len(rec["summary"]), 4000)
+        md = qb.staff_markdown(rec)
+        self.assertIn("### Session 1 of 2: GOOD", md)
+        self.assertIn("### Session 2 of 2: GOOD", md)
+        # the old behaviour, one span over seven months, is still there for the asking -- and it
+        # is the false CONCERN of the report
+        _rc, one, _ = self.check(rows, two_sessions(), extra=("--cluster-gap-days", "400"))
+        self.assertEqual(one["verdict"], "concern")
+        self.assertNotIn("sessions", one["instruments"][0])
+        self.assertGreater(len(one["instruments"][0]["during"]), 100)
+        self.assertEqual(one["rules"]["cluster_gap_days"], 400)
+
+    def test_a_bad_bracket_in_one_session_is_a_concern_naming_that_session(self):
+        rows = (around(MARCH, self.march_end) + between_sessions()
+                + around(OCTOBER, self.oct_end, bad_after_start=timedelta(hours=1)))
+        rc, rec, _ = self.check(rows, two_sessions())
+        o = rec["instruments"][0]
+        self.assertEqual((rc, rec["verdict"], o["verdict"]), (qb.EXIT_OK, "concern", "concern"))
+        self.assertEqual([p["verdict"] for p in o["sessions"]], ["good", "concern"])
+        self.assertIn("Session 2 of 2: timsTOF HT (10 files, acquired 2026-10-06): CONCERN.",
+                      rec["summary"])
+        self.assertIn("Session 1 of 2: timsTOF HT (2 files, acquired 2026-03-25): GOOD.",
+                      rec["summary"])
+        self.assertEqual(len(o["during"]), 2)             # the two inside the October session
+        flagged = o["sessions"][1]["during"][0]
+        around_it = flagged["samples_between_normal_qc"]["files"]
+        self.assertTrue(around_it and all(f.startswith("O") for f in around_it), around_it)
+        s, _rc = self.session_with(rows, two_sessions())
+        self.assertFalse(qb.delivery_gate(s)["proceed"])   # the hold is the worst session's
+
+    def test_a_single_session_is_bracketed_exactly_as_before(self):
+        rows = baseline() + [run(FIRST - timedelta(hours=2)),
+                             run(FIRST + timedelta(hours=5), ids=0),
+                             run(LAST + timedelta(hours=3))]
+        files = self.project()
+        rc, rec, _ = self.check(rows, files)
+        o = rec["instruments"][0]
+        self.assertNotIn("sessions", o)
+        with open(os.path.join(self.tmp, "acq.json")) as fh:
+            ents = json.load(fh)["files"]
+        direct = qb._bracket_session(TIMS, ents, rows, NOW, [], None)
+        self.assertEqual(o["summary_lines"], direct["summary_lines"])
+        self.assertEqual(o["verdict"], direct["verdict"])
+        self.assertEqual(o["verdict"], "check")         # an isolated failed injection, as before
+        # a batch run across an ordinary weekend (Friday evening to Monday morning, 2.6 days)
+        # stays one session, its weekend QC "during the project" as before
+        fri = datetime(2026, 9, 19, 0, 0, tzinfo=timezone.utc)          # Friday 17:00 PDT
+        mon = fri + timedelta(days=2, hours=15)                          # Monday 08:00 PDT
+        wk = [example_entry("F1.d", fri), example_entry("M1.d", mon)]
+        rows = baseline() + [run(fri - timedelta(hours=2)), run(fri + timedelta(days=1)),
+                             run(mon + timedelta(hours=3))]
+        _rc, rec, _ = self.check(rows, wk)
+        o = rec["instruments"][0]
+        self.assertNotIn("sessions", o)
+        self.assertEqual(len(o["during"]), 1)
+        self.assertEqual(len(qb.acquisition_sessions(wk)), 1)
+        self.assertEqual(len(qb.acquisition_sessions(wk, gap_days=2)), 2)
+
+    def test_the_summary_lists_at_most_a_few_flagged_runs_and_counts_the_rest(self):
+        last = FIRST + timedelta(days=2)
+        files = [example_entry(f"S{k:02d}.d", FIRST + timedelta(hours=k)) for k in range(49)]
+        rows = baseline() + [run(FIRST - timedelta(hours=2)), run(last + timedelta(hours=3))]
+        rows += [run(FIRST + timedelta(hours=k, minutes=30), ids=30000) for k in range(40)]
+        _rc, rec, _ = self.check(rows, files)
+        lines = rec["instruments"][0]["summary_lines"]
+        self.assertEqual(sum(1 for ln in lines if ln.startswith("During the project,")),
+                         qb.MAX_SUMMARY_FLAGGED)
+        self.assertTrue(any(ln.startswith(f"... and {40 - qb.MAX_SUMMARY_FLAGGED} more flagged")
+                            for ln in lines), lines)
+        self.assertEqual(len(rec["instruments"][0]["during"]), 40)   # the record keeps them all
+
+    def test_the_gap_option_must_be_positive(self):
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            qb.main(["--files", "/x.d", "--cluster-gap-days", "0"], now=NOW)
+
+
+# --------------------------------------------- the QC standards a client report may give --
+class ReportableStandards(ReviewBase):
+    """The Core director (2026-12): the HeLa standards and blanks run before and after the
+    samples belong in the report -- they once showed that two low-signal samples were the
+    material, not the instrument. The verdict and IPS stay staff-only (decided separately)."""
+    NAMES = ("QC_HeL50_60spd_before.d", "QC_HeL50_60spd_during.d", "QC_HeL50_60spd_after.d",
+             "blank_before_HeLa.d")
+
+    def rows(self, during_ids=39000):
+        return baseline() + [
+            run(FIRST - timedelta(hours=3), ids=150, name=self.NAMES[3]),
+            run(FIRST - timedelta(hours=2), ids=40000, ips=71, name=self.NAMES[0]),
+            run(FIRST + timedelta(hours=5), ids=during_ids, ips=69, name=self.NAMES[1]),
+            run(LAST + timedelta(hours=3), ids=38500, ips=66, name=self.NAMES[2])]
+
+    @staticmethod
+    def keys(obj):
+        if isinstance(obj, dict):
+            for k, v in obj.items():
+                yield k
+                yield from ReportableStandards.keys(v)
+        elif isinstance(obj, list):
+            for v in obj:
+                yield from ReportableStandards.keys(v)
+
+    def brief(self, s):
+        de = os.path.join(s, "output", "tables")
+        os.makedirs(de, exist_ok=True)
+        out = os.path.join(s, "PROMPT.md")
+        p = subprocess.run([sys.executable, os.path.join(SCRIPTS, "analysis_prompt.py"),
+                            "--de-dir", de, "--out", out, "--session", s],
+                           capture_output=True, text=True, timeout=120)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        with open(out, encoding="utf-8") as fh:
+            return fh.read()
+
+    def test_the_record_carries_standards_blanks_and_drift_and_nothing_staff_only(self):
+        _rc, rec, _ = self.check(self.rows(), self.project())
+        rep = rec["reportable"]
+        self.assertEqual((rep["client_may_see_ips"], rep["client_may_see_verdict"]), (False, False))
+        s = rep["instruments"][0]["sessions"][0]
+        self.assertEqual([(x["position"], x["ids"]) for x in s["standards"]],
+                         [("before", 40000), ("during", 39000), ("after", 38500)])
+        self.assertEqual({x["what"] for x in s["standards"]}, {"HeLa digest standard"})
+        self.assertEqual([(x["what"], x["position"], x["ids"], x["hours_from_samples"])
+                          for x in s["blanks"]], [("blank", "before", 150, 3.0)])
+        self.assertEqual(s["drift"]["last_vs_first"], round(38500 / 40000, 3))
+        self.assertEqual((s["drift"]["min"], s["drift"]["max"]), (38500, 40000))
+        for k in ("ips", "ips_band", "grade", "flags", "verdict", "run_name", "ids_vs_median",
+                  "counts_as", "stan_id"):
+            self.assertNotIn(k, set(self.keys(rep)), k)
+        text = json.dumps(rep)
+        for n in self.NAMES:
+            self.assertNotIn(n, text)
+
+    def test_the_brief_asks_for_an_instrument_qc_paragraph_with_the_records_numbers(self):
+        s, rc = self.session_with(self.rows(during_ids=0), self.project())   # a failed injection
+        self.assertEqual(rc, qb.EXIT_OK)
+        with open(qb.record_paths(s)["json"]) as fh:
+            self.assertEqual(json.load(fh)["verdict"], "check")
+        brief = self.brief(s)
+        self.assertIn(qb.REPORT_QC_HEADING, brief)
+        self.assertIn(qb.REPORT_QC_GUIDANCE, brief)
+        for got in ("40,000 precursors", "0 precursors", "38,500 precursors", "150 precursors",
+                    "HeLa digest standard", "before the first sample (2 h)",
+                    "after the last sample (3 h)", "between samples", "96% as many as the first"):
+            self.assertIn(got, brief)
+        self.assertIn("**Staff-only — never in the report:** the QC check's verdict", brief)
+        self.assertIn("IPS scores", brief)
+        for leak in ("CHECK", "CONCERN", "Verdict", "isolated", "IPS 71", "| 71 |", "ids_vs_median",
+                     "30-day median ("):
+            self.assertNotIn(leak, brief)
+        for n in self.NAMES:
+            self.assertNotIn(n, brief)
+        self.assertNotIn("is STAFF-ONLY: do not mention its verdict, the QC runs", brief)
+
+    def test_with_no_record_the_brief_says_to_write_no_qc_paragraph(self):
+        s = os.path.join(self.tmp, "no_record")
+        os.makedirs(os.path.join(s, "input"))
+        brief = self.brief(s)
+        self.assertIn(qb.REPORT_QC_NONE, brief)
+        self.assertIn("step 8e did not run", brief)
+        self.assertIn("IPS scores", brief)
+        lines = qb.report_brief({"schema": "qc_bracket/1", "status": "stan_unreachable"})
+        self.assertIn("the QC check could not run", "\n".join(lines))
+
+    def test_each_acquisition_session_gets_its_own_standards(self):
+        rows = (around(MARCH, MARCH + timedelta(hours=2)) + between_sessions()
+                + around(OCTOBER, OCTOBER + timedelta(minutes=360)))
+        _rc, rec, _ = self.check(rows, two_sessions())
+        ss = rec["reportable"]["instruments"][0]["sessions"]
+        self.assertEqual([(x["session"], x["of_sessions"], x["n_files"]) for x in ss],
+                         [(1, 2, 2), (2, 2, 10)])
+        for x in ss:                       # the standards next to the samples, none in between
+            self.assertEqual([y["position"] for y in x["standards"]], ["before", "after"])
+        text = "\n".join(qb.report_brief(rec))
+        self.assertIn("acquisition session 1 of 2", text)
+        self.assertIn("acquisition session 2 of 2", text)
+
+    def test_the_switches_let_the_core_allow_ips_and_the_verdict(self):
+        with mock.patch.object(qb, "CLIENT_MAY_SEE_IPS", True), \
+                mock.patch.object(qb, "CLIENT_MAY_SEE_VERDICT", True):
+            _rc, rec, _ = self.check(self.rows(), self.project())
+            text = "\n".join(qb.report_brief(rec))
+            parts = qb.staff_only_parts()
+        s = rec["reportable"]["instruments"][0]["sessions"][0]
+        self.assertEqual([x["ips"] for x in s["standards"]], [71, 69, 66])
+        self.assertEqual(s["verdict"], "GOOD")
+        self.assertIn("- Verdict: GOOD", text)
+        self.assertNotIn("IPS scores", "; ".join(parts))
+        self.assertFalse(any("verdict" in p for p in parts))
+
+
 if __name__ == "__main__":
     unittest.main()
