@@ -4,19 +4,20 @@ Every run is packaged into a tidy **session directory** so people can find thing
 
 <!-- contents: tests/test_skill_structure.py --toc -->
 **Contents** (section: line)
-- 22: Where the session goes — ask the user
-- 34: Session layout (`session.py`)
-- 337: Re-analysis of the same dataset
-- 368: Comparing analyses (`compare_analyses.R`)
-- 388: 1b. A prior analysis: a new session is fresh (step 1b)
-- 400: 1b. A re-analysis, only when the user asks for one (step 1b)
-- 409: 3b. Creating the analysis session (step 3b)
-- 499: 11. The output-files report (step 11)
-- 520: 11b. A re-analysis: compare to the original (step 11b)
-- 537: Golden rule 16: stay on the standard path; the finish steps always run
-- 557: 12. Finalize the session, and the summary to the user (step 12)
-- 669: 12c. When HIVE cannot be reached: results to UC Davis Box (Core staff)
-- 807: Keeping the record of the analysis: the decisions log and the conversation
+- 23: Where the session goes — ask the user
+- 35: Session layout (`session.py`)
+- 338: Re-analysis of the same dataset
+- 369: Comparing analyses (`compare_analyses.R`)
+- 389: 1b. A prior analysis: a new session is fresh (step 1b)
+- 401: 1b. A re-analysis, only when the user asks for one (step 1b)
+- 410: 3b. Creating the analysis session (step 3b)
+- 500: 11. The output-files report (step 11)
+- 521: 11b. A re-analysis: compare to the original (step 11b)
+- 538: Golden rule 16: stay on the standard path; the finish steps always run
+- 558: 12. Finalize the session, and the summary to the user (step 12)
+- 670: 12c. When HIVE cannot be reached: results to UC Davis Box (Core staff)
+- 808: Keeping the record of the analysis: the decisions log and the conversation
+- 895: Which skill code ran (the commit)
 <!-- /contents -->
 
 ## Where the session goes — ask the user
