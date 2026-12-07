@@ -548,6 +548,25 @@ if (length(.qrec)) {
          call. = FALSE)
   if (isTRUE(.lfq$res$refused)) stop(.lfq$res$message, call. = FALSE)
 }
+# An adapted report made before 2.9 declares no quantity (delimp.quantity.*) and nothing shows DIA-NN
+# wrote it: a DE on it would be described as DIA-NN's. readapt_report.py decides (the one rule, asked
+# here -- never re-decided); this refuses with exit status 4, the reason and the exact command to run
+# first (it re-adapts the report with run_search.py --adapt-only and records that it did). A report
+# DIA-NN wrote, or one that declares itself, is not asked anything further.
+.ra <- python_json("readapt_report.py", "check", c("--report", shQuote(normalizePath(input, mustWork = FALSE))),
+                   "ask whether the report needs to be re-adapted")
+if (is.null(.ra$res))
+  stop("could not ask whether the report needs to be re-adapted (", .ra$why, "): fix that, then run ",
+       "the DE again", call. = FALSE)
+if (!identical(.ra$res$action, "proceed")) {
+  cat("run_de.R: REFUSED, nothing was written. ", .ra$res$why, "\n",
+      if (identical(.ra$res$action, "readapt"))
+        paste0("  Run this first (it re-adapts the report, keeps the old one beside it and records the decision):\n    ",
+               .ra$res$command, "\n  then run this DE again.\n")
+      else if (!is.null(.ra$res$command)) paste0("  The command: ", .ra$res$command, "\n"),
+      sep = "", file = stderr())
+  quit(save = "no", status = 4L)
+}
 # The normalisation decision (normalization_check.py): the DE reads the quantities it decided --
 # never the other ones silently, in either direction -- and records the check. Its rule is
 # normalization_check.gate(), asked here. Without a check the record says it was not run.
@@ -902,7 +921,8 @@ if (method == "dpc") {
       keratin$n_precursors_kept <- sum((is_contaminant(dat$genes[[cont_col]]) & !.flag)[.seen])
     cont_census <- contaminant_census(group = dat$genes$Protein.Group[.seen],
                                       is_cont = .flag[.seen], feature = rownames(dat$E)[.seen],
-                                      genes = dat$genes$Genes[.seen], exempt = cont_exempt)
+                                      genes = dat$genes$Genes[.seen], exempt = cont_exempt,
+                                      ids = dat$genes[[cont_col]][.seen])
     # which tags (Cont_, FragPipe's contam_) the removed precursors carried; for a keratin
     # sample, any the database check did not cover is said (keratin_unchecked)
     cont_tag <- contaminant_tag_label(contaminant_tag_counts(dat$genes[[cont_col]][.seen],
@@ -1123,6 +1143,12 @@ if (!is.null(cont_share)) {
 }
 if (isTRUE(cont_rec$removed))
   utils::write.csv(cont_census$groups, file.path(outdir, cont_rec$removed_table), row.names = FALSE)
+if (!is.null(cont_rec$sample_lost_table))     # the named list of cont_rec$sample_lost_entirely
+  utils::write.csv(data.frame(
+    Accession = vapply(cont_rec$sample_lost_entirely, `[[`, "", "accession"),
+    Genes = vapply(cont_rec$sample_lost_entirely, function(x) if (is.null(x$genes)) "" else x$genes, ""),
+    Taken.By = vapply(cont_rec$sample_lost_entirely, function(x) paste(unlist(x$taken_by), collapse = ";"), ""),
+    stringsAsFactors = FALSE), file.path(outdir, cont_rec$sample_lost_table), row.names = FALSE)
 
 # ---- align metadata to the matrix columns -----------------------------------
 # A design run with no quantities is not a run the design left out: it is in the metadata, but

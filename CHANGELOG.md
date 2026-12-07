@@ -4,6 +4,38 @@ Changes to the UC Davis Proteomics Core pipeline skill (`ucdavis-proteomics-core
 The entries before 2.15 were written in the DE-LIMP repository
 (https://github.com/bsphinney/DE-LIMP), whose CHANGELOG also holds the DE-LIMP app's own entries.
 
+## [Skill 2.16.1] — 2026-12-04
+
+2.16.1 reads Spectronaut reports, names the sample proteins a contaminant entry removed, re-converts an old adapted report instead of describing it as DIA-NN's, and sends the skill's small helper jobs to the free `low` queue when it has room. It changes no search parameter and no statistical method.
+
+### What the client sees
+- **A Spectronaut analysis is worded as Spectronaut's.** When the differential expression reads a report converted by `spectronaut_report.py` (below), the DE record, the Methods wording and the reproducibility log name Spectronaut and its own columns (FG.Quantity, its q-values). Before, such a report was described as DIA-NN's. A DIA-NN analysis keeps its text.
+- **The protein screen covers a Spectronaut analysis** (limpa DPC-Quant over a declared Spectronaut precursor report, plain group design). The page takes the engine's name, its quantity column and its q-value names from the record; DIA-NN's own notes (QuantUMS, quality score, normalisation factor) show for DIA-NN only.
+  - Whether a peptide is unique to the protein is read from Spectronaut's own flag (PEP.IsProteotypic). A report without the flag gets "not checked", never a pass.
+  - A q-value column the report does not have is named as missing and is not counted as a check.
+- **Sample proteins removed with a contaminant entry are named, not only counted.** When every detected peptide of a sample protein is shared with a `Cont_` entry, the protein leaves the differential expression. The report's notes now name the first 20 (accession, gene and the contaminant entry that took them) and say how many more; all of them are in the new `contaminants_sample_lost.csv`. The Methods keep the count, with a pointer to the report and the table. All three engines' routes are covered.
+- **An analysis re-run on a report adapted before 2.9 is no longer described as DIA-NN's.** Such a report (from Sage, FragPipe, AlphaDIA or Radiant) declares nothing about its quantity, and a re-run said "MaxLFQ + limma" and "DIA-NN PG.MaxLFQ". `run_de.R` now stops on it (exit 4) with one command, `readapt_report.py run`, which re-converts the report from the engine's existing output and records that it did (below).
+
+### For staff
+- **New: `scripts/spectronaut_report.py`** turns a Spectronaut long-format report (one row per run and precursor, or per run, precursor and fragment) into the precursor report the DE reads, and declares it as Spectronaut's: the column map, what FG.Quantity is (read from Spectronaut's ExperimentSetupOverview file; "not recorded" where that file is silent), and the rows left out with their counts (decoys, imputed values, rows without a positive quantity). It refuses a file that is not such a report or lacks a column the DE needs.
+- **The screen refuses a report of unknown origin.** A report that declares nothing counts as DIA-NN's only when DIA-NN's log or the search record says so. A report copied without its log, or converted outside the skill, is now refused with that reason (`make_screen_data.R`, exit 2). Before, it passed as DIA-NN's and its pages said so.
+- **Screen data built with 2.16.0 must be rebuilt.** It has no record of the report's origin, so `make_protein_screen.py` refuses it and says to run step 8g again.
+- **New: `scripts/readapt_report.py`.** `check` says whether a report needs re-converting; `run` rebuilds the search's own `run_search.py ... --adapt-only` command from `search_provenance.json` (it re-reads the engine's output, never the raw files), keeps the old report as `report.parquet.stale-<time>`, keeps the new one only if it declares its quantity, and records the decision in `search_provenance.json` and `logs/decisions.md`. It never writes into a finalized session. A report DIA-NN wrote, a report that declares itself, and a report nothing identifies are left as before.
+- **Helper jobs default to the free `low` queue.** `on_compute.py` and `hive_exec.sh --job` (and so delivery, `fetch_fasta.py`, the podcast and Skyline jobs) use publicgrp/low when it has the CPUs idle, and say so; otherwise they fall back to the old non-preemptible queue and say why. `--no-preempt` keeps the old queue; a named queue still wins. Steps that install, copy or write (setup, delivery, staging, finalize, FASTA fetch, provenance) always ask for no-preempt. Searches are unchanged.
+- **Core staff are not asked "academic or commercial?"** before a DIA-NN run, are not routed to another engine on licence grounds, and are not shown licence restrictions they did not ask about (decided 2026-12-02). The licence facts stay in the references for anyone who asks. Everyone else is asked as before.
+- **The skill notes inbox shows no one's words but the Core's.** A file in `skill_notes/` that is not a note, receipt or reply is now shown as a count only, never by any part of its name (before, about 38 characters of a planted name reached what `notes.py replies` and `list` show). A read receipt or reply never replaces a file already there: a taken name moves on a second, so a planted name can no longer stop `notes.py ack`.
+- **`Protein.Names` of a Sage report lines up with `Protein.Group`**, one name per accession in the same order, blank where a member has none, as DIA-NN writes it. No delivered output changed: every reader used the first member or the whole string. The protein screen now shows a repeated name once.
+
+### Tested
+- The Spectronaut reader, the DE wording and the Spectronaut pages have tests on synthetic fixtures (`test_spectronaut_report`, `test_spectronaut_de`, `test_spectronaut_screen`), and were run on two real Spectronaut 21.3 label-free analyses.
+- New tests: `test_readapt_undeclared_report`, `test_protein_names_aligned`, the named-protein note and table (`test_run_de_contaminants`), the helper-job queue choice, the notes inbox (`test_notes`), and that every key-save line quoted in the docs equals the code's (`test_core_submission`).
+- The full suite was run with R on this release's changes; GitHub's checks do not yet install R, so they skip the R tests.
+- Not tested: a Spectronaut PTM (site-level) analysis, a library-based (non-directDIA) analysis, Spectronaut versions other than 21.3, and a re-convert on a real pre-2.9 session on HIVE.
+
+### Not included
+- The skill does not run a Spectronaut search; it reads a report Spectronaut wrote.
+- The Q Exactive Plus keeps a placeholder acknowledgment in its Methods (decided: the instrument is old).
+
 ## [Skill 2.16.0] — 2026-12-01
 
 2.16 fixes three things that reached clients, and adds two things the skill now does by itself.
