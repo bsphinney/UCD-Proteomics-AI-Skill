@@ -170,17 +170,158 @@ def repeated_names(files):
     in another folder, one name on two plates. Kept in every list and flagged (repeats_text). An
     engine cannot search them as given: DIA-NN names a run by its file name without the folder,
     so /plate1/s1.raw and /plate2/s1.raw become ONE Run in the report (and, in the 5-step chain,
-    two array tasks writing one .quant), and Sage converts both to one mzML name -- so
-    run_search.py stops before any engine with this list in its message."""
+    two array tasks writing one .quant), and Sage converts both to one mzML name -- so every
+    engine route searches each through a link under a name of its own (unique_run_names)."""
     by = {}
     for f in distinct_inputs(files)[0]:
         by.setdefault(run_name(f), []).append(f)
     return [{"run_name": n, "paths": v} for n, v in by.items() if len(v) > 1]
 
 
-def repeats_text(repeated_paths=(), repeated_names_=()):
+# Different files that share a run name are searched under names of their own: each through a link
+# in <out>/input_links/ named <label>__<file name>, where <label> is the folder(s) that tell them
+# apart (unique_run_names: the one rule). Runs whose name no other input shares keep their name.
+SHARED_NAME_SEP = "__"
+# Where every route puts the links it searches through (the '--' links of diann_parallel too;
+# scratch_files.INPUT_LINKS_DIR, which a test ties to this).
+INPUT_LINKS_DIR = "input_links"
+
+
+def _label_part(s):
+    """A folder name as part of a run name: every character outside [A-Za-z0-9_] made '_', so the
+    label is safe in a file name, on a DIA-NN command line (no '--'), in R, and as a FragPipe
+    experiment (fragpipe_experiment keeps exactly these characters)."""
+    return re.sub(r"[^A-Za-z0-9_]", "_", s)
+
+
+def unique_run_names(files):
+    """({path: the FILE NAME it is searched under}, [repeated_names() entries left unnamed]) --
+    THE rule for different files that share a run name. Only those files are renamed; every other
+    input keeps its name, and so its run name, exactly.
+
+    The new name is <label>__<file name>. <label> is the last k folders of the file's path joined
+    by '__' (each folder name made safe: _label_part), with the smallest k at which every file of
+    the group gets a different run name, none equal to another input's run name:
+        /data/plate1/s1.d, /data/plate2/s1.d        -> plate1__s1.d, plate2__s1.d
+        /data/A/mar25/x.raw, /data/B/mar25/x.raw    -> A__mar25__x.raw, B__mar25__x.raw
+    Files in ONE folder that share a run name differ only in their format (s1.d beside s1.raw): the
+    label then also carries the extension (raw_d__s1.d, raw_raw__s1.raw). A group that still
+    cannot be told apart (folder names equal once made safe) is returned unnamed, and the route
+    stops (names_stop). Pure and deterministic: the same list always gives the same names, so the
+    list stages, conditions and a replay name the runs as the search did."""
+    kept = distinct_inputs(files)[0]
+    groups = repeated_names(kept)
+    if not groups:
+        return {}, []
+    grouped = {p for g in groups for p in g["paths"]}
+    taken = {run_name(f) for f in kept if f not in grouped}
+    renames, unnamed = {}, []
+    for g in groups:
+        paths = g["paths"]
+        bases = [os.path.basename(str(p).replace("\\", "/").rstrip("/")) for p in paths]
+        folders = [[x for x in os.path.dirname(os.path.abspath(str(p).rstrip("/"))).split(os.sep)
+                    if x] for p in paths]
+        exts = [_label_part(os.path.splitext(b)[1].lstrip(".")) for b in bases]
+        depth = max(1, max(len(x) for x in folders))
+        chosen = None
+        for with_ext in (False, True):
+            for k in range(1, depth + 1):
+                labels = [SHARED_NAME_SEP.join(_label_part(x) for x in fs[-k:]) or "root"
+                          for fs in folders]
+                if with_ext:
+                    labels = [f"{lab}_{e}" if e else lab for lab, e in zip(labels, exts)]
+                names = [f"{lab}{SHARED_NAME_SEP}{b}" for lab, b in zip(labels, bases)]
+                runs = [run_name(n) for n in names]
+                if len(set(runs)) == len(runs) and not set(runs) & taken:
+                    chosen = names
+                    break
+            if chosen:
+                break
+        if chosen is None:
+            unnamed.append(g)
+            continue
+        renames.update(zip(paths, chosen))
+        taken |= {run_name(n) for n in chosen}
+    return renames, unnamed
+
+
+def searched_run_names(files):
+    """{path: the run name it is searched under}, for the inputs unique_run_names() renames only
+    (every other input's run name is run_name(path)). What the list stages, conditions and the
+    report say a shared-name file becomes."""
+    return {p: run_name(n) for p, n in unique_run_names(files)[0].items()}
+
+
+def unique_names_plan(files, out):
+    """How the inputs that share a run name reach the engine: a link each, in
+    <out>/input_links/, under the name unique_run_names() gives it. Pure -- make_name_links()
+    creates them, once nothing else is left to refuse.
+
+    -> {"links": [{"original", "link", "target", "run_name", "original_run_name"}],
+        "refused": why they cannot be named apart, or None}. `target` is the file's real path
+    (the link points there, so a container needs only the link's folder and that one bound)."""
+    renames, unnamed = unique_run_names(files)
+    d = os.path.join(os.path.abspath(out), INPUT_LINKS_DIR)
+    links = [{"original": p, "link": os.path.join(d, n),
+              "target": os.path.realpath(str(p).rstrip("/")), "run_name": run_name(n),
+              "original_run_name": run_name(p)} for p, n in renames.items()]
+    refused = None
+    if unnamed:
+        refused = ("their folders do not tell them apart once made safe for a run name ("
+                   + "; ".join(f"{r['run_name']}: {', '.join(r['paths'])}" for r in unnamed)
+                   + "), so no unique name can be made from them")
+    return {"links": links, "refused": refused}
+
+
+def make_name_links(links):
+    """Create the links unique_names_plan() planned, replacing a stale link of the same name.
+    -> {original: link}. Raises OSError (a filesystem that takes no links, no room, no right to
+    write) or ValueError (something that is not a link has that name); the caller stops with
+    names_stop()."""
+    made = {}
+    for r in links:
+        link, target = r["link"], r.get("target") or os.path.realpath(r["original"])
+        os.makedirs(os.path.dirname(link), exist_ok=True)
+        if os.path.islink(link) and os.readlink(link) != target:
+            os.unlink(link)
+        elif os.path.lexists(link) and not os.path.islink(link):
+            raise ValueError(f"{link} exists and is not a link; move it, or search into another "
+                             "--out")
+        if not os.path.islink(link):
+            os.symlink(target, link)
+        made[r["original"]] = link
+    return made
+
+
+def unique_names_note(plan, prog):
+    """The FLAG a route prints when it searches shared-name files through links ('' when none)."""
+    if not plan["links"]:
+        return ""
+    return (f"[{prog}] FLAG: {len(plan['links'])} input file(s) share a run name with another; "
+            f"each is searched under a run name of its own, through a link in "
+            f"{os.path.dirname(plan['links'][0]['link'])} (recorded in search_provenance.json "
+            f"unique_run_names; conditions.csv must use these names):\n"
+            + "".join(f"[{prog}]   {r['original']} -> run {r['run_name']}\n"
+                      for r in plan["links"]))
+
+
+def link_target_dirs(paths):
+    """The folders of the files the links among `paths` point to, where they differ from the
+    link's own folder: what a container whose binds map each input folder elsewhere (/mnt/inN)
+    must also bind at the SAME path, so the link resolves inside it. In order, each once."""
+    out = []
+    for p in paths:
+        p = os.path.abspath(str(p).rstrip("/"))
+        real = os.path.dirname(os.path.realpath(p))
+        if real != os.path.dirname(p) and real not in out:
+            out.append(real)
+    return out
+
+
+def repeats_text(repeated_paths=(), repeated_names_=(), searched_as=None):
     """THE wording of the flag, one sentence per kind -- stderr, the HT manifest, and the analysis
-    report all print these."""
+    report all print these. `searched_as`: {path: run name} for the shared-name files
+    (searched_run_names), said beside each path."""
     out = []
     if repeated_paths:
         out.append(f"{len(repeated_paths)} input file(s) were listed more than once; each is "
@@ -189,29 +330,44 @@ def repeats_text(repeated_paths=(), repeated_names_=()):
                        + (f", also as {', '.join(r['also_listed_as'])}" if r.get("also_listed_as")
                           else "") + ")" for r in repeated_paths))
     if repeated_names_:
-        out.append(f"{len(repeated_names_)} run name(s) are shared by different files, all kept: "
-                   + "; ".join(f"{r['run_name']}: {', '.join(r['paths'])}" for r in repeated_names_))
+        sa = searched_as or {}
+        named = all(p in sa for r in repeated_names_ for p in r["paths"])
+        if named:
+            out.append(f"{len(repeated_names_)} run name(s) are shared by different files, all "
+                       f"kept and each searched under a run name of its own: " + "; ".join(
+                           f"{r['run_name']}: " + ", ".join(f"{p} as {sa[p]}" for p in r["paths"])
+                           for r in repeated_names_))
+        else:
+            out.append(f"{len(repeated_names_)} run name(s) are shared by different files, all "
+                       f"kept: " + "; ".join(f"{r['run_name']}: {', '.join(r['paths'])}"
+                                             for r in repeated_names_))
     return out
 
 
-def repeats_note(repeated_paths, prog, repeated_names_=()):
+def repeats_note(repeated_paths, prog, repeated_names_=(), searched_as=None):
     """repeats_text() as stderr lines."""
-    return "".join(f"[{prog}] FLAG: {t}\n" for t in repeats_text(repeated_paths, repeated_names_))
+    return "".join(f"[{prog}] FLAG: {t}\n"
+                   for t in repeats_text(repeated_paths, repeated_names_, searched_as))
 
 
-def names_stop(repeated_names_, prog):
-    """THE message an engine route stops with when different inputs share a run name: what is
-    shared, that the list keeps and flags them, and why the search cannot take them as given."""
+def names_stop(repeated_names_, prog, why=None, now="Nothing was written or submitted."):
+    """THE message an engine route stops with when different inputs share a run name and they
+    cannot be searched under names of their own (`why`: unique_names_plan's refusal, or the links
+    could not be made): what is shared, that the list keeps and flags them, and why the search
+    cannot take them as given."""
     return (f"[{prog}] STOPPED before searching: different input files share a run name -- "
             + "; ".join(f"{r['run_name']}: {', '.join(r['paths'])}" for r in repeated_names_)
-            + ". They are kept in the file list and flagged (repeated_names), but a search cannot "
-              "take them as given: DIA-NN names a run by its file name without the folder, so they "
-              "would become ONE run in the report (two samples merged), and Sage converts both to "
-              "one mzML name; every engine route holds to the same rule. Ways out: if they are "
-              "re-injections of one sample, keep one (core_submission.py locate --reinjections "
-              "latest, or leave the other out of the list); otherwise give one a different name "
-              "(a link under another name works), or search them separately. Searching both under "
-              "unique run names is a 2.11 item. Nothing was written or submitted.")
+            + ". They are kept in the file list and flagged (repeated_names). A search takes such "
+              "files under run names of their own, each through a link in <out>/"
+            + INPUT_LINKS_DIR + " named for its folder (plate1" + SHARED_NAME_SEP + "s1.d), but "
+            + f"here that could not be done: {why or 'no reason was given'}. Passed as given, "
+              "DIA-NN names a run by its file name without the folder, so they would become ONE "
+              "run in the report (two samples merged), and Sage converts both to one mzML name; "
+              "every engine route holds to the same rule. Ways out: fix what is said above (a "
+              "--out on a filesystem that takes links); if they are re-injections of one sample, "
+              "keep one (core_submission.py locate --reinjections latest, or leave the other out "
+              "of the list); otherwise give one a different name (a link under another name "
+              f"works), or search them separately. {now}")
 
 
 # DIA-NN's per-run Normalisation.Instability, a column of <report>.stats.tsv (DIA-NN 2.7.0 writes
@@ -333,7 +489,9 @@ def verify(report, files, parquet_runs=runs_from_parquet, accepted=(), listing=N
         return False, (f"FAILED: {n} inputs but only {len(set(expected))} distinct run names -- "
                        f"different files share a name ({sharing_run_name(files, dupes)}). DIA-NN "
                        "names a run by its file name without the folder, so these would be merged "
-                       "into one Run in the report. Rename or search them separately.")
+                       "into one Run in the report. Search them with run_search.py (or "
+                       "diann_parallel.py), which links each under a run name of its own, or "
+                       "rename them, or search them separately.")
     runs = parquet_runs(report)
     source = os.path.basename(report)
     if runs is None:

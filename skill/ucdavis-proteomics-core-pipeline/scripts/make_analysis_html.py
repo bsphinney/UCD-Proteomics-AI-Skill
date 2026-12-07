@@ -1547,17 +1547,23 @@ def added_sequences_note(session=None):
 def search_inputs_note(prov, session=None):
     """The fixed flag for repeats in the search's input list (search_provenance.json
     `repeated_paths`: one file listed more than once and searched once; `repeated_names`:
-    different files sharing a run name), worded by check_report_runs.repeats_text -- the one
-    wording, shared with stderr and the HT manifest. None when nothing was repeated."""
+    different files sharing a run name, with the run name each was searched under from
+    `unique_run_names`), worded by check_report_runs.repeats_text -- the one wording, shared with
+    stderr and the HT manifest. None when nothing was repeated. A warning while a shared name has
+    no run name of its own on the record; info once every one was searched apart."""
     sprov = search_record(prov, session)
     paths = [r for r in sprov.get("repeated_paths") or [] if isinstance(r, dict) and r.get("path")]
     names = [r for r in sprov.get("repeated_names") or [] if isinstance(r, dict) and r.get("paths")]
     if not (paths or names):
         return None
+    searched_as = {str(r["original"]): str(r["run_name"])
+                   for r in sprov.get("unique_run_names") or []
+                   if isinstance(r, dict) and r.get("original") and r.get("run_name")}
+    apart = all(p in searched_as for r in names for p in r["paths"])
     from check_report_runs import repeats_text
-    return {"kind": "warning" if names else "info",
+    return {"kind": "warning" if names and not apart else "info",
             "title": "The search's file list repeated runs", "text": " ".join(
-                t[:1].upper() + t[1:] + "." for t in repeats_text(paths, names))}
+                t[:1].upper() + t[1:] + "." for t in repeats_text(paths, names, searched_as))}
 
 
 def search_measurement_note(prov, session=None):

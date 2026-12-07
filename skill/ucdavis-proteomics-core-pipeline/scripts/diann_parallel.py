@@ -1263,8 +1263,9 @@ def refuse_unsafe_path(path, flag="--out", prog="diann_parallel"):
 # other rules about run names; detect_acquisition.py and collect_conditions.py read them there.
 from check_report_runs import (DIANN_OPTION_MARK, RENAME_DASHED_FLAG, dashed,  # noqa: E402,F401
                                dashed_names_text, renamed_dashed_name)
-# Inputs whose path holds '--' are searched through links in this folder of the search's --out.
-INPUT_LINKS_DIR = "input_links"
+# Inputs whose path holds '--' are searched through links in this folder of the search's --out
+# (as are different files that share a run name: check_report_runs.unique_names_plan).
+from check_report_runs import INPUT_LINKS_DIR  # noqa: E402
 
 
 def refuse_dashed_path(path, flag, prog="diann_parallel"):
@@ -1717,23 +1718,30 @@ def main():
         raws.extend(sorted(glob.glob(p)) or [p])
     raws = [os.path.abspath(r.rstrip("/")) for r in raws]
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-    from check_report_runs import distinct_inputs, names_stop, repeated_names, repeats_note
+    from check_report_runs import (distinct_inputs, names_stop, repeated_names, repeats_note,
+                                   unique_names_plan)
     # a file listed twice is searched once and flagged; different files sharing a run name are
-    # flagged and stop the generator (check_report_runs: the one rule, as in run_search.py)
+    # flagged and searched under run names of their own (check_report_runs: the one rule, as in
+    # run_search.py)
     raws, repeats = distinct_inputs(raws)
     shared = repeated_names(raws)
-    if repeats or shared:
-        sys.stderr.write(repeats_note(repeats, "diann_parallel", shared))
 
     # DIA-NN names a run -- and this generator names its .quant -- by the file name alone, so
-    # /plate1/s1.mzML and /plate2/s1.mzML are ONE Run in the report and TWO array tasks writing
-    # the same .quant. run_search.main() refuses that before it routes anywhere, but
-    # diann_parallel.py is run directly too (this module's own docstring names that as the way
-    # to size the chain by hand), and that route had no check at all: the chain would be
-    # generated, burn its SLURM hours and merge two samples into one column. Knowable from the
-    # input list, so it stops here.
-    if shared:
-        sys.exit(names_stop(shared, "diann_parallel"))
+    # /plate1/s1.mzML and /plate2/s1.mzML would be ONE Run in the report and TWO array tasks
+    # writing the same .quant. diann_parallel.py is run directly too (this module's own docstring
+    # names that as the way to size the chain by hand), so it follows run_search.py's rule: each
+    # such file is searched through a link under a name of its own (unique_names_plan; made below,
+    # with the '--' links, once nothing is left to refuse) -- or it stops when no such name can be
+    # made.
+    names_plan = unique_names_plan(raws, a.out) if shared else {"links": [], "refused": None}
+    if repeats or shared:
+        sys.stderr.write(repeats_note(repeats, "diann_parallel", shared,
+                                      {r["original"]: r["run_name"] for r in names_plan["links"]}))
+    if names_plan["refused"]:
+        sys.exit(names_stop(shared, "diann_parallel", why=names_plan["refused"],
+                            now="Nothing was generated."))
+    named = {r["original"]: r["link"] for r in names_plan["links"]}
+    planned = [named.get(r, r) for r in raws]
     refuse_unsafe_path(a.out)
     # DIA-NN cuts its command line at every '--' (DIANN_OPTION_MARK): an output, database or cfg
     # path holding one is refused; an input run is searched through a link (made below, once
@@ -1744,7 +1752,7 @@ def main():
             refuse_dashed_path(os.path.abspath(path), flag)
     if a.cfg:
         refuse_dashed_cfg(a.cfg)
-    links_plan = dashed_input_plan(raws, a.out, rename=a.rename_dashed_runs)
+    links_plan = dashed_input_plan(planned, a.out, rename=a.rename_dashed_runs)
     if links_plan["refused"]:
         sys.exit(f"[diann_parallel] REFUSING: {links_plan['refused']} Nothing was generated.")
     # run_search.py checks --dda against the bundle; the documented direct call -- and a
@@ -1849,14 +1857,24 @@ def main():
     set_aside_probe_outputs(out)
     import contaminant_competition       # the record's name and the job's line: its own
     contaminant_competition.set_aside_record(out)
-    # ...so the '--' links can be made now; every step reads the runs from the file list
+    # ...so the links can be made now -- the shared-name ones first, which the '--' ones may point
+    # through; every step reads the runs from the file list
+    if names_plan["links"]:
+        from check_report_runs import make_name_links, unique_names_note
+        try:
+            make_name_links(names_plan["links"])
+        except (OSError, ValueError) as e:
+            sys.exit(names_stop(shared, "diann_parallel",
+                                why=f"the links could not be made ({type(e).__name__}: {e})",
+                                now="Nothing was submitted."))
+        sys.stderr.write(unique_names_note(names_plan, "diann_parallel"))
     try:
         linked = make_input_links(links_plan)
     except (OSError, ValueError) as e:
         sys.exit(f"[diann_parallel] could not link the inputs whose path holds '--': {e}. "
                  "Nothing was submitted.")
     sys.stderr.write(input_links_note(links_plan, "diann_parallel"))
-    originals, raws = raws, [linked.get(r, r) for r in raws]
+    originals, raws = raws, [linked.get(r, r) for r in planned]
     # file list (1 raw path per line) — array tasks index into it
     write_file(os.path.join(out, "file_list.txt"), "\n".join(raws) + "\n")
     all_f = " ".join(f"--f {shlex.quote(r)}" for r in raws)   # quote — data paths may contain spaces
@@ -2439,6 +2457,9 @@ def main():
         "exclude": a.exclude_nodes,
         # inputs whose path holds '--', searched through links (dashed_input_plan)
         "input_links": links_plan["links"],
+        # different files that share a run name, each searched through a link under a run name
+        # of its own (check_report_runs.unique_names_plan)
+        "unique_run_names": names_plan["links"],
         "scripts": [x for x in [s1, s1b, s2, s3, s4, s5, "submit.sh"] if x],
         "submit": f"bash {out}/submit.sh   (or: hive_exec.sh 'bash {out}/submit.sh')",
         "report_jobid_var": "jid5",

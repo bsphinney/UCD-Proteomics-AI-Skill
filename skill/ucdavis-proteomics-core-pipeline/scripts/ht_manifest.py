@@ -86,7 +86,7 @@ import xml.etree.ElementTree as ET
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from check_report_runs import (distinct_inputs, repeated_names, repeats_note,  # noqa: E402
-                               repeats_text)   # repeated inputs: the one rule
+                               repeats_text, searched_run_names)   # repeated inputs: the one rule
 
 # Which runs are this submission's (core_submission.ht_pattern, 2.9.1: the number right after the
 # leading date, bare or PROT_) and which run is which sample (curated_rows, the rule `locate
@@ -965,13 +965,15 @@ def fetch(a) -> int:
     # lines for 96 files) with every gate PASS (a staff plate, 2026-10-01). The same file is in
     # files.txt ONCE -- no engine can take it twice -- and flagged (`repeated_paths`, with the
     # count). Different files that share a run name (a rerun in another folder, one name on two
-    # plates) are ALL kept and flagged (`repeated_names`); run_search.py stops before searching
-    # them as given, because an engine would merge them into one run. Both are WARN, never a stop
+    # plates) are ALL kept and flagged (`repeated_names`); run_search.py searches each under a run
+    # name of its own (check_report_runs.unique_run_names: its folder before the file name),
+    # because an engine given them as they are would merge them into one run. Both are WARN, never a stop
     # here. STAN entries that name one file but DISAGREE (another well, run name, class or
     # verdict) are a hard fail: which sample that file is cannot be read from the manifest.
     listed = len(files)
     files, repeats = distinct_inputs(files)
     shared = repeated_names(files)
+    searched_as = searched_run_names(files) if shared else {}
     by_path = {}
     for e in m.get("entries") or []:
         if isinstance(e, dict) and e.get("raw_path"):
@@ -1004,10 +1006,13 @@ def fetch(a) -> int:
         gates.append({"gate": "repeated_paths", "status": "PASS", "n": 0})
     if shared:
         gates.append({"gate": "repeated_names", "status": "WARN", "n": len(shared),
-                      "detail": repeats_text((), shared)[0] + ". run_search.py stops before "
-                                "searching them as given (an engine would merge them into one "
-                                "run): give one another name, or search them separately",
-                      "examples": [f"{r['run_name']}: {', '.join(r['paths'])}" for r in shared[:5]]})
+                      "detail": repeats_text((), shared, searched_as)[0] + ". run_search.py "
+                                "searches each through a link under that run name (given as they "
+                                "are, an engine would merge them into one run); conditions.csv "
+                                "must use those names",
+                      "examples": [f"{r['run_name']}: " + ", ".join(
+                          f"{p} as {searched_as.get(p, r['run_name'])}" for p in r["paths"])
+                          for r in shared[:5]]})
     else:
         gates.append({"gate": "repeated_names", "status": "PASS", "n": 0})
 
@@ -1036,6 +1041,8 @@ def fetch(a) -> int:
     m["n_files_listed"], m["n_files"] = listed, len(own)
     m["not_named_for_submission"] = others if plate else None     # None: names not checked
     m["repeated_paths"], m["repeated_names"] = repeats, shared
+    # {path: the run name it is searched under}, for the shared-name files only
+    m["searched_run_names"] = searched_as
 
     # --- HARD: runs STAN knows about but has no raw path for. They are EXCLUDED from
     # `files`, so proceeding means searching a subset and then reporting success.
@@ -1151,7 +1158,8 @@ def fetch(a) -> int:
             for ex in g.get("listed") or g.get("examples", [])[:5]:
                 _say(f"        {ex}")
     if repeats or shared:
-        _say(repeats_note(repeats, "ht_manifest", shared).rstrip("\n"), file=sys.stderr)
+        _say(repeats_note(repeats, "ht_manifest", shared, searched_as).rstrip("\n"),
+             file=sys.stderr)
     if hard_fail:
         # An unreadable --summary is a missing file, not a question for the operator
         no_record = bool(samples_gate.get("summary_unreadable"))

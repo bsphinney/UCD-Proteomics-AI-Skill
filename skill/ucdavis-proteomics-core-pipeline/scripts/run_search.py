@@ -1937,6 +1937,11 @@ def run_radiant(tools, params, files, fasta, out, threads, sbatch, library=None,
 
     c_lib, c_fa = cpath(lib, "in"), cpath(fasta, "in")
     c_files = [cpath(f, "in") for f in mzml]
+    # An mzML input that is a link (a shared-name file's in <out>/input_links/, or the user's own)
+    # resolves inside the container only if the folder it points to is bound too, at the SAME path
+    # (a link holds the host path of its target). A .raw converted here is a file of its own.
+    import check_report_runs
+    mounts += [(t, t) for t in check_report_runs.link_target_dirs(mzml)]
     c_res = "/mnt/results"
     mounts.append((results, c_res))
 
@@ -6609,18 +6614,32 @@ def main():
     # Repeats in the input list, for every engine (check_report_runs: the one rule and the one
     # wording). One file listed more than once is searched ONCE and flagged -- on stderr and in
     # search_provenance.json `repeated_paths`, which the analysis report shows. Different files
-    # that share a run name are flagged too (`repeated_names`) -- and stop here, before any
-    # engine: DIA-NN names a run by its file name without the folder, so /plate1/s1.raw and
-    # /plate2/s1.raw would become ONE Run (two samples merged; in the chain two array tasks
-    # writing one .quant), and Sage converts both to one mzML name. Knowable from the list, so
-    # it stops now rather than in check_report_runs.py after the search has run.
+    # that share a run name are flagged too (`repeated_names`) and searched under run names of
+    # their own: DIA-NN names a run by its file name without the folder, so /plate1/s1.raw and
+    # /plate2/s1.raw given as they are would become ONE Run (two samples merged; in the chain two
+    # array tasks writing one .quant), and Sage would convert both to one mzML name. So each is
+    # searched through a link in <out>/input_links/ named for the folder that tells it apart
+    # (plate1__s1.raw: check_report_runs.unique_run_names, the one rule), made just before the
+    # search is generated, once nothing is left to refuse. Every engine is handed the links; the
+    # name-based checks below see the names the engine will; the record keeps the inputs as given
+    # with the map (`unique_run_names`). It stops here only when no unique name can be made, or
+    # (below) when the links cannot be. Runs whose name no other input shares keep it exactly.
     import check_report_runs
     files, repeated_paths = check_report_runs.distinct_inputs(files)
     repeated_names = check_report_runs.repeated_names(files)
-    if repeated_paths or repeated_names:
-        sys.stderr.write(check_report_runs.repeats_note(repeated_paths, "run_search", repeated_names))
+    names_plan = {"links": [], "refused": None}
     if repeated_names and not a.adapt_only:
-        sys.exit(check_report_runs.names_stop(repeated_names, "run_search"))
+        names_plan = check_report_runs.unique_names_plan(files, a.out)
+    if repeated_paths or repeated_names:
+        sys.stderr.write(check_report_runs.repeats_note(
+            repeated_paths, "run_search", repeated_names,
+            {r["original"]: r["run_name"] for r in names_plan["links"]}))
+    if names_plan["refused"]:
+        sys.exit(check_report_runs.names_stop(repeated_names, "run_search",
+                                              why=names_plan["refused"]))
+    # the inputs as the engine will be handed them: a shared-name file by its link (not made yet)
+    named = {r["original"]: r["link"] for r in names_plan["links"]}
+    planned = [named.get(f, f) for f in files]
 
     if a.adapt_only:
         if engine == "sage" and not sage_lfq_enabled(a.params):
@@ -6688,10 +6707,11 @@ def main():
         refuse_fragpipe_contam_database(a.params, a.fasta)
         # .d and .raw/mzML in one DIA search: refused (fragpipe_stage_route, the one decision)
         fragpipe_stage_route(bundle, files)
-        refuse_fragpipe_dashed(a.params, files, a.fasta, a.out, bundle.get("acquisition", ""))
+        # (both by the names FragPipe will be handed: a shared-name file's link, `planned`)
+        refuse_fragpipe_dashed(a.params, planned, a.fasta, a.out, bundle.get("acquisition", ""))
         # two runs FragPipe would name as one experiment: pooled silently, so refused
         refuse_fragpipe_experiment_collisions(
-            files, str(bundle.get("acquisition", "DDA")).upper() != "DIA"
+            planned, str(bundle.get("acquisition", "DDA")).upper() != "DIA"
             and fragpipe_quantification(a.params).get("quantified") is True)
         # FAIMS and non-FAIMS runs in one IonQuant quantification crash it after the search
         # (faims.py): refused with the counts, or split per group with --faims-split
@@ -6721,7 +6741,7 @@ def main():
                 dp.refuse_dashed_path(path, flag, prog="run_search")
         if os.path.isfile(a.params):
             dp.refuse_dashed_cfg(a.params, prog="run_search")
-        links_plan = dp.dashed_input_plan(files, a.out, rename=a.rename_dashed_runs)
+        links_plan = dp.dashed_input_plan(planned, a.out, rename=a.rename_dashed_runs)
         if links_plan["refused"]:
             sys.exit(f"[run_search] REFUSING: {links_plan['refused']} Nothing was written or "
                      "submitted.")
@@ -6919,8 +6939,20 @@ def main():
                           "existing_file_moved_to": None,
                           "exit_status": SBATCH_NOT_WRITTEN,
                           "why": "routed to the 5-step chain, which submits itself via submit.sh"}
-    # The '--' links (planned above): DIA-NN is handed them, every record keeps the inputs as given
-    search_files = files
+    # The links (planned above): the shared-name ones for every engine, then DIA-NN's '--' ones
+    # (which may point through them). The engine is handed them; every record keeps the inputs as
+    # given. A filesystem that takes no links (or anything else that stops them being made) is
+    # the old clear stop: the files cannot be searched apart.
+    if names_plan["links"]:
+        try:
+            check_report_runs.make_name_links(names_plan["links"])
+        except (OSError, ValueError) as e:
+            sys.exit(check_report_runs.names_stop(
+                repeated_names, "run_search",
+                why=f"the links could not be made ({type(e).__name__}: {e})",
+                now="Nothing was submitted."))
+        sys.stderr.write(check_report_runs.unique_names_note(names_plan, "run_search"))
+    search_files = list(planned)
     if links_plan["links"]:
         try:
             linked = _diann_parallel_mod().make_input_links(links_plan)
@@ -6928,7 +6960,12 @@ def main():
             sys.exit(f"[run_search] could not link the inputs whose path holds '--': {e}. "
                      "Nothing was submitted.")
         sys.stderr.write(_diann_parallel_mod().input_links_note(links_plan, "run_search"))
-        search_files = [linked.get(f, f) for f in files]
+        search_files = [linked.get(f, f) for f in planned]
+    # what each shared-name file is searched as, after every link (search_provenance.json)
+    by_link = dict(zip(planned, search_files))
+    for r in names_plan["links"]:
+        r["searched_as"] = by_link[r["link"]]
+        r["run_name"] = check_report_runs.run_name(r["searched_as"])
     if use_parallel:
         res = run_diann_parallel(cmd, a.params, search_files, a.fasta, a.out, a.threads, a,
                                  acquisition=bundle.get("acquisition", ""))
@@ -6965,13 +7002,13 @@ def main():
                                  f"does not describe this one; moved to {moved}. Submit this "
                                  f"search with: bash {res['submitted']}\n")
     elif engine == "alphadia":
-        res = run_alphadia(cmd, a.params, files, a.fasta, a.out, a.threads, a.sbatch,
+        res = run_alphadia(cmd, a.params, search_files, a.fasta, a.out, a.threads, a.sbatch,
                            queue=queue)
     elif engine == "sage":
-        res = run_sage(cmd, a.params, files, a.fasta, a.out, a.threads, a.sbatch,
+        res = run_sage(cmd, a.params, search_files, a.fasta, a.out, a.threads, a.sbatch,
                        queue=route_queue, pwiz_sif=a.pwiz_sif)
     elif engine == "fragpipe":
-        res = run_fragpipe(cmd, bundle, a.params, files, a.fasta, a.out, a.threads, a.sbatch,
+        res = run_fragpipe(cmd, bundle, a.params, search_files, a.fasta, a.out, a.threads, a.sbatch,
                            queue=route_queue, mono=getattr(a, "fragpipe_mono", None),
                            space=getattr(a, "fragpipe_stage_space", None),
                            database=getattr(a, "fragpipe_database", None), fp_tools=fp_tools)
@@ -6984,10 +7021,10 @@ def main():
         if radiant_chain:
             print(f"[run_search] radiant: {len(files)} files on SLURM -> per-file array "
                   f"+ one Fulcrum rescoring job (Radiant's own search is serial)")
-            res = run_radiant_parallel(tools, a.params, files, a.fasta, a.out,
+            res = run_radiant_parallel(tools, a.params, search_files, a.fasta, a.out,
                                        a.threads, a, library=a.library)
         else:
-            res = run_radiant(tools, a.params, files, a.fasta, a.out, a.threads, a.sbatch,
+            res = run_radiant(tools, a.params, search_files, a.fasta, a.out, a.threads, a.sbatch,
                               library=a.library, mbr=a.mbr, queue=queue)
     else:
         sys.exit(f"unknown engine {engine}")
@@ -7060,6 +7097,18 @@ def main():
                        # inputs listed more than once, each searched once, with the count
                        # (check_report_runs.distinct_inputs); the analysis report shows them
                        "repeated_paths": repeated_paths,
+                       # different files that share a run name (all kept), and the run name
+                       # each was searched under, through its link in <out>/input_links/
+                       # (check_report_runs.unique_run_names): {original, link, target,
+                       # run_name, original_run_name, searched_as}. The report shows the map;
+                       # conditions.csv and the report check use run_name
+                       "repeated_names": repeated_names,
+                       "unique_run_names": names_plan["links"],
+                       "unique_run_names_decision": (
+                           "different input files shared a run name; each was searched under a "
+                           "run name of its own (its folder(s) before the file name), through a "
+                           "link, rather than stopping: the engine would otherwise have merged "
+                           "them into one run" if names_plan["links"] else None),
                        "search_mode": "parallel_5step" if use_parallel else "single_shot",
                        "parallel_routing_reason": why,
                        # what was actually written to submit -- for a library-free search

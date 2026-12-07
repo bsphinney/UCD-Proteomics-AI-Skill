@@ -2867,10 +2867,13 @@ def locate_gates(rows: list, files: list, allow_partial: bool, wanted_folder, un
                                      "chosen_by": r["chosen_by"], "other_candidates": r["alternates"]}
                                     for r in picked]))
     # Different files that share a run name (re-injections kept with --reinjections all, one name
-    # on two plates): kept and flagged here; the search stops before taking them as given
-    # (check_report_runs.names_stop -- an engine would merge them into one run).
+    # on two plates): kept and flagged here; the search takes each under a run name of its own,
+    # through a link (check_report_runs.unique_run_names -- given as they are, an engine would
+    # merge them into one run), and `conditions` names them so.
     try:
-        shared_names = sibling("check_report_runs").repeated_names(files)
+        crr = sibling("check_report_runs")
+        shared_names = crr.repeated_names(files)
+        searched_as = crr.searched_run_names(files) if shared_names else {}
     except Stop:
         shared_names = None
     if shared_names is None:
@@ -2879,11 +2882,11 @@ def locate_gates(rows: list, files: list, allow_partial: bool, wanted_folder, un
                                                      "not checked"))
     elif shared_names:
         gates.append(_gate("repeated_names", "WARN",
-                           f"{len(shared_names)} run name(s) are shared by different files, all kept: "
-                           + "; ".join(f"{r['run_name']}: {', '.join(r['paths'])}" for r in shared_names)
-                           + ". run_search.py stops before searching them as given (they would "
-                             "become one run): keep one (--reinjections latest), rename one, or "
-                             "search them separately", names=shared_names))
+                           crr.repeats_text((), shared_names, searched_as)[0]
+                           + ". run_search.py searches each through a link under that run name "
+                             "(given as they are, they would become one run), and `conditions` "
+                             "writes those names; to keep one injection instead: --reinjections "
+                             "latest", names=shared_names, searched_run_names=searched_as))
     counts = Counter(r["file"] for r in rows if r["status"] == "matched")
     dupes = sorted(f for f, c in counts.items() if c > 1)
     gates.append(_gate("duplicate_assignment", "FAIL" if dupes else "PASS",
@@ -3792,11 +3795,6 @@ def cmd_stage(a) -> int:
 # --------------------------------------------------------------------- conditions --
 def cmd_conditions(a) -> int:
     run_name = sibling("collect_conditions").run_name     # File.Name is defined in ONE place
-    if getattr(a, "rename_dashed_runs", False):
-        # the name a search with --rename-dashed-runs gives a run whose file name holds '--'
-        # (check_report_runs.renamed_dashed_name, the one rule), so the design matches the report
-        rename, raw_name = sibling("check_report_runs").renamed_dashed_name, run_name
-        run_name = lambda f: rename(raw_name(f))   # noqa: E731
     cc_script = os.path.join(HERE, "collect_conditions.py")
     s = load_summary(a.summary)
     try:
@@ -3808,6 +3806,20 @@ def cmd_conditions(a) -> int:
     if not matched and not loose:
         raise Stop(EXIT_DECIDE, {"error": "no located files in sample_files.tsv -- run `locate` first",
                                  "needs_user_input": True})
+    # Different files that share a run name (re-injections kept with --reinjections all) are
+    # searched under run names of their own (check_report_runs.searched_run_names, the rule
+    # run_search.py links them by), so the design names them so -- before the '--' renaming, which
+    # applies to the searched name. Every other run keeps its file's name.
+    searched = sibling("check_report_runs").searched_run_names(
+        list(dict.fromkeys(r["file"] for r in matched + loose)))
+    if searched:
+        file_name = run_name
+        run_name = lambda f: searched.get(f) or file_name(f)   # noqa: E731
+    if getattr(a, "rename_dashed_runs", False):
+        # the name a search with --rename-dashed-runs gives a run whose file name holds '--'
+        # (check_report_runs.renamed_dashed_name, the one rule), so the design matches the report
+        rename, raw_name = sibling("check_report_runs").renamed_dashed_name, run_name
+        run_name = lambda f: rename(raw_name(f))   # noqa: E731
     runs = list(dict.fromkeys(run_name(r["file"]) for r in matched + loose))
     bad = [r for r in runs if "," in r]
     if bad:

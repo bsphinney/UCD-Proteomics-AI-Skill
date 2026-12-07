@@ -10,12 +10,12 @@ acquisition detection, same defaults, same confirmation, same FRAN handover.
 - 21: Why a submission is not a folder
 - 69: 1. Get the file list
 - 96: 2. Honour the exit code — this is the whole point of the gates
-- 234: 3. Organism and FASTA — still asked, never inferred
-- 248: 4. Search — the DIA-NN parallel chain, automatically
-- 275: 5. Deposit to FRAN, then tell STAN
-- 313: Deployment status
-- 326: Two ways in — and which one a Core member can actually use
-- 401: 1a. The HT steps as the pipeline runs them (step 1a)
+- 236: 3. Organism and FASTA — still asked, never inferred
+- 250: 4. Search — the DIA-NN parallel chain, automatically
+- 277: 5. Deposit to FRAN, then tell STAN
+- 315: Deployment status
+- 328: Two ways in — and which one a Core member can actually use
+- 403: 1a. The HT steps as the pipeline runs them (step 1a)
 <!-- /contents -->
 
 ## Why a submission is not a folder
@@ -201,14 +201,16 @@ stop on their own:
   still include the repeats.
 * **`repeated_names` WARN** — different files share a run name (a rerun in another folder, one
   name on two plates). **All are kept** in `files.txt` and listed under `repeated_names` (each
-  name with its paths). But a search cannot take them as given — DIA-NN names a run by its file
-  name without the folder, so they would become one run — so `run_search.py` stops before
-  searching, naming them. Ask the operator: give one another name (a link under another name
-  works), or search them separately.
+  name with its paths) and `searched_run_names`. Given as they are, DIA-NN names a run by its
+  file name without the folder, so they would become one run; so the search takes each under a
+  run name of its own, the folder that tells them apart before the file name (`plate1__s1`,
+  `plate2__s1`), through a link in `<out>/input_links/`. No question for the operator: say it,
+  and build conditions.csv with those names.
 * Every search route follows the same rule (`check_report_runs`: `distinct_inputs`,
-  `repeated_names`, one wording): `run_search.py` for every engine, `diann_parallel.py`,
-  `radiant_parallel.py`. A repeated path is searched once and recorded in
-  `search_provenance.json` `repeated_paths`, which the analysis report shows.
+  `repeated_names`, `unique_run_names`, one wording): `run_search.py` for every engine,
+  `diann_parallel.py`, `radiant_parallel.py`. A repeated path is searched once and recorded in
+  `search_provenance.json` `repeated_paths`; the shared names' run names are in
+  `unique_run_names`. The analysis report shows both.
 * **`plates`** — more than two trays. Confirm the extent; it is inferred, not recorded.
 * **`one_method` WARN** — a file name declares no method (a re-injection is named
   `<date>_<n>_rerun_…`), so it could not be compared with the rest. Confirm with the operator.
@@ -453,8 +455,8 @@ non-PASS gate before committing compute**, warnings included: `plates` >2, `coun
 samples, `sample_list` not checked (no `--summary`), `one_method` for a name that declares no
 method (a `_rerun_` run), `needs_rerun` (those samples ARE in the default set — say so), `repeated_paths` (STAN
 listed a file more than once; `files.txt` holds it once and it is searched once) and
-`repeated_names` (different files share a run name: all kept and flagged, but `run_search.py`
-stops before searching them as given — ask the operator to rename one or split the search).
+`repeated_names` (different files share a run name: all kept, flagged, and each searched under
+the run name in `searched_run_names`, its folder before the file name — conditions use those).
 **A CoreOmics HT submission is then staged from that list**: `core_submission.py locate
 --files-from ~/ht0807/files.txt` (step 1c). HT run names carry the submitter's `sample_name`,
 not the `unique_id`, so `--files-from` matches this submission's plate runs on `sample_name`

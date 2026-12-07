@@ -22,21 +22,21 @@ A **high-throughput plate** is a different route: STAN knows its file list
 - 248: 0. `identify` — which submission is this data? (where the key is)
 - 337: 1. `fetch` — the submission, its neighbours, its shares (where the key is)
 - 412: 2. `locate` — find each sample's raw file (HIVE)
-- 609: 3. `stage` — link the raw files into the service directory (HIVE)
-- 678: Symlink visibility — measured, and the rules that follow
-- 698: 4. `conditions` — the design from CoreOmics
-- 723: 5. The search and DE — session on HIVE, report written locally
-- 794: 6. `deliver` — real files into the Bioshare folder (HIVE)
-- 999: 7. `bioshare` — register and share (where the key is)
-- 1035: 8. `email-draft`
-- 1071: Several submissions in one analysis
-- 1118: Core client work with no CoreOmics submission yet (the feedback survey)
-- 1196: Troubleshooting by exit code
-- 1212: The linked-share lesson
-- 1223: Less-used flags
-- 1233: Step 1 for Core staff: where the CoreOmics steps run, and `identify`
-- 1264: 1c. The service run, step by step (step 1c)
-- 1473: 12b. Deliver to the collaborator (step 12b)
+- 611: 3. `stage` — link the raw files into the service directory (HIVE)
+- 680: Symlink visibility — measured, and the rules that follow
+- 700: 4. `conditions` — the design from CoreOmics
+- 725: 5. The search and DE — session on HIVE, report written locally
+- 796: 6. `deliver` — real files into the Bioshare folder (HIVE)
+- 1001: 7. `bioshare` — register and share (where the key is)
+- 1037: 8. `email-draft`
+- 1073: Several submissions in one analysis
+- 1120: Core client work with no CoreOmics submission yet (the feedback survey)
+- 1198: Troubleshooting by exit code
+- 1214: The linked-share lesson
+- 1225: Less-used flags
+- 1235: Step 1 for Core staff: where the CoreOmics steps run, and `identify`
+- 1266: 1c. The service run, step by step (step 1c)
+- 1475: 12b. Deliver to the collaborator (step 12b)
 <!-- /contents -->
 
 ## Why this needs its own script
@@ -520,8 +520,10 @@ name match. A `locate` re-run after `attach` for the same submission is read fro
 **collision** — a label another sample of this submission or another submission shares — is
 never a re-injection: `choose_run` (`kind: collision`) needs `--choose` per sample under every
 policy. Different files sharing a run name (the same name in two folders) are kept and flagged
-(`repeated_names` WARN); `run_search.py` stops before searching them as given, so `all` with
-same-named re-injections stops there until the 2.11 unique-run-name route lands.
+(`repeated_names` WARN, with `searched_run_names`): the search takes each under a run name of
+its own, its folder before the file name (`mar25__<run>`, `apr25__<run>`; search-engines.md
+"Repeats in the input list"), and `conditions` writes those names, so `all` with same-named
+re-injections goes through.
 
 Also hard gates: `no_files`, `duplicate_ids`, and `duplicate_assignment` (one file claimed by
 two samples). **`duplicate_ids`: two samples of this submission share a label** (`KG1` and

@@ -81,6 +81,7 @@ import acq_time  # noqa: E402
 import faims  # noqa: E402
 # The name a run whose file name holds '--' is searched under: the one rule (run_search.py too).
 from check_report_runs import RENAME_DASHED_FLAG, dashed_file_names  # noqa: E402
+from check_report_runs import run_name as crr_run_name, searched_run_names  # noqa: E402
 
 # ---------------------------------------------------------------------------
 # Instrument extraction (PLAN.md §7d) — mirrors DE-LIMP R/helpers_instrument.R.
@@ -1907,6 +1908,11 @@ def main(argv):
     # A '--' in a file name, said now, at step 2: the run is searched under another name, and
     # conditions.csv (step 3) has to carry that name, not the one on disk.
     dashed_runs = dashed_file_names([r["file"] for r in results])
+    # Different files that share a run name (one name in two folders) are searched under run names
+    # of their own, automatically (check_report_runs.searched_run_names, the rule run_search.py
+    # links them by): no question, but conditions.csv (step 3) must carry those names.
+    shared_runs = [{"file": f, "run_name": crr_run_name(f), "searched_run_name": n}
+                   for f, n in searched_run_names([r["file"] for r in results]).items()]
     by_file = {d["file"]: d for d in dashed_runs}
     for r in results:
         if r["file"] in by_file:
@@ -1972,6 +1978,10 @@ def main(argv):
         # can search only under renamed_run_name (run_search.py --rename-dashed-runs); each also
         # has a warning in files[]. Build conditions.csv with these names (step 3).
         "dashed_run_names": dashed_runs,
+        # [{file, run_name, searched_run_name}]: different files that share a run name, which
+        # every search takes under searched_run_name (its folder before the file name: run_search
+        # links them so, and records it). Build conditions.csv with these names (step 3).
+        "shared_run_names": shared_runs,
         # No top-level list of problem files: files[].warnings is the one place a problem is
         # reported, whichever reader found it (a vendor-specific list reads "nothing wrong"
         # whenever the problem is another vendor's). tdf status: files[].tdf_integrity.

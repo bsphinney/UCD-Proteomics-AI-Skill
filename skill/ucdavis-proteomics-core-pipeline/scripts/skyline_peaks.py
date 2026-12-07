@@ -2276,10 +2276,19 @@ def raw_files_of(search_prov, session_paths):
     if not files and session_paths and os.path.isfile(session_paths.get("raw_list", "")):
         with open(session_paths["raw_list"], encoding="utf-8") as fh:
             files = [ln.strip() for ln in fh if ln.strip() and not ln.startswith("#")]
-    linked = {str(x.get("original") or "").rstrip("/"): x.get("link")
-              for x in (search_prov or {}).get("input_links") or []
-              if isinstance(x, dict) and x.get("link")}
-    return [linked.get(f.rstrip("/")) or f.rstrip("/") for f in files]
+    def links(key):
+        return {str(x.get("original") or "").rstrip("/"): x.get("link")
+                for x in (search_prov or {}).get(key) or []
+                if isinstance(x, dict) and x.get("link")}
+    # different files that share a run name were searched through a link under a run name of
+    # their own (unique_run_names: check_report_runs.unique_names_plan), and a '--' link may then
+    # point through that link (its `original` is the first link)
+    named, linked = links("unique_run_names"), links("input_links")
+    out = []
+    for f in files:
+        p = named.get(f.rstrip("/")) or f.rstrip("/")
+        out.append(linked.get(p) or p)
+    return out
 
 
 def check_python(py):
