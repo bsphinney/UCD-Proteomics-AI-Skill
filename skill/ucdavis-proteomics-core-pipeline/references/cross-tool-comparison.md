@@ -14,7 +14,7 @@ files); every pattern below was actually observed in that data.
 - 140: Deliver the HTML
 - 145: 4b. Offering the bake-off (step 4b)
 - 158: 11a. Comparing two searches of the same files (step 11a)
-- 183: 11c. The cross-tool report (step 11c)
+- 192: 11c. The cross-tool report (step 11c)
 <!-- /contents -->
 
 ## Get the design right before computing anything
@@ -93,7 +93,7 @@ set**, and check per-protein claims at peptide level first.
 ## Building the report
 
 Follow the structure DE-LIMP's Run Comparator prompt defines
-(DE-LIMP's `https://github.com/bsphinney/DE-LIMP/blob/main/docs/AI_PROMPTS.md` §1) — `make_comparison_report.py` emits it as a skeleton:
+(DE-LIMP's Run Comparator prompt, copied to `https://github.com/bsphinney/UCD-Proteomics-AI-Skill/blob/main/docs/run-comparator-prompt.md`) — `make_comparison_report.py` emits it as a skeleton:
 
 1 Factual Observations · 2 Sources of Disagreement · 3 Case for A · 4 Case for B ·
 5 Settings Audit · 6 Concordant Proteins · 7 Synthesis · 8 Recommended Follow-ups
@@ -180,6 +180,15 @@ are replicates; and the comparison assumes protein-group identifiers are compara
 fails if the searches used different FASTAs or inference rules. Then run 11b on the DE output
 to see whether any of it changes which proteins come out significant.
 
+**Peptide-level reports are not protein-level quantities.** Each report says what its numbers
+are (parquet metadata `delimp.quantity.level`). A report that declares `peptide` (the Sage
+adapter's) has one row per peptide and run. `compare_searches.py` collapses those rows to the
+highest peptide per protein and run, says so in `SEARCH_COMPARISON.md` ("Highest-peptide
+intensity"), and warns that this search's CV and its intensity agreement with the other
+searches are not comparable with protein-level (MaxLFQ-type) quantities. Compare identification
+counts, not CV or intensity, across that line. A report that declares nothing is read as
+before, and the "overlapping groups" note stays for real overlaps (isoforms) only.
+
 ## 11c. The cross-tool report (step 11c)
 
 Comparing two search engines on the same raw files is a distinct deliverable from a DE
@@ -207,7 +216,7 @@ the contrast, the more the engine choice decides the answer. They also say to **
 
 It emits an **interactive standalone HTML** (metric toggles, hover tooltips, a 3x3
 concordance matrix, sortable tables, theme-aware, no CDN) plus a markdown skeleton in
-the section order DE-LIMP's Run Comparator prompt defines — `https://github.com/bsphinney/DE-LIMP/blob/main/docs/AI_PROMPTS.md` §1:
+the section order DE-LIMP's Run Comparator prompt defines (`https://github.com/bsphinney/UCD-Proteomics-AI-Skill/blob/main/docs/run-comparator-prompt.md`):
 Factual Observations, Sources of Disagreement, Case for A, Case for B, Settings Audit,
 Concordant Proteins, Synthesis, Follow-ups. **The generator writes every number; you
 write the judgement** — fill each `TODO(model)` block from the data and never invent a

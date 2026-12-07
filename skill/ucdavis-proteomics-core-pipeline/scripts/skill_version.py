@@ -22,6 +22,7 @@ tests/test_notes.py.
 """
 import json
 import os
+import subprocess
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 UNKNOWN = "(unknown — plugin.json not found)"
@@ -53,6 +54,77 @@ def plugin_meta(here=HERE):
     except (OSError, ValueError, TypeError):
         return {}
     return m if isinstance(m, dict) else {}
+
+
+#: Where Claude Code records its plugin installs; SKILL_INSTALLED_PLUGINS points a test elsewhere.
+INSTALLED_PLUGINS_ENV = "SKILL_INSTALLED_PLUGINS"
+
+
+def _git(root, *args):
+    """Output of `git -C root args`, or None on any failure (no git, not a repo, timeout)."""
+    try:
+        r = subprocess.run(["git", "-C", root] + list(args), capture_output=True, text=True,
+                           timeout=15)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return r.stdout if r.returncode == 0 else None
+
+
+def _plugin_record_commit(root, plugins_file=None):
+    """The gitCommitSha Claude Code recorded for the plugin install at `root`, or None."""
+    path = plugins_file or os.environ.get(INSTALLED_PLUGINS_ENV) or os.path.join(
+        os.path.expanduser("~"), ".claude", "plugins", "installed_plugins.json")
+    try:
+        with open(path, encoding="utf-8") as fh:
+            plugins = (json.load(fh) or {}).get("plugins") or {}
+        want = os.path.realpath(root)
+        for entries in plugins.values():
+            for e in entries if isinstance(entries, list) else []:
+                ip = e.get("installPath") if isinstance(e, dict) else None
+                sha = e.get("gitCommitSha") if isinstance(e, dict) else None
+                if (isinstance(ip, str) and isinstance(sha, str) and sha.strip()
+                        and os.path.realpath(ip) == want):
+                    return sha.strip()
+    except (OSError, ValueError, AttributeError, TypeError):
+        pass
+    return None
+
+
+def skill_commit(here=HERE, plugins_file=None):
+    """The git commit of the copy of the skill that is running (the folder above `here`, i.e.
+    from __file__, so on HIVE it is the HIVE checkout's). Never raises. Returns
+      {"commit": <40-hex or "unknown">, "short": <7 or "unknown">, "dirty": True/False/None,
+       "source": "git checkout" | "plugin install record" | "unknown", "reason": <str, if unknown>,
+       "repository": <plugin.json's>}
+    1. a git checkout: `git rev-parse HEAD`; dirty = any uncommitted change under the skill folder.
+    2. a Claude Code plugin-cache copy (no .git): installed_plugins.json's gitCommitSha for the
+       entry whose installPath is this folder (dirty is None: not checkable).
+    3. otherwise "unknown", with why."""
+    root = os.path.realpath(os.path.join(here, ".."))
+    out = {"commit": "unknown", "short": "unknown", "dirty": None, "source": "unknown",
+           "repository": plugin_meta(here).get("repository") or REPOSITORY}
+    sha = (_git(root, "rev-parse", "HEAD") or "").strip()
+    top = (_git(root, "rev-parse", "--show-toplevel") or "").strip()
+    if len(sha) >= 40 and top:
+        status = _git(root, "status", "--porcelain", "--", root)
+        out.update(commit=sha, short=sha[:7], source="git checkout",
+                   dirty=None if status is None else bool(status.strip()))
+        return out
+    sha = _plugin_record_commit(root, plugins_file)
+    if sha:
+        out.update(commit=sha, short=sha[:7], source="plugin install record")
+        return out
+    out["reason"] = ("not a git checkout, and no Claude Code plugin install record names this "
+                     "folder")
+    return out
+
+
+def commit_label(info):
+    """How the commit reads after the version: "abc1234", "abc1234, uncommitted changes", or
+    "commit unknown"."""
+    if not info or info.get("commit") in (None, "unknown"):
+        return "commit unknown"
+    return info["short"] + (", uncommitted changes" if info.get("dirty") else "")
 
 
 #: The characters sed's [[:space:]] matches (skill_version.sh strips them from both ends).

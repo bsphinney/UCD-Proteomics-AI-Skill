@@ -413,6 +413,20 @@ def skill_version():
     return sv.skill_version()
 
 
+def skill_commit():
+    """The git commit of this copy of the skill (skill_version.skill_commit): the short sha, with
+    "+uncommitted" when the tree is dirty, or None when it cannot be told (piped to a remote
+    python there is no sibling to import; nothing is guessed)."""
+    try:
+        import skill_version as sv
+        info = sv.skill_commit()
+    except Exception:
+        return None
+    if info.get("commit") in (None, "unknown"):
+        return None
+    return info["short"] + ("+uncommitted" if info.get("dirty") else "")
+
+
 def reanalysis_link(session):
     """session.reanalysis_of() -- the one reader of a session's link to the analysis it re-does:
     {"session", "version"}, or None. Piped to a remote python there is no sibling: None."""
@@ -1338,6 +1352,7 @@ def new_plan(event, a):
             "copies": [], "not_copied": [], "generated": {}, "zip": None, "links": {},
             "findings": [], "evaluated": [], "issue_tags": list(a.issues_tag or []),
             "skill_version": a.skill_version or skill_version(),
+            "skill_commit": skill_commit(),
             "by": whoami(), "host": socket.gethostname(),
             "file_cap": int(a.file_cap_mb * MB), "zip_cap": int(a.zip_cap_gb * GB),
             "budget": int(env_num("RECORD_RUN_COPY_BUDGET_MB", 200) * MB)}
@@ -2632,7 +2647,8 @@ def render_log(rec):
             f"- `{k}` -> `{v}`" for k, v in sorted(rec["links"].items())]
     L += ["", "---", "Record history:"] + [
         f"- {h.get('at')} {h.get('event')} by {h.get('by')} on {h.get('host')} "
-        f"(route {h.get('route')}, skill {h.get('skill_version') or '?'})"
+        f"(route {h.get('route')}, skill {h.get('skill_version') or '?'}"
+        f"{' @ ' + h['skill_commit'] if h.get('skill_commit') else ''})"
         for h in rec.get("history") or []]
     L += ["", f"_Written by record_run.py (schema {SCHEMA_VERSION}). The same facts, "
               f"machine-readable: `run_record.json`. Master log: `../../data_analysis.md`._"]
@@ -2799,11 +2815,13 @@ def merge(old, plan, folder, route_name):
     f.update({x["id"]: x for x in plan.get("findings") or []})
     rec["findings"] = list(f.values())
     rec["skill_version"] = plan.get("skill_version") or rec.get("skill_version")
+    rec["skill_commit"] = plan.get("skill_commit") or rec.get("skill_commit")
     rec.setdefault("master_log", [])
     rec.setdefault("activity_logged", [])
     rec["history"] = ((rec.get("history") or []) + [{
         "at": now_iso(), "event": plan["event"], "by": plan.get("by"), "host": plan.get("host"),
-        "route": route_name, "skill_version": plan.get("skill_version")}])[-100:]
+        "route": route_name, "skill_version": plan.get("skill_version"),
+        "skill_commit": plan.get("skill_commit")}])[-100:]
     return rec
 
 

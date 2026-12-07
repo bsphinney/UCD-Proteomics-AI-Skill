@@ -246,7 +246,7 @@ def main():
         return f"{cmap[os.path.dirname(h)]}/{os.path.basename(h)}"
 
     prefix = container_prefix(a.runtime, a.image, pairs)
-    # QUEUE CHOICE, per DE-LIMP's rule (https://github.com/bsphinney/DE-LIMP/blob/main/docs/QUEUE_SWITCHING.md):
+    # QUEUE CHOICE, per DE-LIMP's rule (https://github.com/bsphinney/UCD-Proteomics-AI-Skill/blob/main/docs/hive-queue-switching.md):
     #   step 2 is an ARRAY -- embarrassingly parallel and idempotent, so preemption
     #     costs one task's work. It is also the step the per-user CPU cap on the
     #     priority queue throttles, so send it to publicgrp/low when low has capacity.

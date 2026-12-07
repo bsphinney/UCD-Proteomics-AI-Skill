@@ -417,7 +417,7 @@ everything:
   as targets, and the majority still holds: over all 21,044 entries of the Sep-2025 MRS
   human+contaminant file, OX=9606 is on 20,814 (98.9%). That file itself **does** tag its 381
   contaminants `Cont_`; its defect is the 153 of them identical to human proteins (superseded by
-  `MRS/UP000005640_9606_plus_universal_contam_2026-09.fasta`, https://github.com/bsphinney/DE-LIMP/blob/main/docs/HPC_PATHS.md).
+  `MRS/UP000005640_9606_plus_universal_contam_2026-09.fasta`, https://github.com/bsphinney/UCD-Proteomics-AI-Skill/blob/main/docs/hpc-paths.md).
 - **Nothing is claimed when the file can't answer.** If no taxon reaches 95%, the headers carry
   no `OX=`, the file isn't readable, or the search read two FASTAs, organism (and for the last
   two, the database) stays blank, and `organism_unresolved` says why.

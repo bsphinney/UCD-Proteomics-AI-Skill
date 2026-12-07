@@ -4,6 +4,36 @@ Changes to the UC Davis Proteomics Core pipeline skill (`ucdavis-proteomics-core
 The entries before 2.15 were written in the DE-LIMP repository
 (https://github.com/bsphinney/DE-LIMP), whose CHANGELOG also holds the DE-LIMP app's own entries.
 
+## [Skill 2.17.0] — 2026-12-07
+
+2.17.0 saves session results to UC Davis Box when HIVE cannot be reached, lets client reports show the HeLa standards and blanks run around the samples, checks each acquisition session of a long project against its own QC runs, and records the exact git commit of the skill that ran. It fixes the search comparison's handling of Sage's peptide-level report, delivery of a joint session made before staging, and an empty transcript copy. It changes no search parameter and no statistical method.
+
+### What the client sees
+- **An Instrument QC paragraph may appear in the report.** The report writer now gets the QC standards and blanks run before, between and after the samples (labelled "HeLa digest standard" when the run name says HeLa, otherwise "QC standard"), with each one's precursor count (PSMs for DDA) and its distance in time from the samples, and is asked to say whether the standards held steady. When low-signal samples sit between steady standards, the report may say this points to those samples' material rather than the instrument. QC run names never appear. With no standard within 7 days of the samples, no QC paragraph is written. The QC check's verdict, IPS scores, the 30-day comparison and any delivery hold stay staff-only (`CLIENT_MAY_SEE_IPS` and `CLIENT_MAY_SEE_VERDICT` in `qc_bracket.py`, both off).
+- **A search comparison that includes Sage says what Sage's numbers are.** Sage's adapted report is one row per peptide; `compare_searches.py` treated those rows as overlapping protein groups and kept the largest, then compared its CV with protein-level values. It now reads the report's declared quantity level, collapses peptide rows explicitly, labels the quantity "Highest-peptide intensity", and warns, in the tables and in the HTML comparison report, that its CV and intensity agreement are not comparable with protein-level (MaxLFQ-type) quantities. Comparisons without a peptide-level report are unchanged.
+- **The reproducibility bundle names the skill's git commit.** `environment/skill.txt`, `run_manifest.json`, `REPRODUCE.md` and the run record now give the commit of the skill copy that ran (from the HIVE checkout, or from Claude Code's plugin record on a laptop), and say when the skill folder had uncommitted changes. An outside replay of an earlier analysis could not pin the code from the version number alone.
+
+### For staff
+- **When HIVE cannot be reached, results go to UC Davis Box.** New `scripts/box_save.py`. When a session is finished, or its copy to HIVE fails, on a computer with a HIVE login and HIVE not answering, the session's results are saved to the shared Box folder "Proteomics Core - skill results/<session>" through Box Drive, and the skill says so. Saved: reports, tables, figures, Methods, the reproducibility bundle, `session.json`, `input/` and `logs/` (not the conversation copy). Not saved: raw files, search output folders (except each search's small `search_provenance.json`), `.quant` files, libraries and links. Each saved session carries a manifest (size, SHA-256 and SHA-1 per file) and `PENDING_HIVE_SYNC.txt`.
+  - With Claude's Box connector, the agent then confirms that each file reached Box's servers (size and SHA-1, rechecked every 2 minutes for about 10 minutes) and records `BOX_CONFIRMED.json` or `BOX_NOT_CONFIRMED.json`. Without it, the skill says the upload is unconfirmed and to check that Box Drive shows it is up to date.
+  - `box_save.py sync-to-hive` copies a pending session to HIVE when HIVE is back, checks every file there, and writes `HIVE_SYNCED.txt`; it stops and lists the files if HIVE already holds different content. Nothing is deleted from Box.
+  - Each person needs Box Drive and access to the shared folder (the director shares it in Box). A session never fails because of Box.
+- **The QC check brackets each acquisition session separately.** A new session starts after more than 3 days between files on one instrument (`CLUSTER_GAP_DAYS`, `--cluster-gap-days`), so an overnight queue or a weekend stays one. Each session is judged against its own QC runs before, during and after; QC runs between sessions are not judged; the verdict is the worst session's. Before, a project acquired in March and October was judged over every QC run in between, giving a false CONCERN that held a delivery, with a 47 KB summary. A single session gives the same result as before.
+- **`deliver` accepts a joint session made before staging,** when the session names this submission, every submission it names has a valid stage record, and every raw file it searched is in one of those records. Otherwise it refuses and names the missing submission or file. `--force` is no longer needed for this case. The delivery record says which records covered the files.
+- **`locate`, `stage` and `deliver` no longer swallow the rest of an ssh script.** Their `srun` now gets no standard input.
+- **`save_transcript.py` no longer writes an empty transcript.** After switching to a second session with `--remember`, a save before anything new was said wrote a 0-byte copy; it now saves nothing and says to save again after the next exchange.
+- **The DE-LIMP documents the skill relies on now live in this repository** (`docs/hive-queue-switching.md`, `docs/hpc-paths.md`, `docs/run-comparator-prompt.md`), and every link and message points there. The open pulldown set-test item moved from DE-LIMP's TODO into `docs/SKILL_OPEN_DEFECTS.md`.
+
+### Tested
+- New tests: `test_box_save` (31), `test_qc_bracket` (10 new), `test_compare_searches_quantity_level`, `test_comparison_report_quantity_level`, `test_deliver_joint`, `test_skill_commit`, and new cases in `test_on_compute` and `test_save_transcript` (the transcript cases fail on 2.16.1's code).
+- GitHub's checks now install scipy, so the two screen-data tests that need it run.
+- The Box connector check was tried on the real shared folder: Box's size and SHA-1 matched the local Box Drive file.
+- Not tested: a real save to Box and copy back to HIVE end to end (HIVE is in maintenance until 2026-12-14); the Box save on Windows (path discovery is tested with simulated paths).
+
+### Not included
+- Searching two raw files that share a name (draft PR #31) waits for a real search on HIVE.
+- The fix for a report nothing identifies being read as DIA-NN's comes in a later release.
+
 ## [Skill 2.16.1] — 2026-12-04
 
 2.16.1 reads Spectronaut reports, names the sample proteins a contaminant entry removed, re-converts an old adapted report instead of describing it as DIA-NN's, and sends the skill's small helper jobs to the free `low` queue when it has room. It changes no search parameter and no statistical method.

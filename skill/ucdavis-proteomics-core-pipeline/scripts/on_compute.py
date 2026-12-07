@@ -296,9 +296,18 @@ def shown(argv):
     return " ".join(shlex.quote(a) for a in ["srun"] + list(argv[1:]))
 
 
-def _exec(argv, srun=False):
+def _exec(argv, srun=False, stdin_null=False):
     sys.stdout.flush()
     sys.stderr.flush()
+    if stdin_null:
+        # srun reads stdin and forwards it to the task: inside an ssh heredoc script it swallowed
+        # the rest of the script, so later lines silently never ran. The command takes no input.
+        try:
+            fd = os.open(os.devnull, os.O_RDONLY)
+            os.dup2(fd, 0)
+            os.close(fd)
+        except OSError:
+            pass
     if srun:
         os.environ[REEXEC_ENV] = "1"     # srun passes it on: nothing under it is sent again
     try:
@@ -310,7 +319,8 @@ def _exec(argv, srun=False):
 
 def ensure_compute_node(why, minutes=DEFAULT_MINUTES, mem=DEFAULT_MEM, cpus=1,
                         preemptible_ok=False, argv=None, script=None, partition=None,
-                        account=None, qos=None, session=None, no_preempt=None):
+                        account=None, qos=None, session=None, no_preempt=None,
+                        stdin_null=False):
     """First thing in a script whose work does not belong on a login node: there, replace this
     process with the same command under srun (never returns). Anywhere else, return. `script`
     (the caller's __file__): only when that script IS this process's program -- a test or
@@ -319,7 +329,9 @@ def ensure_compute_node(why, minutes=DEFAULT_MINUTES, mem=DEFAULT_MEM, cpus=1,
     (run_search.py --account ...), used as given, as on_compute.py's own flags are.
     `no_preempt`: the work must not be stopped half way, so never low. None (the default) follows
     `preemptible_ok`: a caller that said its work is restartable takes the Core's default (low,
-    when it has idle CPUs); one that did not stays on a queue that never preempts."""
+    when it has idle CPUs); one that did not stays on a queue that never preempts.
+    `stdin_null`: the srun gets /dev/null as its stdin (a command that reads no input, run from
+    a script: srun would otherwise read, and swallow, the script's own input)."""
     if no_preempt is None:
         no_preempt = not preemptible_ok
     if not on_login_node():
@@ -339,7 +351,7 @@ def ensure_compute_node(why, minutes=DEFAULT_MINUTES, mem=DEFAULT_MEM, cpus=1,
     sys.stderr.write(f"[on_compute] {why}: that is work for a compute node, not this login node "
                      f"(HPC@UCD's ucd-hpc rules). Running it there and waiting for it:\n"
                      f"  {shown(line)}\n")
-    _exec(line, srun=True)
+    _exec(line, srun=True, stdin_null=stdin_null)
 
 
 def _usage(msg):
