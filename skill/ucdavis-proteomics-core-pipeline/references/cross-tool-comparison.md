@@ -180,6 +180,15 @@ are replicates; and the comparison assumes protein-group identifiers are compara
 fails if the searches used different FASTAs or inference rules. Then run 11b on the DE output
 to see whether any of it changes which proteins come out significant.
 
+**Peptide-level reports are not protein-level quantities.** Each report says what its numbers
+are (parquet metadata `delimp.quantity.level`). A report that declares `peptide` (the Sage
+adapter's) has one row per peptide and run. `compare_searches.py` collapses those rows to the
+highest peptide per protein and run, says so in `SEARCH_COMPARISON.md` ("Highest-peptide
+intensity"), and warns that this search's CV and its intensity agreement with the other
+searches are not comparable with protein-level (MaxLFQ-type) quantities. Compare identification
+counts, not CV or intensity, across that line. A report that declares nothing is read as
+before, and the "overlapping groups" note stays for real overlaps (isoforms) only.
+
 ## 11c. The cross-tool report (step 11c)
 
 Comparing two search engines on the same raw files is a distinct deliverable from a DE

@@ -305,6 +305,9 @@ reproducibility_log.R (architectural rule 1).
 - Every consumer reads the descriptor, and none branches on "sage".
 - `tests/test_sage_de_describes_itself.py` fails if any of them says "DIA-NN" or "MaxLFQ" for
   a Sage DE.
+- `compare_searches.py` reads the same declaration: it collapses a peptide-level report to the
+  highest peptide per protein and run, labels it "Highest-peptide intensity", and warns that its CV
+  and intensity agreement are not comparable with protein-level quantities.
 
 **Backlog: a real peptide → protein rollup.** Two options:
 - MaxLFQ over the Sage peptide rows (e.g. `iq::maxLFQ` or `limpa`'s own);
