@@ -38,6 +38,9 @@ FAKE_SRUN = r'''#!/usr/bin/env python3
 import json, os, sys
 with open(os.environ["FAKE_SRUN_LOG"], "a") as fh:
     fh.write(json.dumps(sys.argv[1:]) + "\n")
+if os.environ.get("FAKE_SRUN_STDIN_LOG"):      # is its stdin /dev/null?
+    with open(os.environ["FAKE_SRUN_STDIN_LOG"], "a") as fh:
+        fh.write(("null" if os.path.samestat(os.fstat(0), os.stat(os.devnull)) else "open") + "\n")
 if os.environ.get("FAKE_SRUN_ENV_LOG"):
     with open(os.environ["FAKE_SRUN_ENV_LOG"], "a") as fh:
         fh.write(os.environ.get("PROTEOMICS_ON_COMPUTE", "") + "\n")
@@ -526,6 +529,35 @@ class HelperDefaultsToLow(Harness):
                 on_compute.ensure_compute_node("x", argv=["t.py"], preemptible_ok=True,
                                                no_preempt=True)
             self.assertEqual([k["no_preempt"] for k in seen], [False, True, True])
+
+
+class StdinNullCase(Harness):
+    """srun reads stdin: inside an ssh heredoc script it swallowed the rest of the script (stage,
+    locate and deliver run through srun; later lines never ran). Those callers give it /dev/null."""
+
+    def run_through_srun(self, **kw):
+        log = os.path.join(self.d, "stdin.log")
+        self.login_node()
+        code = ("import sys; sys.path.insert(0, %r); import on_compute; "
+                "on_compute.ensure_compute_node('x', argv=['t.py'], %s)"
+                % (SCRIPTS, ", ".join(f"{k}={v!r}" for k, v in kw.items())))
+        r = subprocess.run([sys.executable, "-c", code], input="the rest of the script\n",
+                           capture_output=True, text=True, timeout=60,
+                           env=self.env(FAKE_SRUN_NORUN="1", FAKE_SRUN_STDIN_LOG=log))
+        self.assertTrue(os.path.exists(log), r.stdout + r.stderr)
+        with open(log) as fh:
+            return fh.read().split()
+
+    def test_the_srun_of_stage_locate_deliver_gets_dev_null(self):
+        self.assertEqual(self.run_through_srun(stdin_null=True), ["null"])
+
+    def test_other_callers_keep_their_stdin(self):
+        self.assertEqual(self.run_through_srun(), ["open"])
+
+    def test_core_submission_asks_for_it(self):
+        with open(os.path.join(SCRIPTS, "core_submission.py")) as fh:
+            src = fh.read()
+        self.assertIn("stdin_null=True", src)
 
 
 class SayWhichCase(Harness):

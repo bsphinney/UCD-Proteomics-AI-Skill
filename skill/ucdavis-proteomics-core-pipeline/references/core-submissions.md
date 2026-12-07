@@ -30,13 +30,13 @@ A **high-throughput plate** is a different route: STAN knows its file list
 - 999: 7. `bioshare` — register and share (where the key is)
 - 1035: 8. `email-draft`
 - 1071: Several submissions in one analysis
-- 1118: Core client work with no CoreOmics submission yet (the feedback survey)
-- 1196: Troubleshooting by exit code
-- 1212: The linked-share lesson
-- 1223: Less-used flags
-- 1233: Step 1 for Core staff: where the CoreOmics steps run, and `identify`
-- 1264: 1c. The service run, step by step (step 1c)
-- 1473: 12b. Deliver to the collaborator (step 12b)
+- 1128: Core client work with no CoreOmics submission yet (the feedback survey)
+- 1206: Troubleshooting by exit code
+- 1222: The linked-share lesson
+- 1233: Less-used flags
+- 1243: Step 1 for Core staff: where the CoreOmics steps run, and `identify`
+- 1274: 1c. The service run, step by step (step 1c)
+- 1483: 12b. Deliver to the collaborator (step 12b)
 <!-- /contents -->
 
 ## Why this needs its own script
@@ -1109,7 +1109,17 @@ EOF
    batch: ask staff whether it belongs in the design (SKILL.md step 3).
 5. **Delivery:** `deliver` takes the combined session into the **main** submission's share only.
    For another submission it refuses (exit 2: the session sits under the main one's stage
-   record); never work around that. Ask staff how that submission's people get the results:
+   record); never work around that.
+   **A session made before staging** (not under the main work dir, e.g. under the group's
+   `sessions` folder) is accepted without `--force` when it names its submissions (`init
+   --submission`, which writes them into `session.json`), **every** named submission has its
+   own stage record (`locate` and `stage --apply` for each), and every raw file it searched is
+   in one of those records. Otherwise it is refused, and the message names the submission with
+   no stage record, or the raw files that no record has. `delivery.json` records what was
+   checked (`session_ownership`: "joint session: ... PROT_0807: 6 of 6 staged, PROT_9001: ...").
+   A session that names only one submission is judged as before.
+   `stage`, `locate` and `deliver` run through `srun` on a login node; they now give it no
+   standard input, so they can sit in the middle of a script sent over ssh without `</dev/null`. Ask staff how that submission's people get the results:
    usually the main share's link (the same lab), and its raw data, when wanted, delivered on its
    own (`deliver --summary ~/core/PROT_9001/submission_summary.json --mode raw-only`).
 6. **The board:** one thread per submission, the records in the main one's thread
