@@ -251,5 +251,52 @@ class HookRegistered(unittest.TestCase):
         self.assertIn("Stop", hooks)
 
 
+class StaffUpdateUnasked(Base):
+    """The director's run-don't-ask rule is for Core staff. Anyone else who installed the public
+    skill is asked before their version changes; staff confirmed by staff.core_staff() in the
+    last 30 days are not."""
+
+    def behind(self):
+        return self.make_copy("old", "2.15.1")
+
+    def test_nobody_confirmed_is_asked_first(self):
+        n = self.notice(self.behind())
+        self.assertIn("ask the person", n)
+        self.assertNotIn("without asking", n)
+
+    def test_confirmed_staff_update_without_being_asked(self):
+        sv.record_staff_confirmed("stafflogin", "on the Core staff list")
+        n = self.notice(self.behind())
+        self.assertIn("without asking", n)
+        self.assertNotIn("ask the person", n)
+
+    def test_a_confirmation_older_than_30_days_is_asked_again(self):
+        old = time.time() - 31 * 86400
+        sv.record_staff_confirmed("stafflogin", "on the Core staff list", now=old)
+        self.assertIn("ask the person", self.notice(self.behind()))
+
+    def test_an_unreadable_record_is_asked(self):
+        os.makedirs(self.cache, exist_ok=True)
+        with open(sv.staff_confirmed_path(), "w") as fh:
+            fh.write("not json")
+        self.assertIn("ask the person", self.notice(self.behind()))
+
+    def test_core_staff_records_each_confirmation(self):
+        import staff
+        from unittest import mock
+        with mock.patch.object(staff, "_core_staff_checked",
+                               return_value=("stafflogin", "on the Core staff list", None)):
+            self.assertEqual(staff.core_staff()[0], "stafflogin")
+        self.assertTrue(sv.staff_confirmed())
+
+    def test_a_refusal_records_nothing(self):
+        import staff
+        from unittest import mock
+        with mock.patch.object(staff, "_core_staff_checked",
+                               return_value=(None, None, "not on the list")):
+            staff.core_staff()
+        self.assertFalse(sv.staff_confirmed())
+
+
 if __name__ == "__main__":
     unittest.main()

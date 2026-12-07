@@ -287,6 +287,43 @@ def _checkout_behind(root, refresh):
 # disk); reloading in the middle of one is not.
 RELOAD_TIMING = (" If an analysis is running in this session, they type it after it finishes: a reload mid-analysis runs the later steps on the new version and the earlier ones on the old, and the run's records would mix the two.")
 
+# Who updates without asking. The director's rule (run, don't ask) is for Core staff; anyone
+# else who installed the public skill is asked first, so their version never changes between
+# two analyses unless they chose it. staff.core_staff() -- THE test of Core staff -- can take
+# a HIVE round trip, too slow for every session start, so each time it confirms a person it
+# records that here, and the notice trusts a confirmation from the last STAFF_CONFIRMED_DAYS.
+# No record, an old one or an unreadable one: ask. (The record only changes how this person's
+# own copy is updated; it grants nothing else.)
+STAFF_CONFIRMED_FILE = "core_staff_confirmed.json"
+STAFF_CONFIRMED_DAYS = 30
+
+
+def staff_confirmed_path(cache_dir=None):
+    return os.path.join(os.path.dirname(_cache_path(cache_dir)), STAFF_CONFIRMED_FILE)
+
+
+def record_staff_confirmed(login, how, cache_dir=None, now=None):
+    """Called by staff.core_staff() when it confirms a person. Never raises."""
+    try:
+        p = staff_confirmed_path(cache_dir)
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with open(p, "w", encoding="utf-8") as fh:
+            json.dump({"login": login, "how": how, "at": now if now is not None else time.time()}, fh)
+    except Exception:
+        pass
+
+
+def staff_confirmed(cache_dir=None, now=None):
+    """True when staff.core_staff() confirmed this person in the last STAFF_CONFIRMED_DAYS."""
+    try:
+        with open(staff_confirmed_path(cache_dir), encoding="utf-8") as fh:
+            at = float(json.load(fh).get("at"))
+    except Exception:
+        return False
+    age = (now if now is not None else time.time()) - at
+    return 0 <= age <= STAFF_CONFIRMED_DAYS * 86400
+
+
 def update_notice(here=HERE, plugins_file=None, cache_dir=None, now=None, claude_on_path=None):
     """The notice text, or "" when nothing is to be said (up to date, or the latest release is
     not known). Never raises."""
@@ -334,11 +371,17 @@ def _update_notice(here, plugins_file, cache_dir, now, claude_on_path):
             "claude plugin update %s\n"
             % (running, new, " What is new: " + latest["summary"] if latest["summary"] else "",
                MARKETPLACE, PLUGIN_ID))
+    if claude_on_path and staff_confirmed(cache_dir, now):
+        return head + ("Agent: this person is Core staff and the `claude` CLI is on PATH, so run "
+                       "those two commands yourself now, without asking, then tell the person to "
+                       "type /reload-plugins (only they can).%s Mention this notice in one line "
+                       "before other work, every session until the skill is updated." % RELOAD_TIMING)
     if claude_on_path:
-        return head + ("Agent: the `claude` CLI is on PATH, so run those two commands yourself "
-                       "now, without asking, then tell the person to type /reload-plugins (only "
-                       "they can).%s Mention this notice in one line before other work, every "
-                       "session until the skill is updated." % RELOAD_TIMING)
+        return head + ("Agent: before other work, ask the person in one line whether to update the "
+                       "skill now (it changes the version later analyses run on; each run records "
+                       "its version). If yes, run those two commands yourself, then tell them to "
+                       "type /reload-plugins (only they can).%s If no, do not ask again this "
+                       "session." % RELOAD_TIMING)
     return head + ("Agent: tell the person this in one line before other work, every session "
                    "until the skill is updated.%s" % RELOAD_TIMING)
 
