@@ -60,7 +60,8 @@ jobs:
           key: r-lib-${{ runner.os }}-${{ hashFiles('.github/workflows/skill-checks.yml') }}
       - name: R and Python packages the tests use
         run: |
-          python3 -m pip install --quiet pyarrow
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
+          python3 -m pip install --quiet pyarrow numpy matplotlib
           Rscript -e 'pk <- c("jsonlite","arrow","dplyr","tidyr","statmod","data.table","ggplot2","ggrepel","digest","pheatmap","nanoparquet","BiocManager"); miss <- setdiff(pk, rownames(installed.packages())); if (length(miss)) install.packages(miss)'
           Rscript -e 'bp <- c("limma","limpa"); miss <- setdiff(bp, rownames(installed.packages())); if (length(miss)) BiocManager::install(miss, update = FALSE, ask = FALSE)'
           Rscript -e 'for (p in c("jsonlite","arrow","dplyr","tidyr","statmod","limma","limpa")) if (!requireNamespace(p, quietly = TRUE)) stop("R package missing: ", p); cat(R.version.string, "limma", format(packageVersion("limma")), "limpa", format(packageVersion("limpa")), "\n")'
