@@ -119,7 +119,7 @@ already set up and on a resume (0c); before steps 7 and 12, `--check-update` alo
 ```
 bash scripts/skill_version.sh --session-start [--mode hive_remote]
 ```
-Relay `relay_first` **before any other work**. `ask_update` → ask whether to update now (yes → `bash
+Relay `relay_first` **before any other work**. `ask_update` → ask whether to update now (but when the SessionStart "Skill update available" notice already told you to run the update, just run it; yes → `bash
 scripts/skill_version.sh --update`, `/reload-plugins`, then `--session-start` again, which puts the
 new copy on HIVE; no → record that they declined once the session exists). Ask `ask` when set (never
 put an older copy over a newer one unasked); after any question, run `next` without asking, then

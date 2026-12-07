@@ -17,17 +17,17 @@ jobs** on HIVE — nothing depends on an interactive session staying open.
 - 71: HPC@UCD's `ucd-hpc` skill (anyone on a UC Davis cluster)
 - 97: hive_remote runbook (Claude Code local → HIVE over SSH)
 - 167: Keeping the skill current (hive_remote)
-- 288: Data already on a network drive (check BEFORE any upload)
-- 322: Windows (Git Bash)
-- 343: HIVE host key (first contact)
-- 357: Core staff — submission workflow prerequisites
-- 398: Rebuild on HIVE (non-Core users) — exact steps, no guessing
-- 432: Notes
-- 465: On HIVE: the login node or a compute node (golden rule 3, step 0a)
-- 524: Step 0a: the questions, the check and the modes
-- 603: Step 0: is this skill current? (every conversation)
-- 747: Step 1: locating the raw files
-- 752: Step 1: a path the user gave on a network drive
+- 307: Data already on a network drive (check BEFORE any upload)
+- 341: Windows (Git Bash)
+- 362: HIVE host key (first contact)
+- 376: Core staff — submission workflow prerequisites
+- 417: Rebuild on HIVE (non-Core users) — exact steps, no guessing
+- 451: Notes
+- 484: On HIVE: the login node or a compute node (golden rule 3, step 0a)
+- 543: Step 0a: the questions, the check and the modes
+- 622: Step 0: is this skill current? (every conversation)
+- 766: Step 1: locating the raw files
+- 771: Step 1: a path the user gave on a network drive
 <!-- /contents -->
 
 ## Step 0a asks two questions (Core staff, three) → pick a mode
@@ -240,6 +240,25 @@ three in one SSH call and prints one JSON object: `status`, `local`, `hive`, `re
   - A new install adds the marketplace by its HTTPS URL (`references/install.md`); Claude Code
     probes SSH only for the `bsphinney/UCD-Proteomics-AI-Skill` shorthand. Claude Desktop: **+** → **Plugins**
     → **Manage plugins**.
+
+**The SessionStart update notice (2.18.0).** Staff sat on 2.15.1 for two weeks while 2.16.0 and
+2.16.1 were out: Claude Code updates a plugin only when someone runs the two commands and types
+`/reload-plugins`, and the step-0 check depends on the agent running it. So the plugin's
+SessionStart hook (`hooks/hooks.json`) runs `python3 scripts/skill_version.py --update-notice`
+(the Python reader of the version, `skill_version.py`, extended; no second checker). It reads
+`version` in `.claude-plugin/marketplace.json` on GitHub `main` (3 s limit; the CHANGELOG entry's
+first paragraph only when the version is new), caches the answer 12 h in
+`~/.proteomics-pipeline/update_check.json` (1 h after a failed fetch), and is silent when the skill
+is current, when the latest release is unknown (offline), and never fails the session. Otherwise
+it prints, every session until updated: the running and latest versions, what is new, the two
+commands (`claude plugin marketplace update ucdavis-proteomics-core`, `claude plugin update
+ucdavis-proteomics-core-pipeline@ucdavis-proteomics-core`) and `/reload-plugins`. With the `claude`
+CLI on PATH it tells the agent to run both itself, unasked, then ask the person to type
+`/reload-plugins` (only they can). When `installed_plugins.json` already holds the new version it
+says only to type `/reload-plugins`. A git checkout (the HIVE copy; `skill_commit` says "git
+checkout") is told how many commits it is behind `origin/main` (after a time-limited `git fetch`,
+at most every 12 h) and `git -C <dir> pull --ff-only`. The hook only starts working once a copy
+that has it is loaded, so the update to 2.18.0 itself still comes from step 0 above.
 
 Step 0 also reads the Core's notes, in `/quobyte/proteomics-grp/skill_notes/` (`references/notes.md`).
 
@@ -614,7 +633,7 @@ reload is pending), and prints one JSON object. Act on its fields in this order:
 |---|---|
 | `up_to_date` | `true` only when `--check-update` exited 0 and HIVE's release check is not behind: the one case in which the skill may be called up to date. |
 | `relay_first` | Relay it before any other work (older than `main` or the Core's release; or the `/reload-plugins` line of `reload_needed`). |
-| `ask_update` | Ask whether to update now. Yes → `bash scripts/skill_version.sh --update`, then `/reload-plugins`, then start again. No → record that they declined, once the session exists (below). |
+| `ask_update` | Ask whether to update now (unless the SessionStart notice, below, already told you to run it: then run it). Yes → `bash scripts/skill_version.sh --update`, then `/reload-plugins`, then start again. No → record that they declined, once the session exists (below). |
 | `ask` | A question for the user: HIVE has a newer build the update would not bring here (never put the older copy over it unasked), or HIVE's copy is in use by the user's jobs (put it now or after they finish). |
 | `next` | Run it at once, without asking (`hive_exec.sh --put-skill`: the user's own copy), after any question, then `--session-start` again. |
 | `say` | One line to relay: the move (its sentence comes first), a check that could not run, HIVE's other notes. |
