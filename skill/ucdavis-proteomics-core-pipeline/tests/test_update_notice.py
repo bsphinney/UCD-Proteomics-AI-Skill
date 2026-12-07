@@ -8,6 +8,7 @@ No network: the "GitHub" files are local files read through file:// URLs, and th
 """
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -130,9 +131,14 @@ class PluginCopy(Base):
         self.assertEqual(self.notice(os.path.join(root, "scripts")), "")
 
     def test_main_never_raises_and_exits_0(self):
+        # A copy in a plugin-style folder (no .git): run from the repository itself, the notice
+        # rightly reports the checkout as behind origin/main whenever it is (as on a pull
+        # request's CI checkout), which is not what this test is about.
+        here = self.make_copy("cli", "2.15.1")
+        shutil.copy(os.path.join(SKILL, "scripts", "skill_version.py"), here)
         env = dict(os.environ, HOME=self.t)
         env[sv.LATEST_URL_ENV] = "file://" + os.path.join(self.t, "missing.json")
-        r = subprocess.run([sys.executable, os.path.join(SKILL, "scripts", "skill_version.py"),
+        r = subprocess.run([sys.executable, os.path.join(here, "skill_version.py"),
                             "--update-notice"], capture_output=True, text=True, env=env, timeout=30)
         self.assertEqual(r.returncode, 0)
         self.assertEqual(r.stdout.strip(), "")
