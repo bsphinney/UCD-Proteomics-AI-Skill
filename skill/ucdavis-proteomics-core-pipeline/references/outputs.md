@@ -4,18 +4,19 @@ Every run is packaged into a tidy **session directory** so people can find thing
 
 <!-- contents: tests/test_skill_structure.py --toc -->
 **Contents** (section: line)
-- 21: Where the session goes — ask the user
-- 33: Session layout (`session.py`)
-- 336: Re-analysis of the same dataset
-- 367: Comparing analyses (`compare_analyses.R`)
-- 387: 1b. A prior analysis: a new session is fresh (step 1b)
-- 399: 1b. A re-analysis, only when the user asks for one (step 1b)
-- 408: 3b. Creating the analysis session (step 3b)
-- 498: 11. The output-files report (step 11)
-- 519: 11b. A re-analysis: compare to the original (step 11b)
-- 536: Golden rule 16: stay on the standard path; the finish steps always run
-- 556: 12. Finalize the session, and the summary to the user (step 12)
-- 668: Keeping the record of the analysis: the decisions log and the conversation
+- 22: Where the session goes — ask the user
+- 34: Session layout (`session.py`)
+- 337: Re-analysis of the same dataset
+- 368: Comparing analyses (`compare_analyses.R`)
+- 388: 1b. A prior analysis: a new session is fresh (step 1b)
+- 400: 1b. A re-analysis, only when the user asks for one (step 1b)
+- 409: 3b. Creating the analysis session (step 3b)
+- 499: 11. The output-files report (step 11)
+- 520: 11b. A re-analysis: compare to the original (step 11b)
+- 537: Golden rule 16: stay on the standard path; the finish steps always run
+- 557: 12. Finalize the session, and the summary to the user (step 12)
+- 669: 12c. When HIVE cannot be reached: results to UC Davis Box (Core staff)
+- 803: Keeping the record of the analysis: the decisions log and the conversation
 <!-- /contents -->
 
 ## Where the session goes — ask the user
@@ -664,6 +665,140 @@ If `stage` returned a `health_warning`, add it to that line: the search is hande
 FRAN's ingest is stuck (or its code is stale) on FRAN's side.
 
 Core staff, internal work: board.md §3 row "finished".
+
+## 12c. When HIVE cannot be reached: results to UC Davis Box (Core staff)
+
+Decided by the Core director on 2026-12-07 (HIVE maintenance until 2026-12-14). When HIVE is
+down, a finished session's results must not stay only on one laptop. They go to UC Davis Box,
+through the Box Drive folder on the computer, and back to HIVE when it returns. The script is
+`scripts/box_save.py`. It is for Core staff only. Anyone else never hears of it.
+
+**Where they go.** One shared Box folder, named exactly `Proteomics Core - skill results`. The
+director made it and shares it with Core staff, so it appears at the top of their Box Drive
+folder. Each session gets one subfolder, named as the session folder is named. When the session
+lives on HIVE, that is the HIVE session's name. The folder holds client data. Share it only with
+Core staff, in Box. The skill never shares anything, and never prints or logs a file's contents.
+
+**What is saved.** The session's results and the records needed to understand them:
+- the reports, tables and figures (`output/`);
+- the Methods and the reproducibility bundle;
+- README, AGENTS.md and MANIFEST.txt;
+- `input/`: the conditions, FASTA, parameters and raw-file list;
+- `logs/`: the commands, decisions and conversation.
+
+**What is not saved:**
+- raw files anywhere (`.d` folders, `.raw`, `.wiff`, `.mzML`, `.dia` …);
+- symbolic links (`output/raw_data`);
+- the search output folders (`output/search/`, `output/search_*/`, and any folder holding a
+  `search_provenance.json`). Only each one's small `search_provenance.json` is copied;
+- the raw archives staged for a deposit (`output/DATA_SUBMISSION/upload_staging`);
+- what the session zip already leaves out as bulk or scratch (DIA-NN `.quant` files, predicted
+  spectral libraries, caches).
+
+**When the skill uses it.** Two places do it themselves, with no question to staff:
+- `session.py finalize` (step 12), on a computer that is not HIVE;
+- `core_sync.sh --put` (step 1c.7), when it cannot reach HIVE.
+
+Either one calls `box_save.py auto`. It saves only when the session is the Core's (a Core
+submission or internal work, or a computer with the Core's Box folder), HIVE does not answer, and
+Box Drive is there. Otherwise it does nothing and says nothing. It never fails the session. When
+it saves, relay its line (finalize's `box.say`, or core_sync's `[box] …` line) as it is:
+
+> HIVE could not be reached, so this session's results were saved to UC Davis Box instead:
+> "Proteomics Core - skill results/<session>" (<n> files, <size>). The raw files and the search
+> folder were not copied; they stay where they are on this computer. …
+
+Record it with `log_decision.py` (step '12c. Box'). To save by hand, run
+`python3 scripts/box_save.py save <session> [--hive-dest <HIVE session dir>]`. Run it again
+after a change: it updates the Box copy. It never deletes from Box. A file that has left the
+session is kept in Box and listed in the manifest as `left_from_earlier_save`.
+
+**What lands in Box, beside the files:**
+- `box_manifest.json`: every file's size, SHA-256 and SHA-1, who saved it and when, and where it
+  goes back to on HIVE;
+- `PENDING_HIVE_SYNC.txt`: a plain-words note that the session has not gone back to HIVE yet.
+
+**Box Drive missing.** `box_save.py where` says what is wrong, in plain words:
+- no Box Drive: install it (box.com/drive, or from UC Davis IT) and sign in with the UC Davis
+  account;
+- Box Drive but no shared folder: ask the director to share `Proteomics Core - skill results`.
+
+Mac: `~/Library/CloudStorage/Box-Box/`. Windows: `%USERPROFILE%\Box\`, or `<drive>:\Box`. Git
+Bash, Cygwin and WSL are found too. Set `SKILL_BOX_DIR` to the folder for an unusual place.
+
+### Checking the upload with a Box connector
+
+Box Drive uploads in the background, sometimes minutes after the copy. After a save, check that
+the files reached Box's servers, if this conversation has a Box connector (MCP tools named like
+`search_folders_by_name`, `list_folder_content_by_folder_id` and `get_file_details`). The copy
+itself always goes through Box Drive; the connector only reads.
+
+1. Find the shared folder: `search_folders_by_name("Proteomics Core - skill results")`. The search
+   also returns partial matches, such as "Proteomics Core Facility". **Take only the entry whose
+   name is exactly `Proteomics Core - skill results`.** Its id is normally `445015487935`, the same
+   for every collaborator. That id is a hint to check against, never the only way to find it.
+2. List it: `list_folder_content_by_folder_id(<id>, fields=["id","name","type","size","sha1",
+   "modified_at"])`, and take the subfolder named exactly as the session's Box folder (`save`
+   prints it).
+3. List that subfolder the same way, and **every folder under it, by its id**: each folder needs
+   its own listing. When a folder holds more items than the limit, page with `offset` and `limit`
+   (the largest limit is 1000).
+4. Write what you found to a JSON file outside the session, one entry per file, its path relative
+   to the session's Box folder:
+   ```json
+   {"shared_folder_id": "445015487935", "session_folder_id": "<id>",
+    "files": [{"path": "output/Analysis_Report.html", "found": true, "size": 81234,
+               "sha1": "<sha1 from Box>", "id": "<Box file id>"},
+              {"path": "output/tables/DE_dpc_A_vs_B.csv", "found": false}]}
+   ```
+   Leave out the marker files (`box_manifest.json`, `PENDING_HIVE_SYNC.txt` …). A file not
+   listed counts as missing.
+5. Run `python3 scripts/box_save.py confirm '<session's Box folder name>' --result <that file>`.
+   - Exit 0: every file is in Box with the same size and SHA-1, and `BOX_CONFIRMED.json` is
+     written (who, when, counts, the folder ids).
+   - Exit 3: `BOX_NOT_CONFIRMED.json` lists the missing and different files.
+   - Exit 2: the JSON was refused, and it says why. Fix it and run confirm again.
+6. Not confirmed: Box Drive may still be uploading. Wait 2 minutes and check again, up to 5 times
+   (about 10 minutes in all). Then tell the user which files are still missing.
+
+**No connector** (Claude without one, or another agent: Codex, Gemini CLI and the rest): say
+plainly that the upload could not be confirmed. Tell the user to check, before closing the
+laptop, that the Box Drive icon in the menu bar (Mac) or system tray (Windows) says it is up to
+date.
+
+### Back to HIVE (`box_save.py sync-to-hive`)
+
+When HIVE answers again, run this on a computer with Box Drive and the skill. Running it works
+whether or not the upload was confirmed:
+```
+python3 scripts/box_save.py pending                        # what is waiting
+python3 scripts/box_save.py sync-to-hive [--session '<Box folder name>'] [--to <HIVE folder>]
+```
+For each session with `PENDING_HIVE_SYNC.txt`, it:
+1. reads each file from this computer's session, when that is still here and unchanged, or else
+   from the Box Drive copy, and checks it against the manifest's SHA-256;
+2. puts the files beside the destination on HIVE, through `hive_exec.sh --put`;
+3. checks them again on HIVE, then copies them into the session folder and checks them a third
+   time. A copy over 300 MB is checked by a SLURM job (`hive_exec.sh --job --no-preempt`), not on
+   the login node.
+
+The destination is the HIVE session folder recorded at save time. A session made on a laptop has
+none: give `--to <HIVE folder>`, and it lands in `<folder>/<Box folder name>`.
+
+**It never overwrites.** Suppose HIVE already has a file of that session with different content.
+Then it STOPS for that session (exit 4) and lists the differing files. Nothing is copied, and Box
+stays pending. Identical files are fine. Ask staff which copy is right. Never move or overwrite
+HIVE files yourself.
+
+**On success:**
+- `PENDING_HIVE_SYNC.txt` is replaced by `HIVE_SYNCED.txt`. It says who, when, where, how many
+  files, where they were read from, and whether the Box upload had been confirmed;
+- HIVE's session gets the same record in `logs/box_sync.jsonl`;
+- the Box copy is kept. Delete it in Box by hand, if ever.
+
+**Other exits:**
+- 3: HIVE still cannot be reached. Nothing was changed;
+- 5: a session has no recorded HIVE place. Give `--to`.
 
 ## Keeping the record of the analysis: the decisions log and the conversation
 

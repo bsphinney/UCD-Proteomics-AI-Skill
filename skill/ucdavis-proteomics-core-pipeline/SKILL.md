@@ -444,8 +444,8 @@ numbers, you write the judgement. → cross-tool-comparison.md "11a.", "11c."; o
 scripts/session.py finalize --dir <session> --zip [--call-id <token>]` (in the background on HIVE).
 Relay every `[SKIPPED]` and `[NOTE]` in `MANIFEST.txt`; never run `prepare_upload.sbatch` yourself.
 Summarize, point at `README.html`, say `reproducibility_log.R` is where the code is and a podcast is
-AI-made and unheard; name any `report_issue.sh` records; Core HIVE runs: "handed over, FRAN ingests next pass". A `--faims-split` session finishes once per group:
-search-engines.md "Finishing a FAIMS-split session". → outputs.md "12.". Core staff, internal work: board.md §3 row "finished".
+AI-made and unheard; name any `report_issue.sh` records; Core HIVE runs: "handed over, FRAN ingests next pass". A `--faims-split` session finishes once per group: search-engines.md "Finishing a FAIMS-split session". → outputs.md "12.". Core staff, internal work: board.md §3 row "finished".
+**HIVE down (Core staff):** finalize and `core_sync.sh --put` save the results to UC Davis Box themselves (`box_save.py`): relay their `box.say` / `[box]` line; with a Box connector, check the upload and run `box_save.py confirm`; without one, say it is unconfirmed and to check Box Drive's icon; once HIVE is back, `box_save.py sync-to-hive` → outputs.md "12c. When HIVE cannot be reached".
 
 ### 12b. Deliver to the collaborator (Core submissions)
 Only for a step-1c run. On HIVE, in the background (a Bash timeout of at least 70 minutes), **the dry
