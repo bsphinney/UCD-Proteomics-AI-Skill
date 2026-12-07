@@ -25,6 +25,16 @@ reusable, add a row there instead. A shrinking file is the point.
   confirm it (below).
 Details below.
 
+From the 2.16.1 re-convert of old adapted reports (`readapt_report.py`, #21, 2026-12-04):
+- **A report nothing identifies is still read as DIA-NN's.** An adapted report made before 2.9
+  (Sage, FragPipe, AlphaDIA, Radiant) declares nothing. `run_de.R` now re-converts it when the
+  folder holds the search record or the other engine's output, but a report with neither (copied
+  on its own, or whose metadata cannot be read) proceeds as before, and its DE record and Methods
+  say "MaxLFQ + limma" / "DIA-NN PG.MaxLFQ". Kept on purpose so a DIA-NN report copied without
+  its log still runs. **Consider:** tell the two apart from the report itself (DIA-NN writes
+  columns no adapter writes), or have the Methods say the engine is unrecorded instead of
+  naming DIA-NN. The protein screen already refuses such a report (2.16.1).
+
 From notes-reviewer's final verdict on `feat/skill-2.9-notes` 8e4da34 (SHIP, 2026-09-30), for
 2.9.x:
 - **Two name-rule edge cases (the review's N2/N3)** need the right to rename a note inside its
