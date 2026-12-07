@@ -60,6 +60,7 @@ import sys, os, re, json, glob, shutil, hashlib, argparse, subprocess, platform,
 from fetch_fasta import (KEEP_TARGET_CONTAMINANTS_RULE, MIN_UNIQUE_PEPTIDES, sidecar_state,
                          keratin_sample_recorded, enzyme_arg)
 from skill_version import skill_version, plugin_meta, label as skill_label
+from skill_version import skill_commit, commit_label
 from skill_version import REPOSITORY as SKILL_REPOSITORY
 from safe_write import sha256_file, load_json  # noqa: E402  the ONE chunked sha256
 
@@ -975,6 +976,8 @@ def main():
     skill_info = {
         "name": skill_meta.get("name", "ucdavis-proteomics-core-pipeline"),
         "version": skill_version(),                 # skill_version.py: the one reader
+        # the git commit of the copy that ran (this file's own folder): skill_version.skill_commit
+        "commit": skill_commit(),
         "title": "UC Davis Proteomics Core pipeline",
         "repository": skill_meta.get("repository", SKILL_REPOSITORY),
         "marketplace": "ucdavis-proteomics-core",
@@ -990,11 +993,19 @@ def main():
     open(os.path.join(env_dir, "skill.txt"), "w", encoding="utf-8").write(
         "Produced by the {title} Claude skill.\n\n"
         "Skill:       {name} {shown}\n"
+        "Commit:      {commit_line}\n"
+        "Commit from: {commit_source}\n"
         "Repository:  {repository}\n"
         "Marketplace: {marketplace}\n\n"
         "Installed with:\n  {i0}\n  {i1}\n".format(
             i0=skill_info["install"][0], i1=skill_info["install"][1],
-            shown=skill_label(skill_info["version"]), **skill_info)); ok("skill identity + install")
+            shown=skill_label(skill_info["version"]),
+            commit_line=(skill_info["commit"]["commit"]
+                         + (" (uncommitted changes in the skill folder)"
+                            if skill_info["commit"].get("dirty") else "")),
+            commit_source=skill_info["commit"]["source"]
+            + (": " + skill_info["commit"]["reason"] if skill_info["commit"].get("reason") else ""),
+            **skill_info)); ok("skill identity + install")
 
     # ---- copy inputs ---------------------------------------------------------
     import staff                  # who decided or set a value is staff-only: the bundle says roles
@@ -1661,7 +1672,7 @@ make input drift visible.
 
 {head}
 ## Skill that produced this
-- **{skill_info['title']}** — `{skill_info['name']}` {skill_label(skill_info['version'])}
+- **{skill_info['title']}** — `{skill_info['name']}` {skill_label(skill_info['version'])} (commit {commit_label(skill_info['commit'])}; from {skill_info['commit']['source']})
 - Repository: {skill_info['repository']}
 - This analysis was run by the above Claude skill (in Claude Code / Claude Desktop).
 - Installed with:

@@ -4403,6 +4403,73 @@ def parse_raw_name_map(text: str) -> list:
     return rows
 
 
+def find_record_by_label(label: str) -> tuple:
+    """(record, where) of the stage record of the submission numbered `label` (PROT_####), found
+    in the service tree by its folder name; (None, why) when there is none, it is unreadable, or
+    several service projects claim the label. For a submission a joint session names: no summary
+    of its own is at hand, so the record's own internal_id (or id) must be the label."""
+    hits, damaged = [], []
+    for campus in ("on_campus", "off_campus"):
+        for depth in ("*", os.path.join("*", "*")):
+            for m in glob.glob(os.path.join(service_root(), campus, depth, label, MARKER)):
+                r, bad = _read_stage_record(m)
+                if bad:
+                    damaged.append(bad)
+                elif r and label in (_s(r.get("internal_id")), _s(r.get("id"))):
+                    hits.append((os.path.dirname(m), r))
+    if len(hits) == 1:
+        return hits[0][1], hits[0][0]
+    if len(hits) > 1:
+        return None, "several staged service projects: " + ", ".join(h for h, _ in hits)
+    if damaged:
+        return None, damaged[0]
+    return None, "no stage record found (run `locate` and `stage --apply` for it first)"
+
+
+def joint_session_ownership(session_dir: str, record: dict, raws: set):
+    """session_ownership's second chance, for a session that names several submissions
+    (session.json analysis_for.submissions) and was made before they were staged, so it is not
+    under the work dir and its raw files are more than this submission's. It belongs to this
+    submission when it names it, EVERY named submission has a valid stage record (this one's is
+    `record`), and every raw file it searched is in the union of those records' files. Returns
+    None when the session names no other submission (the caller refuses as before); otherwise
+    (owned, why, left_out) like session_ownership, with `why` naming what was checked; `left_out`
+    is this submission's staged files the session did not search."""
+    try:
+        named = (sibling("session").analysis_for(session_dir) or {}).get("submissions") or []
+    except (OSError, ValueError, AttributeError):
+        named = []
+    named = [_s(x) for x in named]
+    me = _s(record.get("internal_id")) or _s(record.get("id"))
+    if len(named) < 2 or not raws:
+        return None
+    if me not in named:
+        return (False, f"the session names {', '.join(named)}, which does not include {me}", [])
+    covered, missing = {me: {os.path.realpath(f) for f in record.get("files") or []}}, []
+    for label in named:
+        if label == me:
+            continue
+        r, where = find_record_by_label(label)
+        if r is None:
+            missing.append(f"{label} ({where})")
+        else:
+            covered[label] = {os.path.realpath(f) for f in r.get("files") or []}
+    if missing:
+        return (False, "the session names several submissions, but "
+                       + ("these have no usable stage record: " if len(missing) > 1
+                          else "this one has no usable stage record: ") + "; ".join(missing)
+                       + " -- run `locate` and `stage --apply` for each named submission first", [])
+    union = set().union(*covered.values())
+    stray = sorted(raws - union)
+    if stray:
+        return (False, f"the session names {', '.join(named)}, but {len(stray)} of its "
+                       f"{len(raws)} raw file(s) are in none of their stage records, e.g. "
+                       + ", ".join(os.path.basename(f.rstrip("/")) for f in stray[:3]), [])
+    per = ", ".join(f"{k}: {len(raws & v)} of {len(v)} staged" for k, v in covered.items())
+    return (True, f"joint session: its {len(raws)} raw file(s) are the staged files of "
+                  f"{', '.join(named)} ({per})", sorted(covered[me] - raws))
+
+
 def session_ownership(session_dir: str, record: dict) -> tuple:
     """(owned, why, left_out). A session belongs to a submission when it lives under the staged
     work dir, or when every raw file it searched is one of the staged files: exactly those, or a
@@ -4424,6 +4491,9 @@ def session_ownership(session_dir: str, record: dict) -> tuple:
     if raws and raws < staged:
         return (True, f"the session searched {len(raws)} of the {len(staged)} staged files (a subset)",
                 sorted(staged - raws))
+    joint = joint_session_ownership(session_dir, record, raws)
+    if joint is not None:
+        return joint
     foreign = sorted(raws - staged)
     why = (f"the session is not under the staged work dir ({wd}) and its raw_files.txt "
            f"({len(raws)} file(s)) is not a subset of the {len(staged)} staged file(s)")
@@ -5116,7 +5186,9 @@ def cmd_deliver(a) -> int:
                 raise Stop(EXIT_DECIDE, {"error": f"the session does not belong to {label}: {why}",
                                          "hint": "deliver the session made for this submission; to analyse "
                                                  "files that are not staged, add them with `stage --apply` "
-                                                 "first. --force only covers a submission with NO stage "
+                                                 "first. A session that names several submissions "
+                                                 "(session.py init --submission) is accepted once each "
+                                                 "named submission is staged. --force only covers a submission with NO stage "
                                                  "record: it does not bypass this check"})
             ownership = why
             if left_out:
@@ -6184,7 +6256,10 @@ def main(argv=None) -> int:
             on_compute.ensure_compute_node(f"core_submission.py {a.cmd} {why}", minutes=minutes,
                                            mem=mem, preemptible_ok=restartable, script=__file__,
                                            # deliver/stage write into a share: never stopped half way
-                                           no_preempt=not restartable)
+                                           no_preempt=not restartable,
+                                           # inside an ssh heredoc script srun would read, and
+                                           # swallow, the rest of the script
+                                           stdin_null=True)
     try:
         if on_hive():
             # every subcommand that runs on HIVE: fetch, locate, stage and conditions keep their

@@ -1570,5 +1570,57 @@ class CheckFlag(Env):
         self.assertFalse(os.path.exists(self.cfg))
 
 
+class EmptySliceAfterSwitch(Segments):
+    """One conversation drove two sessions. After `--remember` moved it to the second, that
+    session's part is EMPTY until something is said: save_transcript wrote a 0-byte <id>.jsonl
+    (and, for HIVE, put it and then reported "not found (or empty) ... after the put"). Now it
+    says so and writes nothing; once there is a message, the copy is that part and not empty."""
+
+    def two_sessions(self):
+        a, b = self.sess("PROT_9801"), self.sess("PROT_9802")
+        self.lines.append(LOAD)
+        self.add(("user", "For PROT_9801, go."), ("assistant", "started A"))
+        self.cli(a)                                       # records A, saves its part
+        self.cli(b, "--remember")                         # the conversation moves to B: no talk yet
+        return a, b
+
+    def test_a_local_save_of_an_empty_part_writes_nothing_and_says_why(self):
+        a, b = self.two_sessions()
+        rc, out = self.cli(b)
+        self.assertIn("empty so far", out.get("skipped", ""), out)
+        self.assertFalse(os.path.exists(os.path.join(b, "logs", "conversation", SID + ".jsonl")))
+        self.add(("user", "Now PROT_9802."), ("assistant", "started B"))
+        rc, out = self.cli(b)
+        self.assertIn("saved", out, out)
+        p = os.path.join(b, "logs", "conversation", SID + ".jsonl")
+        self.assertGreater(os.path.getsize(p), 0)
+        with open(p, encoding="utf-8") as fh:
+            text = fh.read()
+        self.assertIn("started B", text)
+        self.assertNotIn("started A", text)
+
+    def test_a_hive_save_of_an_empty_part_puts_nothing_there(self):
+        fake = os.path.join(self.d, "hive_exec.sh")
+        with open(fake, "w") as fh:
+            fh.write(Hive.FAKE)
+        a = self.sess("PROT_9801")
+        remote = os.path.join(self.d, "hive_session_b")
+        os.makedirs(remote)
+        self.lines.append(LOAD)
+        self.add(("user", "For PROT_9801, go."), ("assistant", "started A"))
+        self.cli(a)
+        with mock.patch.dict(os.environ, {"SKILL_HIVE_EXEC": fake}):
+            self.cli("--hive", remote, "--remember")
+            rc, out = self.cli("--hive", remote)
+            self.assertIn("empty so far", out.get("skipped", ""), out)
+            self.assertFalse(os.path.exists(os.path.join(remote, "logs", "conversation")),
+                             "nothing is put on HIVE for an empty part")
+            self.add(("user", "Now the second session."), ("assistant", "started B"))
+            rc, out = self.cli("--hive", remote)
+        self.assertTrue(out.get("hive"), out)
+        p = os.path.join(remote, "logs", "conversation", SID + ".jsonl")
+        self.assertGreater(os.path.getsize(p), 0)
+
+
 if __name__ == "__main__":
     unittest.main()

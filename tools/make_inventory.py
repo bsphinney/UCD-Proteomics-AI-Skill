@@ -44,9 +44,10 @@ GROUPS = (
      (r"^SKILL\.md$", r"^\.claude-plugin/", r"^hooks/")),
     ("Staff only",
      "Used by UC Davis Proteomics Core staff only: the project board, notes from the Core, the QC "
-     "runs around a project, who may sign a decision, and Claude-to-Claude work in Slack.",
+     "runs around a project, who may sign a decision, Claude-to-Claude work in Slack, and saving "
+     "results to the Core's Box folder while HIVE cannot be reached.",
      (r"/board", r"/notes\.", r"/staff\.py$", r"/core_admins\.txt$", r"/qc_bracket\.py$",
-      r"/qc-bracket\.md$", r"/slack[-_]", r"/coreomics_key_to_hive\.sh$")),
+      r"/qc-bracket\.md$", r"/slack[-_]", r"/coreomics_key_to_hive\.sh$", r"/box_save\.py$")),
     ("Setup and tools",
      "Installing the toolchain and the pinned engines, checking the environment, and keeping the "
      "skill current.",

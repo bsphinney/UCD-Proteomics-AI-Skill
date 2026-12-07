@@ -206,7 +206,7 @@ class ScreenData(unittest.TestCase):
         self.assertNotIn("run_stats", {s["block"] for s in m["skipped"]})
         self.assertIn("Precursors.Identified", m["run_stats"][m["samples"][-1]])
 
-    @unittest.skipIf(np is None, "needs numpy")
+    @unittest.skipIf(np is None, "needs numpy and scipy")
     def test_values_match_delivered(self):
         r = self.record("P00001")
         self.assertEqual(len(r["values"]["protein"]), 9)
@@ -839,7 +839,7 @@ class ScreenData(unittest.TestCase):
         self.assertAlmostEqual(r["detection"]["pf_obs"][p][j],
                                1 / (1 + math.exp(-(b0 + b1 * r["precursors"][p]["log2"][j]))), places=3)
 
-    @unittest.skipIf(np is None, "needs numpy")
+    @unittest.skipIf(np is None, "needs numpy and scipy")
     def test_weights_from_the_fit(self):
         w = self.record("P00001")["weights"]
         np.testing.assert_allclose(w["w"], self.vooma_weights["P00001"], rtol=1e-6)   # set_test_inputs.rds weights$independent
