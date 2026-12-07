@@ -3,7 +3,7 @@
 
 Synthetic only: a temp "Box" folder through SKILL_BOX_DIR, a temp "HIVE" (a fake hive_exec.sh that
 runs commands and copies here), never the real Box folder or HIVE. Covers: what is copied and what
-is not (no raw files, no search folder), the manifest's checksums, the PENDING marker, a re-save,
+is not (no raw files, no search folder, no conversation copies), the manifest's checksums, the PENDING marker, a re-save,
 Box Drive's place on each platform (Windows, Git Bash, Cygwin, WSL simulated), the plain message
 when Box Drive or the shared folder is missing, the hook (auto) in each case, the Box connector
 check (confirm), and sync-to-hive: the happy path, reading from Box when the local copy is gone,
@@ -170,6 +170,28 @@ class WhatGoesToBox(Base):
                 self.assertTrue(rel.endswith("search_provenance.json"), rel)
         self.assertTrue(any("raw MS files" in k for k in res["excluded"]))
         self.assertTrue(any("search output folders" in k for k in res["excluded"]))
+
+    def test_conversation_copies_stay_out_decisions_go_in(self):
+        """The director chose session results only, not conversation transcripts: nothing
+        save_transcript.py writes (logs/conversation/: <id>.jsonl, conversation.md, index.json)
+        goes to Box; the rest of logs/ does."""
+        import save_transcript
+        self.assertEqual(save_transcript.CONV_DIR.replace(os.sep, "/"), box_save.CONVERSATION_DIR)
+        conv = box_save.CONVERSATION_DIR
+        for rel in (conv + "/0f3c2a9e-1111-2222-3333-444455556666.jsonl",
+                    conv + "/" + save_transcript.READABLE, conv + "/" + save_transcript.INDEX):
+            self.write(self.sess, rel, "a conversation")
+        self.write(self.sess, "logs/decisions.json", "{}")
+        self.write(self.sess, "logs/qc_bracket.json", "{}")
+        res = self.saved()
+        got = self.box_files(os.path.basename(res["box_folder"]))
+        self.assertEqual([r for r in got if "conversation" in r], [])
+        for rel in ("logs/decisions.md", "logs/decisions.json", "logs/commands.log",
+                    "logs/qc_bracket.json"):
+            self.assertIn(rel, got)
+        man = load(os.path.join(res["box_folder"], box_save.MANIFEST))
+        self.assertFalse(any("conversation" in rel for rel in man["files"]))
+        self.assertEqual(res["excluded"][box_save.EXCLUDED_LABELS["conversation"]], 3)
 
     def test_manifest_checksums_and_pending_marker(self):
         res = self.saved("--hive-dest", "/quobyte/example/2026-12-08_Test_Study")

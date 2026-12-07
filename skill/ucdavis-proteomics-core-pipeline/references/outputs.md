@@ -16,7 +16,7 @@ Every run is packaged into a tidy **session directory** so people can find thing
 - 537: Golden rule 16: stay on the standard path; the finish steps always run
 - 557: 12. Finalize the session, and the summary to the user (step 12)
 - 669: 12c. When HIVE cannot be reached: results to UC Davis Box (Core staff)
-- 803: Keeping the record of the analysis: the decisions log and the conversation
+- 807: Keeping the record of the analysis: the decisions log and the conversation
 <!-- /contents -->
 
 ## Where the session goes — ask the user
@@ -684,9 +684,13 @@ Core staff, in Box. The skill never shares anything, and never prints or logs a 
 - the Methods and the reproducibility bundle;
 - README, AGENTS.md and MANIFEST.txt;
 - `input/`: the conditions, FASTA, parameters and raw-file list;
-- `logs/`: the commands, decisions and conversation.
+- `logs/`: the commands, the decisions, the expert reviews and the QC records. The conversation
+  is not included.
 
 **What is not saved:**
+- the analysis conversation: `logs/conversation/` and everything `save_transcript.py` writes
+  there (`<id>.jsonl`, `conversation.md`, `index.json`). The director chose session results only,
+  not conversation transcripts. It stays in the session where it is;
 - raw files anywhere (`.d` folders, `.raw`, `.wiff`, `.mzML`, `.dia` …);
 - symbolic links (`output/raw_data`);
 - the search output folders (`output/search/`, `output/search_*/`, and any folder holding a

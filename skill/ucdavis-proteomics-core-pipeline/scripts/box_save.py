@@ -12,8 +12,10 @@ file's contents are ever printed or logged, only names, sizes and checksums.
 
 What is saved: the session's results and the records needed to understand them -- the reports,
 tables, figures, Methods, the reproducibility bundle, README/AGENTS.md, input/ (conditions, FASTA,
-parameters) and logs/. What is NOT saved (results_files() below, the one list): raw files
-anywhere (.d folders, .raw, .wiff, .mzML, .dia ...), symbolic links (output/raw_data), the search
+parameters) and logs/ (decisions, commands, reviews, QC records). What is NOT saved
+(results_files() below, the one list): the analysis conversation (logs/conversation/, all that
+save_transcript.py writes: the director chose session results only), raw files anywhere
+(.d folders, .raw, .wiff, .mzML, .dia ...), symbolic links (output/raw_data), the search
 output folders (output/search/, output/search_*/ and any folder holding a search_provenance.json)
 except each one's small search_provenance.json, the raw archives staged for a deposit
 (output/DATA_SUBMISSION/upload_staging), and what the session zip already leaves out as bulk or
@@ -105,6 +107,8 @@ RAW_DIR_SUFFIXES = (".d",)
 RAW_FILE_SUFFIXES = (".raw", ".wiff", ".wiff2", ".wiff.scan", ".mzml", ".mzml.gz", ".mzxml",
                      ".mzxml.gz", ".dia", ".tdf", ".tdf_bin", ".baf")
 SEARCH_RECORD = "search_provenance.json"
+# save_transcript.CONV_DIR (a test ties the two): the conversation copies, never sent to Box
+CONVERSATION_DIR = "logs/conversation"
 JUNK_NAMES = frozenset((".DS_Store", "Thumbs.db", "desktop.ini", "__pycache__"))
 
 EXCLUDED_LABELS = {
@@ -114,6 +118,8 @@ EXCLUDED_LABELS = {
     "search": "the search output folders (output/search and the like): large, kept where they are "
               "-- each one's search_provenance.json IS copied",
     "staging": "output/DATA_SUBMISSION/upload_staging (raw archives staged for a deposit)",
+    "conversation": "logs/conversation (the analysis conversation, save_transcript.py: the "
+                    "director chose session results only; kept where it is)",
     "bulk": "DIA-NN .quant intermediates and predicted spectral libraries (rebuilt from the "
             "search; kept where they are)",
     "scratch": "scratch files (scratch_files.py: caches, partial writes, stale copies)",
@@ -358,6 +364,9 @@ def results_files(session_dir):
         scratch_files = None
     sdir = os.path.abspath(session_dir)
     staging = os.path.join(sdir, "output", "DATA_SUBMISSION", "upload_staging")
+    # the analysis conversation (save_transcript.py: logs/conversation/ -- <id>.jsonl, index.json,
+    # conversation.md): the director chose session results only, not the conversation
+    conversation = os.path.join(sdir, *CONVERSATION_DIR.split("/"))
     keep, excluded = [], {}
 
     def drop(label, n=1):
@@ -386,6 +395,9 @@ def results_files(session_dir):
             elif os.path.abspath(full) == staging:
                 dirs.remove(d)
                 drop("staging", count_tree(full))
+            elif os.path.abspath(full) == conversation:
+                dirs.remove(d)
+                drop("conversation", count_tree(full))
             elif _is_search_dir(sdir, root, d):
                 dirs.remove(d)
                 rec = os.path.join(full, SEARCH_RECORD)
