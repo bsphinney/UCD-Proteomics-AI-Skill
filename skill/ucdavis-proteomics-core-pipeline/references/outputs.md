@@ -739,6 +739,10 @@ EOF
     compaction summary is kept only when the copy holds everything before it.
     `--transcript-from-now` starts the copy at init; compaction summaries and other
     whole-conversation entries are then left out of it, because they cover what came before.
+  - **A session the conversation has just moved to has no part yet.** Until something is said
+    there, a save (local or `--hive`) writes nothing and says "this session's part of the
+    conversation is empty so far"; save again after the next exchange. It never leaves an empty
+    `<id>.jsonl` (before this, a HIVE put of one ended "not found (or empty) ... after the put").
   - **Another client mentioned only by name, not by PROT number, before `init` is not detected
     and lands in this analysis's copy. When the conversation has touched another client, always
     use `--transcript-from-now`** (`session.py init … --transcript-from-now`, or
