@@ -46,6 +46,20 @@ import session_docs  # noqa: E402
 import staff  # noqa: E402
 import submission_report as sr  # noqa: E402
 from test_submission_report import FIXTURE, attach_fixture, make_session  # noqa: E402
+import skill_version  # noqa: E402
+
+_CACHE = tempfile.TemporaryDirectory()
+
+
+def setUpModule():
+    # staff.core_staff() records each confirmation for the update notice (skill_version.py):
+    # into a temporary folder here, never the real ~/.proteomics-pipeline.
+    os.environ[skill_version.CACHE_DIR_ENV] = _CACHE.name
+
+
+def tearDownModule():
+    os.environ.pop(skill_version.CACHE_DIR_ENV, None)
+    _CACHE.cleanup()
 
 SURVEY = "https://feedback-ucd-proteomics.azurewebsites.net/"
 STAFF = ("staffexample", "on the Core staff list (a test's)", None)

@@ -315,6 +315,17 @@ def core_staff():
     read; on a laptop HIVE is asked about the account its key logs in as (one hive_exec.sh call).
     Reading /quobyte/proteomics-grp is not enough: not every member of the group is Core staff.
     Fails closed: no usable list is no."""
+    got = _core_staff_checked()
+    if got[0]:
+        try:     # the update notice runs a confirmed staff member's update unasked (skill_version.py)
+            from skill_version import record_staff_confirmed
+            record_staff_confirmed(got[0], got[1])
+        except Exception:
+            pass
+    return got
+
+
+def _core_staff_checked():
     if not _on_hive():
         return _core_staff_on_hive()
     login = _uid_login()
