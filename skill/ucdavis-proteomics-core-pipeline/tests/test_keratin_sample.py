@@ -45,6 +45,7 @@ REPO_CONTAMINANTS = os.path.join(os.path.dirname(os.path.dirname(SKILL)), "conta
 sys.path.insert(0, SCRIPTS)
 sys.path.insert(0, HERE)
 
+import detect_env_json          # noqa: E402
 import fetch_fasta as ff        # noqa: E402
 import make_methods as mm       # noqa: E402
 import make_analysis_html as mah  # noqa: E402
@@ -1158,10 +1159,7 @@ class MethodsReportAndReplay(unittest.TestCase):
 
     def _repro(self, tmp, fasta_info):
         wf = os.path.join(tmp, "wf")
-        env = os.path.join(tmp, "env.json")
-        with open(env, "w") as fh:
-            subprocess.run(["bash", os.path.join(SCRIPTS, "detect_env.sh")], stdout=fh,
-                           stderr=subprocess.DEVNULL, check=True)
+        env = detect_env_json.write_env(os.path.join(tmp, "env.json"))
         subprocess.run([sys.executable, os.path.join(SCRIPTS, "resolve_defaults.py"),
                         "--acquisition", "DIA", "--instrument", "timsTOF HT",
                         "--organism-taxid", "9606", "--env", env, "--dest", wf],

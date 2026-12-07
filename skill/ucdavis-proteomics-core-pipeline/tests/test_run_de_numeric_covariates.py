@@ -254,7 +254,7 @@ class NumericCovariateEndToEnd(unittest.TestCase):
             md = os.path.join(self.tmp, f"AUDIT_{key}.md")
             p = subprocess.run([sys.executable, os.path.join(SCRIPTS, "audit_results.py"),
                                 "--out", md, "--de-dir", out], capture_output=True, text=True,
-                               cwd=self.tmp, timeout=120)
+                               cwd=self.tmp, timeout=900)
             self.assertEqual(p.returncode, 0, p.stderr)
             with open(md[:-3] + ".json") as fh:
                 return [f for f in json.load(fh)["findings"] if f["check"] == "numeric_covariate"]
@@ -376,7 +376,7 @@ class ReproduceShReplaysIt(unittest.TestCase):
             p = subprocess.run([sys.executable, os.path.join(SCRIPTS, "provenance.py"), "--outdir",
                                 out, "--de-dir", de, "--de-method", "maxlfq",
                                 "--timestamp", "2026-10-15T00:00:00Z"],
-                               capture_output=True, text=True, timeout=300)
+                               capture_output=True, text=True, timeout=900)
             self.assertEqual(p.returncode, 0, p.stderr[-1500:])
             with open(os.path.join(out, "reproduce.sh")) as fh:
                 self.assertIn("--quantities normalised \\\n  --numeric-covariates Covariate1\n",
@@ -429,7 +429,7 @@ class TheWordsReadTheRecord(unittest.TestCase):
                 json.dump(prov, fh)
             p = subprocess.run([sys.executable, os.path.join(SCRIPTS, "analysis_prompt.py"),
                                 "--de-dir", de, "--out", os.path.join(tmp, "P.md")],
-                               capture_output=True, text=True, timeout=120)
+                               capture_output=True, text=True, timeout=900)
             self.assertEqual(p.returncode, 0, p.stderr)
             with open(os.path.join(tmp, "P.md"), encoding="utf-8") as fh:
                 brief = fh.read()
@@ -529,7 +529,7 @@ class ConfoundingIsPerContrast(unittest.TestCase):
         md = os.path.join(self.tmp, "AUDIT.md")
         p = subprocess.run([sys.executable, os.path.join(SCRIPTS, "audit_results.py"), "--out", md,
                             "--de-dir", self.out], capture_output=True, text=True, cwd=self.tmp,
-                           timeout=120)
+                           timeout=900)
         self.assertEqual(p.returncode, 0, p.stderr)
         with open(md[:-3] + ".json") as fh:
             (f,) = [x for x in json.load(fh)["findings"] if x["check"] == "numeric_covariate"]

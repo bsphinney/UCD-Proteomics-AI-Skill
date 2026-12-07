@@ -812,6 +812,7 @@ def _place(names, pairs):
         dlv.setdefault(run_name(d), (a, d))
         if t:                              # input/raw_names.tsv has no paths
             tgt.setdefault(os.path.normpath(t), (a, d))
+            tgt.setdefault(os.path.realpath(t), (a, d))   # the link's target is resolved: /var is /private/var on a Mac
     runs, undecided = {}, []
     for n in names:
         s, rn = cs._s(n).rstrip("/\\"), run_name(cs._s(n))
