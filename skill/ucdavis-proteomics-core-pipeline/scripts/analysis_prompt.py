@@ -85,6 +85,29 @@ def submission_brief(w, source):
     w(sr.render_markdown(rec, (), heading="### The record, as submitted"))
 
 
+def instrument_qc_brief(w, session):
+    """The QC standards and blanks around the samples, which the report MAY give (the Core
+    director, 2026-12), read from qc_bracket.py's record (`reportable`) and worded by
+    qc_bracket.report_brief -- and what stays staff-only (the check's verdict, IPS, the delivery
+    hold). A report once dropped the HeLa standards that showed two low-signal samples were the
+    material, not the instrument, because this brief said the whole check was staff-only."""
+    import qc_bracket
+    path = qc_bracket.record_paths(session)["json"] if session else None
+    rec, why = None, None
+    if not path or not os.path.isfile(path):
+        why = "no logs/qc_bracket.json: step 8e did not run for this project"
+    else:
+        try:
+            with open(path, encoding="utf-8") as fh:
+                rec = json.load(fh)
+        except (OSError, ValueError) as e:
+            why = f"logs/qc_bracket.json could not be read ({type(e).__name__})"
+        if not (isinstance(rec, dict) and str(rec.get("schema", "")).startswith("qc_bracket/")):
+            rec, why = None, why or "logs/qc_bracket.json is not a qc_bracket.py record"
+    for line in qc_bracket.report_brief(rec, why):
+        w(line)
+
+
 def sample_type_brief(w, session):
     """What the samples are, as the user stated it (sample_type.py, the session's one record) --
     or NOT STATED, and never to be guessed. A draft report once named a tissue from an
@@ -368,9 +391,8 @@ def no_de_body(L, a, session, engine, eng_ver, eng_note, acq, embed, failed, fig
     semi_specific_brief(w, folder, a.workflow_manifest)
     if first_pass:
         w(f"- **First-pass report (say this in Overview and Data Quality Notes):** {first_pass}")
-    w("- The instrument's QC check around this project (`logs/qc_bracket.*`) is STAFF-ONLY: "
-      "do not mention its verdict, the QC runs, IPS or that check in this report.")
     w("")
+    instrument_qc_brief(w, session)
     sample_type_brief(w, session)
     if a.submission:
         submission_brief(w, a.submission)
@@ -906,11 +928,10 @@ def main():
       + f". {LOGFC_DIRECTION}" if contrasts else f"- {LOGFC_DIRECTION}")
     w("- The exact, self-describing methods text is in `tables/methods.txt` — do not "
       "contradict it or invent a different pipeline.")
-    # qc_bracket.py's verdict is staff-only (Brett, 2026-10-01): the writer of a client report
-    # must not carry it over from logs/ or from what staff were told
-    w("- The instrument's QC check around this project (`logs/qc_bracket.*`) is STAFF-ONLY: "
-      "do not mention its verdict, the QC runs, IPS or that check in this report.")
     w("")
+    # the QC standards and blanks around the samples: reportable (the Core director, 2026-12);
+    # qc_bracket.py's verdict and IPS stay staff-only (Brett, 2026-10-01)
+    instrument_qc_brief(w, session)
 
     # the sample type, as the user stated it -- or NOT STATED, which forbids a guess
     sample_type_brief(w, session)
