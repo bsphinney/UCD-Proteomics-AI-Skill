@@ -9,12 +9,12 @@ genuine ambiguities.
 - 20: Two ways the user provides conditions
 - 52: The Core LIMS sample sheet
 - 80: A run whose file name holds `--`
-- 91: How mapping works (`collect_conditions.py --map`)
-- 130: The finished metadata
-- 162: Why deterministic matching (not pure LLM)
-- 169: Less-used flags
-- 174: Step 3: collecting the conditions and settling every ambiguity
-- 235: Step 8: check the design against the report; runs left out of the DE
+- 99: How mapping works (`collect_conditions.py --map`)
+- 138: The finished metadata
+- 170: Why deterministic matching (not pure LLM)
+- 177: Less-used flags
+- 182: Step 3: collecting the conditions and settling every ambiguity
+- 243: Step 8: check the design against the report; runs left out of the DE
 <!-- /contents -->
 
 ## Two ways the user provides conditions
@@ -87,6 +87,14 @@ Build the design with the same names: `--rename-dashed-runs` on `--list-runs`, `
 `core_submission.py conditions`. Matching ignores punctuation, so a user's file naming the raw
 name still finds the run. `--validate --against <report>` names any row that still holds the raw
 name (`x_DIA--sampA_S3 -> x_DIA-sampA_S3`).
+
+Different files that share a run name (the same name in two folders) are searched under names of
+their own, the folder that tells them apart before the file name (`plate1__s1`, `plate2__s1`;
+search-engines.md "Repeats in the input list"), with no question asked. Step 2 lists them
+(`shared_run_names`, with `searched_run_name`); `core_submission.py conditions` names them so by
+itself; a design built by hand needs one row per searched name (`--list-runs --from-report`
+after the search shows them). `--validate` names a row that still holds the shared file name
+(`s1 -> plate1__s1, plate2__s1`).
 
 ## How mapping works (`collect_conditions.py --map`)
 Matching is grounded in the actual run names (never guessed):

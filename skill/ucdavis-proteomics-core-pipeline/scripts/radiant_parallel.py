@@ -173,19 +173,35 @@ def main():
     if not files:
         sys.exit(f"{a.raw_list} listed no input files.")
     # a file listed twice is searched once and flagged; different files sharing a run name are
-    # flagged and stop here (check_report_runs: the one rule, as in run_search.py)
+    # flagged and searched under run names of their own, each through a link in
+    # <out>/input_links/ (check_report_runs: the one rule, as in run_search.py) -- or stop here
+    # when no such name can be made, or the links cannot be
     sys.path.insert(0, HERE)
-    from check_report_runs import distinct_inputs, names_stop, repeated_names, repeats_note
+    from check_report_runs import (distinct_inputs, link_target_dirs, make_name_links, names_stop,
+                                   repeated_names, repeats_note, unique_names_note,
+                                   unique_names_plan)
     files, repeats = distinct_inputs(files)
     shared = repeated_names(files)
+    names_plan = unique_names_plan(files, a.out) if shared else {"links": [], "refused": None}
     if repeats or shared:
-        sys.stderr.write(repeats_note(repeats, "radiant_parallel", shared))
-    if shared:
-        sys.exit(names_stop(shared, "radiant_parallel"))
+        sys.stderr.write(repeats_note(repeats, "radiant_parallel", shared,
+                                      {r["original"]: r["run_name"] for r in names_plan["links"]}))
+    if names_plan["refused"]:
+        sys.exit(names_stop(shared, "radiant_parallel", why=names_plan["refused"],
+                            now="Nothing was generated."))
     bad = [f for f in files if f.rstrip("/").lower().endswith(".d")]
     if bad:
         sys.exit("Radiant cannot read Bruker .d — convert to mzML or use DIA-NN/diaTracer.\n"
                  f"  offending: {bad}")
+    if names_plan["links"]:
+        try:
+            linked = make_name_links(names_plan["links"])
+        except (OSError, ValueError) as e:
+            sys.exit(names_stop(shared, "radiant_parallel",
+                                why=f"the links could not be made ({type(e).__name__}: {e})",
+                                now="Nothing was generated."))
+        sys.stderr.write(unique_names_note(names_plan, "radiant_parallel"))
+        files = [linked.get(f, f) for f in files]
 
     out = os.path.abspath(a.out)
     D = os.path.join(out, "radiant_parallel")
@@ -238,6 +254,10 @@ def main():
     for i, d in enumerate(sorted(dirs)):
         cmap[d] = f"/mnt/in{i}"
         pairs.append((d, cmap[d]))
+    # An input that is a link -- a shared-name file's in <out>/input_links/, or the user's own --
+    # resolves inside the container only if the folder it points to is there too, at the SAME
+    # path (a link holds the host path of its target): bound as itself.
+    pairs += [(t, t) for t in link_target_dirs(files)]
     pairs.append((results, "/mnt/results"))
     cres = "/mnt/results"
 
@@ -369,6 +389,9 @@ def main():
     print(json.dumps({
         "mode": "radiant_parallel_3step",
         "n_files": n,
+        # different files that share a run name, each searched through a link under a run name
+        # of its own (check_report_runs.unique_names_plan)
+        "unique_run_names": names_plan["links"],
         "scripts": scripts,
         "cpu_hours_reserved": cpu["cpu_hours_reserved"],
         "gpu_hours_reserved": cpu["gpu_hours_reserved"],

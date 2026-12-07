@@ -11,17 +11,17 @@ DE-input contract.
 - 214: Licensing — pick a commercial-OK engine for non-academic users
 - 236: Public program sources (anyone, any OS — cite these for non-Core / external users)
 - 259: Per-engine invocation & output adapter (`run_search.py`)
-- 1040: Finishing a FAIMS-split session
-- 1060: The adapters are the test surface
-- 1067: Less-used flags
-- 1086: 2. Detect acquisition + instrument (step 2)
-- 1186: 4a. DIA: the three routes (step 4a)
-- 1224: 4c. DDA: the routes (step 4c)
-- 1306: 7. Running the search: the command, `--` paths, keratin (step 7)
-- 1342: 7. Radiant + Fulcrum in the pipeline (step 7)
-- 1384: 7. Licensing, AlphaDIA, chromatograms and DIA-NN settings (step 7)
-- 1418: 7. On a cluster: submitting, Sage conversion and the LFQ gate (step 7)
-- 1476: 7. After submitting: the DE contract and the conversation (step 7)
+- 1057: Finishing a FAIMS-split session
+- 1077: The adapters are the test surface
+- 1084: Less-used flags
+- 1103: 2. Detect acquisition + instrument (step 2)
+- 1203: 4a. DIA: the three routes (step 4a)
+- 1241: 4c. DDA: the routes (step 4c)
+- 1323: 7. Running the search: the command, `--` paths, keratin (step 7)
+- 1359: 7. Radiant + Fulcrum in the pipeline (step 7)
+- 1401: 7. Licensing, AlphaDIA, chromatograms and DIA-NN settings (step 7)
+- 1435: 7. On a cluster: submitting, Sage conversion and the LFQ gate (step 7)
+- 1493: 7. After submitting: the DE contract and the conversation (step 7)
 <!-- /contents -->
 
 ## Acquisition detection (`detect_acquisition.py`)
@@ -420,10 +420,27 @@ Every job is held to the same contract as the 5-step chain
 - **Repeats in the input list are flagged, for every engine** (`check_report_runs`). The same
   file listed more than once is searched **once** and recorded in `search_provenance.json`
   `repeated_paths` (with the count), which the analysis report shows. Different files that share
-  a run name are flagged (`repeated_names`) and **stop the search before it is written**: DIA-NN
-  names a run by its file name without the folder, so `/plate1/s1.raw` and `/plate2/s1.raw`
-  would be one `Run`, and Sage converts both to one mzML name. Give one another name, or search
-  them separately.
+  a run name are flagged (`repeated_names`) and **each is searched under a run name of its
+  own**: given as they are, DIA-NN names a run by its file name without the folder, so
+  `/plate1/s1.raw` and `/plate2/s1.raw` would be one `Run` (in the 5-step chain, two array tasks
+  writing one `.quant`), and Sage would convert both to one mzML name. So `run_search.py`
+  (every engine), `diann_parallel.py` and `radiant_parallel.py` link each into
+  `<out>/input_links/` under `<folder>__<file name>` — `plate1__s1.raw`, `plate2__s1.raw` — and
+  hand the engine the links. The label is the fewest trailing folders that tell the files apart
+  (`A__mar25__x.raw` when both parents are `mar25`), each made of letters, digits and `_` only;
+  two formats in one folder add the extension (`raw_d__s1.d`, `raw_raw__s1.raw`). Only those
+  files change: every other run keeps its name exactly. The rule is
+  `check_report_runs.unique_run_names`, the same for the list stages (`searched_run_names` in
+  the HT manifest and `locate`), step 2 (`shared_run_names`), `core_submission.py conditions`,
+  and a replay of the same list. Recorded in `search_provenance.json` `unique_run_names` (each
+  file as given, its link, the file it points to, and the run name), which the analysis report
+  shows; the report check and conditions.csv use the new names. Each link points at the file's
+  real path, so a container route needs the link's folder and that one: Radiant's and the
+  ProteoWizard conversion's binds, derived from the inputs, bind both (the target at its own
+  path); DIA-NN's and AlphaDIA's containers have fixed binds (`/quobyte` on HIVE), which the
+  search folder and the raw data already had to be inside. The search
+  still stops, naming the files, when no unique name can be made (folder names that are equal
+  once made safe) or the links cannot be made (a `--out` that takes no links).
 - **The cfg is spliced into the search command by the chain's reader and quoting.** The
   library job hands DIA-NN the cfg with `--cfg`; the search job's flags come from
   `diann_parallel.cfg_tokens()` and `bash_flags()`, the same functions every chain step uses

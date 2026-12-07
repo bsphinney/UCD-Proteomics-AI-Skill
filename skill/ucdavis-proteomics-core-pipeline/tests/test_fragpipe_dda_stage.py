@@ -243,12 +243,17 @@ class Stage(StageHarness):
         self.assertNotIn("no_mono", text)
         self.assertNotIn("[fragpipe] mono", text)
 
-    def test_two_inputs_with_one_file_name_are_refused(self):
+    def test_two_inputs_with_one_file_name_are_staged_under_names_of_their_own(self):
+        """Before 2.11 they were refused (one stage name for two files); now each reaches the
+        stage through its link named for its folder (check_report_runs.unique_run_names)."""
         other = _write(os.path.join(self.d, "elsewhere", "S1-a.raw"), "another\n")
         p = self.generate(files=[self.files[0], other])
-        self.assertNotEqual(p.returncode, 0)
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
         self.assertIn("S1-a.raw", p.stderr)
-        self.assertFalse(os.path.exists(self.job))
+        with open(os.path.join(self.out, "fragpipe.fp-manifest")) as fh:
+            staged = sorted(os.path.basename(ln.split("\t")[0]) for ln in fh if ln.strip())
+        self.assertEqual(staged, ["elsewhere__S1-a.raw", "raw_data__S1-a.raw"])
+        self.assertEqual(listing(self.raw), self.before)
 
 
 class StageSafety(StageHarness):

@@ -489,10 +489,11 @@ class StaleArtefactTests(unittest.TestCase):
 
 
 class DuplicateRunNameTests(unittest.TestCase):
-    def test_inputs_sharing_a_run_name_are_refused_before_any_job_is_written(self):
+    def test_inputs_sharing_a_run_name_are_searched_under_names_of_their_own(self):
         """DIA-NN names a run by its file name without the folder, so /a/s1.raw and /b/s1.raw
-        collide. That is knowable from the input list, so it must stop generation -- not fail
-        the search after it has used its SLURM hours."""
+        collide. That is knowable from the input list, so it is settled at generation -- not
+        found after the search has used its SLURM hours: before 2.11 it stopped here; now each
+        is searched through a link named for its folder (check_report_runs.unique_run_names)."""
         with tempfile.TemporaryDirectory() as d:
             w = _Workspace(d)
             for sub in ("plate1", "plate2"):
@@ -500,10 +501,11 @@ class DuplicateRunNameTests(unittest.TestCase):
             w.runs = [_write(os.path.join(d, sub, "sample_0.mzML"), "")
                       for sub in ("plate1", "plate2")]
             p = w.generate(*HIGH, check=False)
-            self.assertNotEqual(p.returncode, 0, p.stdout + p.stderr)
+            self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
             self.assertIn("sample_0", p.stderr)
-            self.assertFalse(os.path.exists(w.lib_job))
-            self.assertFalse(os.path.exists(w.search_job))
+            job = _read(w.search_job)
+            for name in ("plate1__sample_0.mzML", "plate2__sample_0.mzML"):
+                self.assertIn(os.path.join(w.out, "input_links", name), job)
 
 
 class ReportCheckTests(unittest.TestCase):
@@ -788,11 +790,13 @@ class ChainRunNameCollisionTests(unittest.TestCase):
     """DIA-NN names a run -- and diann_parallel names its .quant -- by the file name alone, so
     /plate1/s1.d and /plate2/s1.d are ONE Run and TWO array tasks writing one .quant.
 
-    run_search.main() refuses that, but diann_parallel.py is ALSO run directly (its own
-    docstring names that as the way to size the chain by hand), and that route had no check at
-    all. Step 5's backstop did not catch it either: the count was derived per INPUT LINE of
-    file_list.txt, so the single surviving s1.quant was counted once per input and the chain
-    reported "built from all N runs" for a report holding N-1."""
+    run_search.main() searches each under a run name of its own (2.11: a link named for its
+    folder, check_report_runs.unique_run_names), and diann_parallel.py -- ALSO run directly (its
+    own docstring names that as the way to size the chain by hand) -- follows the same rule;
+    before 2.10 that route had no check at all. Step 5's backstop did not catch it either: the
+    count was derived per INPUT LINE of file_list.txt, so the single surviving s1.quant was
+    counted once per input and the chain reported "built from all N runs" for a report holding
+    N-1."""
 
     def _chain(self, d, **kw):
         w = _Workspace(d, cfg_lines=LIBFREE_CFG + ["--window 7"], ext=".d", **kw)
@@ -802,7 +806,7 @@ class ChainRunNameCollisionTests(unittest.TestCase):
         run_search.run_diann_parallel(w.diann, w.cfg, w.runs, w.fasta, w.out, 16, a)
         return w
 
-    def test_diann_parallel_run_directly_refuses_colliding_run_names(self):
+    def test_diann_parallel_run_directly_names_colliding_runs_apart(self):
         with tempfile.TemporaryDirectory() as d:
             w = _Workspace(d, cfg_lines=LIBFREE_CFG + ["--window 7"], ext=".d")
             runs = []
@@ -814,10 +818,12 @@ class ChainRunNameCollisionTests(unittest.TestCase):
                 [sys.executable, os.path.join(SCRIPTS, "diann_parallel.py"),
                  "--diann", w.diann, "--raw", *runs, "--fasta", w.fasta,
                  "--out", out, "--cfg", w.cfg], capture_output=True, text=True)
-            self.assertNotEqual(p.returncode, 0, p.stdout + p.stderr)
+            self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
             self.assertIn("s1", p.stderr)
-            self.assertFalse(os.path.exists(os.path.join(out, "step4_finalpass.sbatch")),
-                             "a chain was written for inputs that share a run name")
+            listed = _read(os.path.join(out, "file_list.txt")).split()
+            # one .quant per array task: two run names, never one written twice
+            self.assertEqual(sorted(os.path.basename(f) for f in listed),
+                             ["plate1__s1.d", "plate2__s1.d"])
 
     def test_step5_counts_quant_files_not_input_lines(self):
         """Two inputs, one .quant they both map to. Counting input lines gives NQ=2 of 2 and

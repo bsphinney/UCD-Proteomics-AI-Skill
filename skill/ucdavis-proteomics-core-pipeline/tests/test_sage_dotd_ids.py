@@ -264,17 +264,24 @@ class MixedInputsIdsOnly(_IdsHarness):
         self.assertEqual(searched, [self.dots[0],
                                     os.path.join(self.out, "mzml", "HeLa_1.mzML"), mz])
 
-    def test_a_dotd_and_a_raw_of_one_run_name_are_refused_on_the_direct_route(self):
-        """(pin) run_search.py stops it first (check_report_runs.repeated_names); the direct
-        mzml_plan test below is the one L7R-F8 changes."""
-        twin = os.path.join(self.d, "raw", os.path.basename(self.dots[0])[:-2] + ".raw")
+    def test_a_dotd_and_a_raw_of_one_run_name_are_searched_apart_on_the_direct_route(self):
+        """(pin) run_search.py names them apart first (check_report_runs.unique_run_names: one
+        folder, so the label carries the format); the direct mzml_plan test below is the one
+        L7R-F8 changes, and stays the backstop."""
+        stem = os.path.basename(self.dots[0])[:-2]
+        folder = os.path.basename(os.path.dirname(self.dots[0]))
+        twin = os.path.join(os.path.dirname(self.dots[0]), stem + ".raw")
         with open(twin, "wb") as fh:
             fh.write(b"\0")
         job = os.path.join(self.d, "sage_job.sh")
         p = self.run_ids("--sbatch", job, files=[self.dots[0], twin])
-        self.assertNotEqual(p.returncode, 0, p.stdout)
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
         self.assertIn("share a run name", p.stderr)
-        self.assertFalse(os.path.exists(job))
+        with open(job) as fh:
+            text = fh.read()
+        links = os.path.join(self.out, "input_links")
+        self.assertIn(os.path.join(links, f"{folder}_d__{stem}.d"), text)
+        self.assertIn(os.path.join(self.out, "mzml", f"{folder}_raw__{stem}.mzML"), text)
 
     def test_mzml_plan_keys_its_duplicate_check_on_the_run_name(self):
         """L7R-F8: run1.d is searched as run1.d and run1.raw as run1.mzML -- different file

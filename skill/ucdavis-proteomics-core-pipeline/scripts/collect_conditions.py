@@ -55,6 +55,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from core_submission import HT_TAIL, TIMS_NAME, match_space, token_pattern  # noqa: E402
 # The name a run whose file name holds '--' is searched under (run_search.py --rename-dashed-runs).
 from check_report_runs import RENAME_DASHED_FLAG, renamed_dashed_name  # noqa: E402
+# The separator in the run name a file that shares its name with another is searched under.
+from check_report_runs import SHARED_NAME_SEP  # noqa: E402
 
 COV_COLS = ["Batch", "Covariate1", "Covariate2"]
 # "unique id" / "sample id": the Core LIMS export (PROT_####.samples.<date>.xlsx: internal_id,
@@ -1089,6 +1091,19 @@ def validate(meta_path, report_path, excluded=()):
                             + "; ".join(f"{m} -> {n}" for m, n in renamed)
                             + f" -- set File.Name to the searched name (collect_conditions.py "
                               f"--map ... {RENAME_DASHED_FLAG} writes it)")
+        # a design built from the file names of runs that shared one: the search ran each under a
+        # run name of its own, <folder>__<name> (check_report_runs.unique_run_names)
+        shared = sorted((m, sorted(r for r in report_runs if r.endswith(SHARED_NAME_SEP + m)))
+                        for m in extra)
+        shared = [(m, rs) for m, rs in shared if rs]
+        if shared:
+            problems.append(f"{len(shared)} metadata row(s) name a run by its file name, but "
+                            f"different files shared that name and the search ran each under a "
+                            f"run name of its own (its folder before the name): "
+                            + "; ".join(f"{m} -> {', '.join(rs)}" for m, rs in shared)
+                            + " -- one row per searched run, with File.Name set to it "
+                              "(--list-runs --from-report lists them; the search's "
+                              "search_provenance.json unique_run_names maps each to its file)")
         absent = sorted(excl - report_runs)
         if absent:
             problems.append(f"--exclude names {len(absent)} run(s) the report does not have: "

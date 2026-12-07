@@ -113,13 +113,29 @@ samples summed into one column; in the 5-step chain, two array tasks write one `
 Sage converts both to one mzML name. Ways out today: keep one (`locate --reinjections latest`
 for re-injections of one sample), rename one, or search them separately.
 
-**2.11 (option B):** search both under unique run names -- `run_search.py` links each under a
-name that cannot collide (`plate1__s1.d`), searches the links, and records the original path ->
-run name map in `search_provenance.json` and the analysis report; conditions and the report
-check then use the new names. Mind the container routes, whose bind mounts are derived from the
-input paths (the link and its target must both be bound). **`locate --reinjections all` with
-same-named re-injections needs this**: until it lands, such a list hits the clear stop above,
-never a merge.
+**2.11 (option B): implemented on branch `feat/unique-run-names`, not yet run on HIVE.** Every
+engine route (`run_search.py`, and `diann_parallel.py` / `radiant_parallel.py` run directly)
+now links each such file into `<out>/input_links/` under `<label>__<file name>`, the label being
+the fewest trailing folders that tell the group apart (`plate1__s1.d`, `plate2__s1.d`;
+`A__mar25__x.raw` when both parents are `mar25`; two formats in one folder add the extension,
+`raw_d__s1.d`), made of `[A-Za-z0-9_]` only. One rule, `check_report_runs.unique_run_names`,
+pure and deterministic, so the HT manifest and `locate` (`searched_run_names`), step 2
+(`shared_run_names`), `core_submission.py conditions` and a replay name the runs as the search
+does. Only the colliding files are renamed. The map (file as given -> link -> real path -> run
+name) is in `search_provenance.json` `unique_run_names` and the analysis report; the report
+check reads the job's list of links; `collect_conditions.py --validate` points a row still
+holding the shared file name at the new names. Container binds: each link points at the file's
+real path; Radiant (single job and array) binds the link's folder and, at its own path, the
+target's; the ProteoWizard `.d` conversion already bound both; DIA-NN's and AlphaDIA's fixed
+`/quobyte` bind covers both on HIVE. `locate --reinjections all` with same-named re-injections
+now goes through. The old stop stays for the two cases that cannot be fixed this way: folders
+that are equal once made safe, and links that cannot be made (a `--out` that refuses links).
+Tested with synthetic files only (`tests/test_repeated_inputs.py`). **Before this entry is
+closed:** one real search on HIVE with two same-named files in different folders, with DIA-NN
+(single job and the 5-step chain's array: two `.quant`, one per run) and Sage (`.raw` via
+ThermoRawFileParser, and a `.d` through the ProteoWizard container, whose mzML must be named
+after the link), and one container route (Radiant, or DIA-NN in Apptainer), checking that
+`report.parquet` holds both runs under their new names.
 
 ## Sage LFQ with an MS1 offset near its ±5 ppm window: gated in 2.10, not re-run automatically (backlog)
 

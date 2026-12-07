@@ -1142,8 +1142,24 @@ class TestReinjections(unittest.TestCase):
         self.assertIn(twin, self.files_txt())
         g = gates(out)["repeated_names"]
         self.assertEqual(g["status"], "WARN")
-        self.assertIn("run_search.py stops before searching them as given", g["detail"])
+        self.assertIn("run_search.py searches each through a link under that run name",
+                      g["detail"])
         self.assertEqual(sorted(g["names"][0]["paths"]), sorted([self.first["RJ1"], twin]))
+        name = os.path.basename(twin)[:-2]
+        self.assertEqual(g["searched_run_names"], {self.first["RJ1"]: f"mar25__{name}",
+                                                    twin: f"apr25__{name}"})
+        # 2.11: conditions names each by the run name it is searched under -- one row a run,
+        # never the two merged under the file name -- and both are the sample's injections
+        out_csv = os.path.join(self.tmp, "conditions.csv")
+        rc, js, p = run(["conditions", "--summary", self.summary, "--sample-files",
+                         os.path.join(self.out, "sample_files.tsv"), "--out", out_csv], self.env)
+        self.assertEqual(rc, 0, p.stderr + p.stdout)
+        with open(out_csv, newline="") as fh:
+            rows = {r["File.Name"]: r for r in csv.DictReader(fh)}
+        self.assertNotIn(name, rows)
+        for searched in (f"mar25__{name}", f"apr25__{name}"):
+            self.assertEqual(rows[searched]["Sample"], "RJ1")
+        self.assertEqual(len(rows), 19)
 
     def test_curated_lists_follow_the_same_policy(self):
         lst = os.path.join(self.tmp, "list.txt")

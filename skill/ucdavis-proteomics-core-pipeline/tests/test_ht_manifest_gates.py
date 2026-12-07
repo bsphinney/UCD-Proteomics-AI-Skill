@@ -269,10 +269,15 @@ class TestRepeatedRuns(unittest.TestCase):
                                                       "paths": [m["files"][2], twin]}])
             g = {x["gate"]: x for x in out["gates"]}
             self.assertEqual(g["repeated_names"]["status"], "WARN")
-            self.assertIn("run_search.py stops before searching them as given",
+            self.assertIn("run_search.py searches each through a link under that run name",
                           g["repeated_names"]["detail"])
-            self.assertIn(f"FLAG: 1 run name(s) are shared by different files, all kept: {name}: "
-                          f"{m['files'][2]}, {twin}", r.stderr)
+            # the run name each is searched under (its folder before the file name)
+            searched = {p: f"{os.path.basename(os.path.dirname(p))}__{name}"
+                        for p in (m["files"][2], twin)}
+            self.assertEqual(out["searched_run_names"], searched)
+            self.assertIn(f"FLAG: 1 run name(s) are shared by different files, all kept and each "
+                          f"searched under a run name of its own: {name}: {m['files'][2]} as "
+                          f"{searched[m['files'][2]]}, {twin} as {searched[twin]}", r.stderr)
 
     def test_a_mix_of_both_is_flagged_both_ways(self):
         with tempfile.TemporaryDirectory() as tmp:

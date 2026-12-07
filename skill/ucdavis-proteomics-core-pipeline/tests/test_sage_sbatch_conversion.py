@@ -278,18 +278,21 @@ class ConversionRefusals(_Harness):
         self.assertIn("wine msconvert", text)
         self.assertIn(os.path.join(self.out, "mzml", "S1.mzML"), text)
 
-    def test_two_inputs_with_one_name_are_refused(self):
+    def test_two_inputs_with_one_name_are_converted_under_names_of_their_own(self):
         other = os.path.join(self.d, "raw2")
         os.makedirs(other)
         twin = os.path.join(other, "HeLa_1.raw")
         shutil.copy(self.raws[0], twin)
         job = os.path.join(self.d, "sage_job.sh")
         p = self.run_search("--sbatch", job, files=[self.raws[0], twin])
-        self.assertNotEqual(p.returncode, 0)
-        # flagged and stopped by run_search's one rule (check_report_runs.names_stop) before the
-        # conversion's own "share a Sage run name" backstop is reached
-        self.assertIn("STOPPED before searching: different input files share a run name", p.stderr)
-        self.assertFalse(os.path.exists(job))
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        # run_search's one rule (check_report_runs.unique_run_names) links each under its folder
+        # before the conversion's own "share a Sage run name" backstop is reached
+        self.assertNotIn("share a Sage run name", p.stderr)
+        with open(job) as fh:
+            text = fh.read()
+        for name in ("raw__HeLa_1", "raw2__HeLa_1"):
+            self.assertIn(os.path.join(self.out, "mzml", name + ".mzML"), text)
 
     def test_mzml_input_needs_no_converter(self):
         mz = os.path.join(self.d, "raw", "ready.mzML")
