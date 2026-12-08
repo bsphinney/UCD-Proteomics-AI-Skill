@@ -10,6 +10,11 @@ stderr) when the report needs this; `run` is that command.
 
   python3 readapt_report.py check --report <report.parquet>   # JSON: {"action": proceed|readapt|stop, ...}
   python3 readapt_report.py run   --report <report.parquet>   # re-adapts, records it; exit 0, or 4 = stopped
+  python3 readapt_report.py run   --report <report.parquet> --add-identified-column
+                                  # a report that declares its quantity but has no Identified.In.Run
+                                  # column (Sage, FragPipe DDA: made before 2.17): re-adapted from the
+                                  # engine's PSM table, which adds it. Never run by run_de.R, never
+                                  # needed for DIA-NN, and a "proceed" when there is no PSM table.
 
 What `check` decides, in order (the report's own records first; its columns only last):
   - not a parquet, or it declares its quantity ........................ proceed (as before)
@@ -40,6 +45,12 @@ engine's existing output and never the raw files), and keeps the new report only
 declares its quantity; otherwise it puts the old one back and stops. What it did (what was found,
 the command, the old and new sha256, the time) goes to search_provenance.json `readapt` and, when
 the folder is inside a session, to logs/decisions.md.
+
+Identified.In.Run (protein_ids.IDENTIFIED_IN_RUN): the Sage and FragPipe adapters flag each row
+True when the engine's own PSM table (Sage results.sage.parquet, FragPipe psm.tsv) identified that
+peptide / protein in that run. Their quantities are traced or transferred across runs (Sage's MS1
+tracing, IonQuant match-between-runs), so compare_searches.py counts a protein in a run only when
+the flag says so. A report made before the column existed gets it with --add-identified-column.
 """
 import argparse
 import datetime
@@ -255,6 +266,79 @@ def assess(report):
                 argv=argv, search=search, engine=engine)
 
 
+def psm_table(search, engine):
+    """The engine's PSM table beside a search, or None: Sage's results.sage.parquet, FragPipe's
+    psm.tsv (in the folder, or one folder down: an experiment's)."""
+    if engine == "sage":
+        hits = glob.glob(os.path.join(search, "**", "results.sage.parquet"), recursive=True)
+    elif engine == "fragpipe":
+        hits = (glob.glob(os.path.join(search, "psm.tsv"))
+                + glob.glob(os.path.join(search, "*", "psm.tsv")))
+    else:
+        return None
+    return sorted(hits)[0] if hits else None
+
+
+def has_identified_column(report):
+    import pyarrow.parquet as pq
+    from protein_ids import IDENTIFIED_IN_RUN
+    return IDENTIFIED_IN_RUN in pq.read_schema(report).names
+
+
+def assess_identified(report):
+    """-> the assess() dict, for a report that declares its quantity: `readapt` (with argv) when
+    it is a Sage / FragPipe adapter's report with no Identified.In.Run column and the engine's PSM
+    table is beside it, else `proceed` (nothing to add, or nothing it could be added from: said
+    in `why`). Never `stop`: a missing optional column never holds an analysis up."""
+    report = os.path.abspath(report)
+    out = {"report": report}
+
+    def done(action, why, **kw):
+        out.update(action=action, why=why, **kw)
+        return out
+
+    if not (report.endswith(".parquet") and os.path.isfile(report)):
+        return done("proceed", "not a parquet report", engine=None)
+    try:
+        if has_identified_column(report):
+            return done("proceed", "the report already has the Identified.In.Run column",
+                        engine="declared")
+    except Exception as e:                                    # noqa: BLE001
+        return done("proceed", f"the report's columns could not be read ({e})", engine=UNRECORDED)
+    from session import search_folder_of, SEARCH_RECORD
+    search = search_folder_of(report)
+    prov = _json(os.path.join(search, SEARCH_RECORD))
+    engine = str(prov.get("engine") or "").lower()
+    if engine not in ("sage", "fragpipe"):
+        return done("proceed", f"the search record names {engine or 'no engine'}: its rows are not "
+                               f"flagged (DIA-NN's are run-level identifications already)")
+    if os.path.realpath(report) != os.path.realpath(os.path.join(search, "report.parquet")):
+        return done("proceed", f"the report is not {search}/report.parquet, which is what "
+                               f"--adapt-only writes")
+    psm = psm_table(search, engine)
+    if not psm:
+        return done("proceed", f"no PSM table ({'results.sage.parquet' if engine == 'sage' else 'psm.tsv'}) "
+                               f"beside the report to flag the identifications from")
+    if finalized_stamp(search):
+        return done("proceed", "the session is finalized; a delivered session is never written to")
+    tools = prov.get("tools") if prov.get("tools") and os.path.isfile(prov["tools"]) else \
+        (os.path.expanduser(DEFAULT_TOOLS) if os.path.isfile(os.path.expanduser(DEFAULT_TOOLS)) else None)
+    missing = [k for k, ok in (
+        ("tools.json", tools), ("bundle", prov.get("bundle") and os.path.isfile(prov["bundle"])),
+        ("params_file", prov.get("params_file") and os.path.isfile(prov["params_file"])),
+        ("fasta", prov.get("fasta")), ("files", prov.get("files"))) if not ok]
+    if missing:
+        return done("proceed", f"the search record cannot rebuild the command ({', '.join(missing)} "
+                               f"not recorded or no longer there)", command=manual_command(prov, search))
+    argv = [sys.executable, os.path.join(HERE, "run_search.py"), "--tools", tools,
+            "--bundle", prov["bundle"], "--engine", engine, "--params", prov["params_file"],
+            "--fasta", prov["fasta"], "--out", search, "--files", *prov["files"], "--adapt-only"]
+    return done("readapt", f"this {engine} report has no Identified.In.Run column and {psm} is "
+                           f"beside it", command=f"python3 {shlex.quote(os.path.join(HERE, 'readapt_report.py'))} "
+                           f"run --report {shlex.quote(report)} --add-identified-column",
+                argv=argv, search=search, engine=engine)
+
+
 def _record(search, rec):
     path = os.path.join(search, "search_provenance.json")
     prov = _json(path)
@@ -264,9 +348,9 @@ def _record(search, rec):
     os.replace(path + ".tmp", path)
 
 
-def run(report):
+def run(report, add_identified=False):
     """-> (exit code, JSON-able dict). 0 when nothing was needed or the report was re-adapted."""
-    a = assess(report)
+    a = assess_identified(report) if add_identified else assess(report)
     if a["action"] == "proceed":
         return 0, a
     if a["action"] == "stop":
@@ -292,17 +376,23 @@ def run(report):
         return back(f"run_search.py --adapt-only failed (exit {p.returncode})", tail)
     if not declares_quantity(report):
         return back("the re-adapted report still declares no quantity", tail)
+    if add_identified and not has_identified_column(report):
+        return back("the re-adapted report still has no Identified.In.Run column", tail)
     new_sha = sha256(report)
+    found = ("an adapted report with no Identified.In.Run column (adapted before the column "
+             "existed), with the engine's PSM table beside it" if add_identified else
+             "an adapted report that declares no quantity (adapted before skill 2.9), with "
+             "no sign DIA-NN wrote it")
     rec = {"when": when.strftime("%Y-%m-%dT%H:%M:%SZ"), "engine": a["engine"],
-           "found": "an adapted report that declares no quantity (adapted before skill 2.9), with "
-                    "no sign DIA-NN wrote it", "ran": " ".join(shlex.quote(x) for x in a["argv"]),
+           "found": found, "ran": " ".join(shlex.quote(x) for x in a["argv"]),
            "old_report": aside, "old_sha256": old_sha, "new_sha256": new_sha}
     _record(search, rec)
     sess = session_root(search)
     if sess:
         import log_decision
         rec["decisions_log"] = log_decision.append(
-            sess, f"Re-adapted {report} before the DE: it declared no quantity",
+            sess, (f"Re-adapted {report}: it had no Identified.In.Run column" if add_identified
+                   else f"Re-adapted {report} before the DE: it declared no quantity"),
             f"found: {rec['found']}; ran: {rec['ran']}; old report kept as {aside} "
             f"(sha256 {old_sha}); new report sha256 {new_sha}; at {rec['when']}. Standing rule: "
             f"fix it and record the decision.", step=STEP)
@@ -313,13 +403,16 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("what", choices=("check", "run"))
     ap.add_argument("--report", required=True)
+    ap.add_argument("--add-identified-column", action="store_true",
+                    help="run: add the Identified.In.Run column to a Sage / FragPipe report that "
+                         "declares its quantity but has none (from the engine's PSM table)")
     a = ap.parse_args(argv)
     if a.what == "check":
         res = assess(a.report)
         res.pop("argv", None)
         print(json.dumps(res))
         return 0
-    code, res = run(a.report)
+    code, res = run(a.report, a.add_identified_column)
     res.pop("argv", None)
     print(json.dumps(res, indent=2))
     if code:
