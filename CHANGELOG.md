@@ -4,6 +4,34 @@ Changes to the UC Davis Proteomics Core pipeline skill (`ucdavis-proteomics-core
 The entries before 2.15 were written in the DE-LIMP repository
 (https://github.com/bsphinney/DE-LIMP), whose CHANGELOG also holds the DE-LIMP app's own entries.
 
+## [Skill 2.18.0] — 2026-12-08
+
+2.18.0 tells people when a newer release of the skill exists and updates Core staff without asking, runs DIA-NN on Apple-silicon Macs, and counts a protein in a search comparison only in the runs where it was identified. It stops describing a report whose engine nothing records as DIA-NN's, and the DE guide now checks the independent unit before contrasts are combined. It changes no search parameter and no statistical method.
+
+### What the client sees
+- **Search comparisons count identifications, not traced quantities.** `compare_searches.py` counted a protein in a run whenever it had a quantity there. Sage traces each peptide's MS1 signal into every run once it is identified in any, and FragPipe's match-between-runs transfers values, so per-run counts and completeness were inflated. The Sage and FragPipe reports now carry `Identified.In.Run`, taken from each engine's own PSM table, and the comparison counts only those. Every search's counts say what they rest on, and a warning appears when two searches were counted differently. On four Orbitrap DDA runs, Sage's proteins in all runs went from 82% to 20%, which matched a count by hand from the PSM table. `readapt_report.py run --add-identified-column` adds the column to an existing session's report. (#49)
+- **A report nothing identifies is no longer described as DIA-NN's.** A report converted before 2.9 and copied on its own carries no record of its engine. It is now recognised as DIA-NN's only when it has at least two columns that only DIA-NN writes. Otherwise the DE still runs with the same numbers, and the record, Methods and reproducibility log say the engine was not recorded, with a blank to confirm. (#34)
+- **Combined contrasts are checked for shared animals.** `de-analysis.md` says to check, before combining contrasts (Stouffer, Fisher, "repeated in N of M"), that they share no animal and no runs, and to combine per independent unit otherwise. The step 8d statistics reviewer always asks what the independent unit is. (#51)
+
+### For staff
+- **Each session says when a newer release exists.** At the start of every Claude session the skill checks the latest release (at most every 12 hours, 3-second limit, silent offline) and shows the version, what is new and the two update commands. A git checkout is told how many commits it is behind. (#45)
+  - Core staff whom `staff.core_staff()` confirmed in the last 30 days are updated without being asked. Everyone else who installed the public skill is asked first, so an outside lab's version never changes between two analyses unless they choose it. (#47)
+  - Every notice says to type `/reload-plugins` after the analysis running in that session finishes: a reload in the middle would run its later steps on the new version.
+- **DIA-NN runs on Apple-silicon Macs.** DIA-NN has no macOS build. `diann_docker.sh` runs its Linux build in a container through Colima and Rosetta, with each named folder mounted at the same path, and stops with the fix when a folder is not shared. `build_diann_docker.sh` builds the image for linux/amd64. Colima starts only when a DIA-NN search needs it (`setup_colima.sh`), never from setup, so Sage and the statistics need no container. (#46, #43)
+- **GitHub's checks run in six parallel shards,** about 15 minutes instead of 45 to 50, and the inventory no longer counts tests, so two branches adding tests no longer conflict. (#44)
+- **The full test suite passes on a Mac.** One real fix: a swapped run read through a link could match no sample on a Mac, where `/var` is `/private/var`. Tests that build a DIA-NN search without running it no longer need Docker. (#48)
+
+### Tested
+- New tests: `test_update_notice` (the 12-hour cache, offline, staff versus everyone else, reload timing), `test_mac_diann_docker` (fake docker; Colima only when DIA-NN needs it), `test_identified_in_run` (16), new cases in `test_readapt_undeclared_report`, `tools/test_shard_tests.py`.
+- Full suite on a Mac: 6,640 tests, OK (12 skipped, each with its reason).
+- A real six-file DIA-NN search (PXD063416, Orbitrap) on an M5 Max Mac matched HIVE's: 10,390 against 10,383 protein groups, with the same human and yeast ratios. The skill's 5-step chain run on the Mac with HIVE's arguments: 10,374 protein groups, 99% shared with HIVE.
+- The per-run identification fix was checked on the real case behind #49.
+- Not tested: a Bruker `.d` search and the DE and report end to end on a Mac; the FragPipe identification column on real FragPipe output; the update notice running an update in a real session (its commands were run by hand).
+
+### Not included
+- Several submissions in one analysis: deciding from the CoreOmics records whether they are one experiment or separate ones (#50) comes in 2.19.0.
+- Searching two raw files that share a name (draft PR #31) waits for a real search on HIVE (HIVE is in maintenance until 2026-12-14).
+
 ## [Skill 2.17.0] — 2026-12-07
 
 2.17.0 saves session results to UC Davis Box when HIVE cannot be reached, lets client reports show the HeLa standards and blanks run around the samples, checks each acquisition session of a long project against its own QC runs, and records the exact git commit of the skill that ran. It fixes the search comparison's handling of Sage's peptide-level report, delivery of a joint session made before staging, and an empty transcript copy. It changes no search parameter and no statistical method.
