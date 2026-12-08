@@ -13,19 +13,19 @@ bundle's `de.method` says `maxlfq`).
 - 238: DE-input contract (§8.3)
 - 243: Design matrix
 - 295: Paired / repeated designs — `--block <column>`
-- 415: Method choice — limpa/DPC is the default
-- 451: Normalised or non-normalised quantities: the experiment type and the data check
-- 551: Contaminant filter (both paths, on by default)
-- 647: Coverage filter (maxlfq path)
-- 661: Provenance (self-describing — DE-LIMP architectural rule #1)
-- 674: Top-protein violins (`make_figures.R` → `violin_top_<contrast>.png`)
-- 705: Citations (verified June 2026)
-- 723: Less-used flags
-- 727: Step 8: the normalisation check and the final DE
-- 834: Step 8: blocks and numeric covariates
-- 867: Step 8: keratin samples and contaminants
-- 903: Step 8: the method, what `run_de.R` writes, QuantUMS
-- 975: 8b. Figures, and what counts as significant (step 8b)
+- 428: Method choice — limpa/DPC is the default
+- 464: Normalised or non-normalised quantities: the experiment type and the data check
+- 564: Contaminant filter (both paths, on by default)
+- 660: Coverage filter (maxlfq path)
+- 674: Provenance (self-describing — DE-LIMP architectural rule #1)
+- 687: Top-protein violins (`make_figures.R` → `violin_top_<contrast>.png`)
+- 718: Citations (verified June 2026)
+- 736: Less-used flags
+- 740: Step 8: the normalisation check and the final DE
+- 847: Step 8: blocks and numeric covariates
+- 880: Step 8: keratin samples and contaminants
+- 916: Step 8: the method, what `run_de.R` writes, QuantUMS
+- 988: 8b. Figures, and what counts as significant (step 8b)
 <!-- /contents -->
 
 ## Invocation
@@ -395,6 +395,19 @@ and fitting them as independent throws the pairing away. Put the unit in its own
   writes the sentence from the record; `reproducibility_log.R` refits it.
 - With no `--block`, `run_de.R` prints a note when a metadata column recurs across
   groups (the same Mouse in several conditions) — the hint to ask the user.
+
+### Combining contrasts — check the independent unit first
+
+Before combining contrasts into one score or claim (Stouffer's or Fisher's method, vote
+counting, "the same change in N of M comparisons"), check that they share no biological unit
+(the `conditions.csv` animal/subject column) and no runs. Contrasts that share the same mice
+(slices of each animal split across treatments, for example) share their biology and their
+moderated variance, so the "expected by chance" count that assumes independence is wrong and
+the excess is overstated. Then combine at the level of the independent unit (a KO−WT
+difference per animal pair, correlated across pairs) or report the contrasts separately, and
+say which unit each claim rests on. With no subject column, ask whether runs share a source
+before combining. A staff report (2026-12): three contrasts sharing 2+2 mice, combined with
+Stouffer's method, read as replication; per animal pair the agreement was r ≈ 0.35. (#51)
 
 ### Technical replicates — the `Sample` column (automatic)
 Runs of ONE biological sample (`core_submission.py locate --reinjections all` keeps every
