@@ -356,7 +356,7 @@ reference files are in
 |---|---|
 | [`skill/ucdavis-proteomics-core-pipeline/`](skill/ucdavis-proteomics-core-pipeline/) | The skill itself: `SKILL.md`, `references/`, `scripts/`, `presets/` (FragPipe and Radiant workflows), `hooks/`, and `tests/`. This is what gets installed. |
 | [`docs/`](docs/) | The web pages (the install guide, "How these reports are made"), the file inventory, setup notes, and method write-ups such as the de novo FDR validation. Published as GitHub Pages. |
-| [`tools/`](tools/) | `make_inventory.py`, which writes `docs/SKILL_INVENTORY.md`, and its tests. |
+| [`tools/`](tools/) | `make_inventory.py`, which writes `docs/SKILL_INVENTORY.md`; `shard_tests.py`, which splits the tests for CI; `session_tokens.py`, which measures from Claude Code transcripts what the skill costs a session in tokens; and their tests. |
 | [`contaminants/`](contaminants/) | The contaminant sequence files the skill adds to a database, with [`provenance.json`](contaminants/provenance.json). |
 | [`.claude-plugin/`](.claude-plugin/) | The plugin catalogue (`marketplace.json`) that Claude Code reads when you add this repository. |
 | [`.github/workflows/`](.github/workflows/) | The checks GitHub runs on every change. |

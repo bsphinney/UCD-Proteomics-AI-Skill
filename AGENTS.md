@@ -40,7 +40,7 @@ skill derives the parameters from the data, pins the engine version and records 
 
 Layout: `skill/` (what gets installed: `SKILL.md`, `references/`, `scripts/`, `presets/`,
 `hooks/`, `tests/`), `docs/` (the GitHub Pages site and the inventory), `tools/` (the inventory
-generator and its tests), `contaminants/`, `.claude-plugin/` (the marketplace catalogue).
+generator, the CI test shards, the token measurement `session_tokens.py`, and their tests), `contaminants/`, `.claude-plugin/` (the marketplace catalogue).
 
 Run the same checks GitHub runs ([`.github/workflows/skill-checks.yml`](.github/workflows/skill-checks.yml)):
 
