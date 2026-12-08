@@ -39,6 +39,11 @@ import re
 _DB = re.compile(r"^(?P<tag>.*?)(?:sp|tr)$")      # "sp", "tr", "contam_sp", "rev_tr", ...
 _ISOFORM = re.compile(r"-\d+$")
 
+# The DE-contract report's per-row "identified in this run" flag (boolean; the Sage and FragPipe
+# adapters write it from the engine's own PSM table; DIA-NN's rows are run-level identifications
+# already and carry none). ONE name for the adapters, readapt_report.py and compare_searches.py.
+IDENTIFIED_IN_RUN = "Identified.In.Run"
+
 
 def header_accession(token):
     """The accession of one identifier: the middle field of a `db|ACCESSION|NAME` FASTA header,

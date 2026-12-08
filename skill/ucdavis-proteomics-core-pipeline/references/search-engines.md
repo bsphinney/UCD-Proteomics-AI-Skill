@@ -1476,6 +1476,16 @@ python3 scripts/run_search.py --tools ~/.proteomics-pipeline/tools/tools.json \
 ## 7. After submitting: the DE contract and the conversation (step 7)
 
 - Output is normalized to the **DE contract**: a DIA-NN-shaped `report.parquet`.
+- **`Identified.In.Run`** (boolean, optional column of the contract; `protein_ids.IDENTIFIED_IN_RUN`).
+  The Sage and FragPipe DDA adapters write it per row: True when the engine's own PSM table
+  identified that peptide (Sage: a rank-1 target PSM of `results.sage.parquet` with `spectrum_q` and
+  `peptide_q` <= 0.01) or protein (FragPipe: a `psm.tsv` PSM, as Philosopher filtered it, whose
+  `Protein ID` or `Mapped Proteins` is in the group) in that run. Their quantities are traced or
+  transferred across runs (Sage's MS1 tracing, IonQuant match-between-runs), so a quantity is not an
+  identification. No PSM table, no column. DIA-NN's rows are run-level identifications already and
+  carry none. `PG.MaxLFQ` and the q-columns are unchanged. `compare_searches.py` counts proteins
+  per run from it; `readapt_report.py run --report <report.parquet> --add-identified-column` adds
+  it to a report made before it existed.
 - **Once the search is submitted, save the conversation so far**:
   `python3 scripts/save_transcript.py <S>` (hive_remote: `--hive "$S"`). See "Keeping the record
   of the analysis".

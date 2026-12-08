@@ -14,7 +14,7 @@ files); every pattern below was actually observed in that data.
 - 140: Deliver the HTML
 - 145: 4b. Offering the bake-off (step 4b)
 - 158: 11a. Comparing two searches of the same files (step 11a)
-- 192: 11c. The cross-tool report (step 11c)
+- 202: 11c. The cross-tool report (step 11c)
 <!-- /contents -->
 
 ## Get the design right before computing anything
@@ -188,6 +188,16 @@ intensity"), and warns that this search's CV and its intensity agreement with th
 searches are not comparable with protein-level (MaxLFQ-type) quantities. Compare identification
 counts, not CV or intensity, across that line. A report that declares nothing is read as
 before, and the "overlapping groups" note stays for real overlaps (isoforms) only.
+
+**What a count rests on.** `SEARCH_COMPARISON.md` says, for each search, the basis of its per-run
+counts (also `count_basis` in `search_comparison.json` and `search_summary.csv`):
+`identified` (the report has the `Identified.In.Run` column: a protein counts in a run only where the
+engine's own PSM table identified it there), `run_level_rows` (a DIA-NN report: each row is a
+run-level identification) or `quantity` (quantity > 0, which can include values traced or
+transferred from other runs: Sage's MS1 tracing, IonQuant match-between-runs). Searches counted on
+different bases are not like for like, and the report says so. CV and intensity agreement always use
+the quantities. A Sage or FragPipe report made before the column existed is counted on `quantity`
+until `readapt_report.py run --report <report.parquet> --add-identified-column` adds it.
 
 ## 11c. The cross-tool report (step 11c)
 

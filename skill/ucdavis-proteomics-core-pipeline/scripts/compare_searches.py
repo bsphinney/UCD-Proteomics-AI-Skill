@@ -14,7 +14,11 @@ report.parquet with Run, Protein.Group, PG.MaxLFQ (+ q-value columns when availa
 Reports, per search and per pair:
   - protein groups and runs identified
   - per-run protein counts (depth, and how even it is across runs)
-  - data completeness: how many proteins are quantified in every run
+  - data completeness: how many proteins are identified (or, without per-run identifications,
+    quantified) in every run. A report with an Identified.In.Run column (the Sage and FragPipe
+    adapters write one) is counted from it: a quantity traced or transferred from another run
+    (MS1 tracing, match-between-runs) is not a detection. The basis each search's counts used is
+    printed
   - quantitative precision: CV of each protein across runs (replicate-level only --
     with no group labels a low CV means reproducible measurement, not no biology)
   - overlap between searches (shared / unique protein groups, Jaccard), on each group's
@@ -35,7 +39,9 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 # the R scripts -- see diann_q_columns.py. SKILL_OPEN_DEFECTS #2.
 from diann_q_columns import PROTEIN_Q_PREFERENCE
 # ONE reading of a protein identifier, shared with run_search.py's FragPipe adapter.
-from protein_ids import normalize_protein_id
+from protein_ids import normalize_protein_id, IDENTIFIED_IN_RUN
+# the columns only DIA-NN writes (readapt_report.py): how a report is told to have run-level rows
+from readapt_report import DIANN_ONLY_COLUMNS, MIN_DIANN_COLUMNS
 
 
 QUANTITY_META = "delimp.quantity."      # run_search.py QUANTITY_META (the one name of the declaration)
@@ -45,6 +51,39 @@ QUANTITY_WARNING = (
     "to the highest peptide per protein and run. Its CV and its intensity agreement (Pearson, "
     "Spearman) with {others} are NOT comparable with protein-level (MaxLFQ-type) quantities; "
     "compare identification counts, not CV or intensity.")
+
+
+# What a search's per-run protein counts rest on. Read from the report (its Identified.In.Run
+# column, its DIA-NN-only columns), never from the engine's name.
+BASIS_IDENTIFIED = "identified"
+BASIS_RUN_LEVEL = "run_level_rows"
+BASIS_QUANTITY = "quantity"
+BASIS_TEXT = {
+    BASIS_IDENTIFIED: ("identified in the run: a protein counts in a run only where the engine's "
+                       "own PSM table identified it there (the report's " + IDENTIFIED_IN_RUN +
+                       " column)"),
+    BASIS_RUN_LEVEL: ("the report's rows: each row of a DIA-NN report is a run-level identification "
+                      "that passed the run-level q-value filter"),
+    BASIS_QUANTITY: ("quantity > 0, which can include values traced or transferred from other "
+                     "runs (MS1 tracing, match-between-runs); this report has no per-run "
+                     "identification column"),
+}
+
+
+def count_basis(has_flag, column_names):
+    """Which basis a report's per-run counts have: BASIS_IDENTIFIED when it carries the
+    per-run identification flag; BASIS_RUN_LEVEL when it carries at least MIN_DIANN_COLUMNS of the
+    columns only DIA-NN writes; else BASIS_QUANTITY."""
+    if has_flag:
+        return BASIS_IDENTIFIED
+    names = set(column_names)
+    if len([c for c in DIANN_ONLY_COLUMNS if c in names]) >= MIN_DIANN_COLUMNS:
+        return BASIS_RUN_LEVEL
+    return BASIS_QUANTITY
+
+
+def _truthy(v):
+    return v is True or str(v).strip().lower() in ("true", "1", "yes", "t")
 
 
 def declared_quantity(schema_metadata):
@@ -73,7 +112,8 @@ def read_report(path, q_cut):
     """Read a DIA-NN-shaped report into {run: {accession: intensity}}, plus the q-value basis,
     the rows the q filter dropped, the rows whose accession another group of the same run
     already had, those accessions, the quantity the report declares (a dict, {} if none) and
-    the number of peptide rows collapsed.
+    the number of peptide rows collapsed, the identifications {run: {accession}} (None when the
+    report has no Identified.In.Run column) and the basis of the per-run counts (count_basis).
 
     A report that declares level "peptide" has one row per peptide and run: its rows are
     collapsed to the highest per (accession, run) on purpose, counted in the last value, and
@@ -119,6 +159,7 @@ def read_report(path, q_cut):
         return None
 
     c_run, c_pg = col("Run"), col("Protein.Group")
+    c_id = col(IDENTIFIED_IN_RUN)
     c_int = col("PG.MaxLFQ", "PG.Quantity", "Intensity")
     if not all([c_run, c_pg, c_int]):
         sys.exit(f"{path} is not a DE-contract report (need Run, Protein.Group, PG.MaxLFQ).")
@@ -131,15 +172,19 @@ def read_report(path, q_cut):
         pgs = [r.get(c_pg) for r in rows]
         ints = [r.get(c_int) for r in rows]
         qs = [r.get(c_q) for r in rows] if c_q else [0.0] * len(rows)
+        flags = [_truthy(r.get(c_id)) for r in rows] if c_id else [False] * len(rows)
     else:
         runs = tbl.column(c_run).to_pylist()
         pgs = tbl.column(c_pg).to_pylist()
         ints = tbl.column(c_int).to_pylist()
         qs = tbl.column(c_q).to_pylist() if c_q else [0.0] * len(runs)
+        flags = ([_truthy(f) for f in tbl.column(c_id).to_pylist()] if c_id
+                 else [False] * len(runs))
 
     peptide = declared.get("level") == "peptide"
     data, dropped, merged, collided, collapsed = defaultdict(dict), 0, 0, set(), 0
-    for run, pg, val, q in zip(runs, pgs, ints, qs):
+    identified = defaultdict(set) if c_id else None
+    for run, pg, val, q, flag in zip(runs, pgs, ints, qs, flags):
         try:
             q = float(q)
         except (TypeError, ValueError):
@@ -147,6 +192,11 @@ def read_report(path, q_cut):
         if q > q_cut:
             dropped += 1
             continue
+        if identified is not None:
+            acc_id = normalize_protein_id(pg)
+            identified[str(run)]            # a run with rows and nothing identified still counts
+            if flag and acc_id:
+                identified[str(run)].add(acc_id)
         try:
             v = float(val)
         except (TypeError, ValueError):
@@ -162,7 +212,9 @@ def read_report(path, q_cut):
                     collided.add(acc)
                 v = max(v, row[acc])
             row[acc] = v
-    return data, q_basis, dropped, merged, sorted(collided), declared, collapsed
+    basis = count_basis(c_id is not None, cols.values())
+    return (data, q_basis, dropped, merged, sorted(collided), declared, collapsed,
+            None if identified is None else dict(identified), basis)
 
 
 def cv_percent(values):
@@ -202,15 +254,22 @@ def spearman(xs, ys):
     return pearson(rank(xs), rank(ys))
 
 
-def summarize(label, data):
+def summarize(label, data, identified=None):
+    """One search's numbers. Proteins are COUNTED from `identified` ({run: {accession}}) when the
+    report has one, else from the quantities in `data` ({run: {accession: intensity}}). The CV is
+    always on the quantities, wherever they came from."""
     runs = sorted(data)
+    quantified = set()
+    for r in runs:
+        quantified |= set(data[r])
+    present = data if identified is None else {r: identified.get(r, set()) for r in runs}
     all_pgs = set()
     for r in runs:
-        all_pgs |= set(data[r])
-    per_run = {r: len(data[r]) for r in runs}
-    complete = sum(1 for p in all_pgs if all(p in data[r] for r in runs))
+        all_pgs |= set(present[r])
+    per_run = {r: len(present[r]) for r in runs}
+    complete = sum(1 for p in all_pgs if all(p in present[r] for r in runs))
     cvs = []
-    for p in all_pgs:
+    for p in quantified:
         vals = [data[r][p] for r in runs if p in data[r]]
         c = cv_percent(vals)
         if c is not None:
@@ -227,6 +286,7 @@ def summarize(label, data):
         "completeness_pct": round(100.0 * complete / len(all_pgs), 1) if all_pgs else 0.0,
         "median_cv_pct": round(statistics.median(cvs), 1) if cvs else None,
         "per_run_counts": per_run,
+        "quantified_protein_groups": len(quantified),
         "_pgs": all_pgs,
     }
 
@@ -279,11 +339,12 @@ def main():
         if ":" not in spec:
             sys.exit(f'--search must be "Label:/path", got: {spec}')
         label, path = spec.split(":", 1)
-        data, q_basis, dropped, merged, collided, declared, collapsed = read_report(
-            path.strip(), a.q)
+        (data, q_basis, dropped, merged, collided, declared, collapsed, identified,
+         basis) = read_report(path.strip(), a.q)
         if not data:
             sys.exit(f"{label}: no rows survived the q <= {a.q} filter ({path}).")
-        s = summarize(label.strip(), data)
+        s = summarize(label.strip(), data, identified)
+        s["count_basis"], s["count_basis_text"] = basis, BASIS_TEXT[basis]
         s["q_basis"], s["rows_dropped_by_q"], s["path"] = q_basis, dropped, path.strip()
         s["rows_sharing_an_accession"] = merged
         s["accessions_shared_by_groups"] = collided      # which, so they can be checked
@@ -318,12 +379,12 @@ def main():
         w = csv.writer(fh)
         w.writerow(["search", "runs", "protein_groups", "per_run_min", "per_run_median",
                     "per_run_max", "complete_in_all_runs", "completeness_pct",
-                    "median_cv_pct", "q_basis", "rows_dropped_by_q"])
+                    "median_cv_pct", "q_basis", "rows_dropped_by_q", "count_basis"])
         for s in summaries:
             w.writerow([s["label"], s["runs"], s["protein_groups"], s["per_run_min"],
                         s["per_run_median"], s["per_run_max"], s["complete_in_all_runs"],
                         s["completeness_pct"], s["median_cv_pct"], s["q_basis"],
-                        s["rows_dropped_by_q"]])
+                        s["rows_dropped_by_q"], s["count_basis"]])
     for p in pairs:
         tag = p["pair"].replace(" ", "_").replace("/", "-")
         with open(os.path.join(a.out, f"unique_{tag}.csv"), "w", newline="") as fh:
@@ -364,7 +425,23 @@ def main():
             qty += (f" {s['peptide_rows_collapsed']} peptide rows were collapsed to the highest "
                     "per protein and run.")
         md.append(f"- **{s['label']}** — q filtered on `{s['q_basis']}`, "
-                  f"{s['rows_dropped_by_q']} rows dropped.{same}{qty} `{s['path']}`")
+                  f"{s['rows_dropped_by_q']} rows dropped.{same}{qty} "
+                  f"Counts (proteins per run, in every run, overlap) rest on: "
+                  f"{s['count_basis_text']}. CV and intensity agreement use the quantities. "
+                  f"`{s['path']}`")
+        if s["count_basis"] == BASIS_IDENTIFIED and \
+                s["quantified_protein_groups"] != s["protein_groups"]:
+            md.append(f"  - {s['label']}: {s['quantified_protein_groups']} protein groups have a "
+                      f"quantity in at least one run, {s['protein_groups']} were identified in at "
+                      "least one run; the difference is quantity traced or transferred from other "
+                      "runs.")
+    if len({s["count_basis"] for s in summaries}) > 1:
+        md += ["", "> **Counts are not like for like.** These searches' per-run counts rest on "
+               "different bases (listed above): a count of quantities includes values traced or "
+               "transferred from other runs, a count of identifications does not. Compare "
+               "depth and completeness only between searches counted the same way, or "
+               "re-adapt the report that has no identification column "
+               "(`readapt_report.py run --add-identified-column`)."]
     for s in summaries:
         if s["quantity_warning"]:
             md += ["", f"> **Warning: quantities are not comparable.** {s['quantity_warning']}"]

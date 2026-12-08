@@ -63,7 +63,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 # ONE definition of the q-value columns -- see diann_q_columns.py.
 from diann_q_columns import FDR_REQUIRED, PROTEIN_Q_PREFERENCE
 # the one reading of a protein identifier
-from protein_ids import fragpipe_group, group_accessions, group_entry_names
+from protein_ids import (fragpipe_group, group_accessions, group_entry_names,
+                         IDENTIFIED_IN_RUN)
 # No Bruker .d is searched before its analysis.tdf has been checked -- see bruker_tdf.py.
 from bruker_tdf import (STATUSES, INTEGRITY_RULES, fingerprint, integrity_warning,
                         tdf_integrity)
@@ -3455,6 +3456,29 @@ def _sage_refuse_empty(out, product, record, key, rec, reason):
     sys.exit(SAGE_EMPTY_EXIT)
 
 
+SAGE_IDENTIFIED_Q = 0.01     # spectrum_q and peptide_q a PSM must pass to identify its peptide in a run
+
+
+def sage_identified_peptide_runs(results):
+    """({(run, peptide)}, the rule) from Sage's results.sage.parquet: the peptides IDENTIFIED in
+    each run by MS/MS -- a rank-1 target PSM with spectrum_q <= SAGE_IDENTIFIED_Q and
+    peptide_q <= SAGE_IDENTIFIED_Q (the rule adapt_sage_ids keeps identifications with). The run
+    is named as the adapters name it (sage_run_name). lfq.parquet cannot say this: it traces
+    each identified peptide's MS1 signal into every run."""
+    import pyarrow.parquet as pq
+    import pyarrow.compute as pc
+    t = pq.read_table(results, columns=["filename", "is_decoy", "rank", "peptide",
+                                        "spectrum_q", "peptide_q"])
+    keep = pc.and_(pc.invert(t["is_decoy"]), pc.equal(t["rank"], 1))
+    keep = pc.and_(keep, pc.less_equal(t["spectrum_q"], SAGE_IDENTIFIED_Q))
+    keep = pc.and_(keep, pc.less_equal(t["peptide_q"], SAGE_IDENTIFIED_Q))
+    t = t.filter(pc.fill_null(keep, False))
+    ids = {(sage_run_name(f), p) for f, p in zip(t["filename"].to_pylist(),
+                                                 t["peptide"].to_pylist())}
+    return ids, (f"a rank-1 target PSM of results.sage.parquet with spectrum_q and peptide_q <= "
+                 f"{SAGE_IDENTIFIED_Q:g}, in that run")
+
+
 def adapt_sage(out):
     """Sage lfq.parquet -> the DE-input report.parquet, one row per (peptide, file) that Sage
     counts as a valid MS1 quantity. Sage quantifies PEPTIDES; build_maxlfq.R makes the protein x
@@ -3534,8 +3558,19 @@ def adapt_sage(out):
             sys.stderr.write(f"[adapt] NOTE: the target peptides at 1% could not be counted: "
                              f"{why_not}\n")
 
+    # which peptides MS/MS identified in which run: lfq.parquet traces a peptide's MS1 signal into
+    # every run once it is identified in any, so a quantity there is not an identification there
+    ident, ident_rule, ident_why = None, None, why_not
+    if res and not why_not:
+        try:
+            ident, ident_rule = sage_identified_peptide_runs(res)
+        except Exception as e:      # noqa: BLE001 -- said in the record, never dropped
+            ident_why = f"{res} unreadable for the per-run identifications ({type(e).__name__}: {e})"
+            sys.stderr.write(f"[adapt] NOTE: no {IDENTIFIED_IN_RUN} column: {ident_why}\n")
+
     qmax = sage_lfq_check.LFQ_Q_MAX
     per_file, runs, prots, ints, names, feats = {}, [], [], [], [], []
+    flags = []
     # the precursors kept, to set beside Sage's own logged count (one q per precursor, not per row)
     n_rows = t.num_rows
     peps = t.column(col("peptide")).to_pylist() if col("peptide") else [None] * n_rows
@@ -3565,6 +3600,8 @@ def adapt_sage(out):
         # methods "Contaminants : none"). The entry names go where DIA-NN puts them.
         prots.append(group_accessions(p))
         names.append(group_entry_names(p))
+        if ident is not None:
+            flags.append((rn, pep) in ident)
         # the item the DE counts (contaminants.R CONTAMINANT_FEATURE_COLUMNS): Sage's quantified
         # peptide -- its charge only when Sage kept charge states apart (combine_charge_states
         # false). Without it every peptide x run row was counted as a "precursor".
@@ -3572,9 +3609,10 @@ def adapt_sage(out):
         ints.append(float(v) if v is not None else float("nan"))
 
     k = len(prots)
+    extra = {} if ident is None else {IDENTIFIED_IN_RUN: flags}
     out_tbl = pa.table({
         "Run": runs, "Protein.Group": prots, "Protein.Names": names, "Peptide.Id": feats,
-        "PG.MaxLFQ": ints,
+        "PG.MaxLFQ": ints, **extra,
         # The rows are already Sage's valid MS1 quantities (decoys out, q_value <= LFQ_Q_MAX), so
         # the contract's q-columns are 0.0: the DE's own q filter must not apply a second,
         # different threshold to an MS1-integration q-value that none of them describes.
@@ -3582,6 +3620,7 @@ def adapt_sage(out):
     }, schema=pa.schema([("Run", pa.string()), ("Protein.Group", pa.string()),
                          ("Protein.Names", pa.string()), ("Peptide.Id", pa.string()),
                          ("PG.MaxLFQ", pa.float64())]
+                        + ([] if ident is None else [(IDENTIFIED_IN_RUN, pa.bool_())])
                         + [(c, pa.float64()) for c in FDR_REQUIRED]))
     # PG.MaxLFQ here is the DE contract's column NAME, not what the numbers are: the report says
     # what they are, and build_maxlfq.R's methods text reads it from there.
@@ -3621,6 +3660,12 @@ def adapt_sage(out):
            "target_peptides_1pct_not_counted": why_not,
            "sage_log": logp,
            "row_unit": "one row per (peptide, file); protein rollup downstream",
+           # the per-row flag: True when MS/MS identified that peptide in that run (None: no column)
+           "identified_in_run": {
+               "column": IDENTIFIED_IN_RUN if ident is not None else None,
+               "rule": ident_rule,
+               "not_written_because": None if ident is not None else ident_why,
+               "rows_identified": sum(flags) if ident is not None else None},
            # the rule above in a Methods section's words (make_methods.py quotes it)
            "methods_sentence": sage_lfq_check.methods_sentence(qmax),
            "declared_quantity": declared,
@@ -5292,6 +5337,42 @@ def fragpipe_experiment_names(out):
             if m["experiment"] and m["run"] and m["run"] != m["experiment"]}
 
 
+def fragpipe_identified_runs(out):
+    """{run: {accession}} from FragPipe's psm.tsv -- the PSMs Philosopher's filter kept, per
+    experiment folder (or per run named in the Spectrum column when one psm.tsv covers all runs,
+    as adapt_fragpipe_ids reads them) -- keyed by the experiment name AND the run name; None when
+    there is no psm.tsv. An accession is a PSM's `Protein ID` and each `Mapped Proteins` entry,
+    as protein_ids reads them. IonQuant's match-between-runs writes a quantity in runs where
+    a protein was never identified; this is where it was."""
+    import csv
+    import protein_ids
+    back = fragpipe_experiment_names(out)
+    tables = []
+    for dp, dns, fns in os.walk(out):
+        depth = os.path.relpath(dp, out).count(os.sep) + (dp != out)
+        dns[:] = [d for d in dns if depth < 1 and not os.path.islink(os.path.join(dp, d))]
+        if "psm.tsv" in fns:
+            tables.append(os.path.join(dp, "psm.tsv"))
+    if not tables:
+        return None
+    ids = {}
+    for t in sorted(tables):
+        folder = os.path.dirname(t)
+        exp = os.path.basename(folder) if folder != out else ""
+        with open(t, newline="", errors="replace") as fh:
+            for r in csv.DictReader(fh, delimiter="\t"):
+                spec = r.get("Spectrum") or ""
+                run = (spec.rsplit(".", 3)[0] if spec.count(".") >= 3 else back.get(exp, exp))
+                accs = {protein_ids.strip_isoform(protein_ids.fragpipe_protein_id(
+                    r.get("Protein"), r.get("Protein ID")))}
+                accs |= {protein_ids.strip_isoform(protein_ids.header_accession(m))
+                         for m in (r.get("Mapped Proteins") or "").split(",") if m.strip()}
+                ids.setdefault(run, set()).update(a for a in accs if a)
+                if exp:
+                    ids.setdefault(exp, set()).update(a for a in accs if a)
+    return ids
+
+
 def adapt_fragpipe_dda(out):
     """combined_protein.tsv -> DIA-NN-shaped report.parquet, with the protein quantity
     fragpipe_quant.plan() decides (rule 1, one object): IonQuant's "<exp> MaxLFQ Intensity" from
@@ -5343,6 +5424,9 @@ def adapt_fragpipe_dda(out):
     cols = quantity["ionquant"]["columns"]
     runs, prots, ints, beside = [], [], [], []
     ann = {k: [] for k in names}
+    import protein_ids
+    identified = fragpipe_identified_runs(out)         # None: no psm.tsv, so no flag column
+    flags = []
     for r in rows:
         pg = fragpipe_group(r.get("Protein", ""), r.get("Protein ID", ""),
                             r.get("Indistinguishable Proteins", ""))
@@ -5352,6 +5436,9 @@ def adapt_fragpipe_dda(out):
             iq = _positive(r.get(cols[ex["experiment"]]))
             v = values.get((r.get("Protein", ""), ex["experiment"])) if dlfq else iq
             runs.append(ex["run"]); prots.append(pg)
+            if identified is not None:
+                got = identified.get(ex["run"], identified.get(ex["experiment"], set()))
+                flags.append(any(protein_ids.strip_isoform(a) in got for a in pg.split(";")))
             ints.append(v if v and v > 0 else float("nan"))
             beside.append(iq if iq else float("nan"))
             for k, src in names.items():
@@ -5371,6 +5458,10 @@ def adapt_fragpipe_dda(out):
              **{c: [0.0] * n for c in FDR_REQUIRED}}
     if quantity["companion_column"]:
         table[quantity["companion_column"]] = beside
+    if identified is not None:
+        # True where a PSM of psm.tsv (Philosopher's filter) in that run maps to the group; IonQuant
+        # match-between-runs quantities in other runs stay, with a False here
+        table[IDENTIFIED_IN_RUN] = flags
     # what these numbers are, for the DE's methods (rule 1): FragPipe's / directLFQ's, not DIA-NN's
     tbl = declare_quantity(pa.table(table), fragpipe_quantity_declaration(out, quantity, dlfq))
     pq.write_table(tbl, report)
