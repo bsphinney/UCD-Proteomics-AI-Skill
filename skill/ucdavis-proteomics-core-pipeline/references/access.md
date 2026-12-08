@@ -17,17 +17,17 @@ jobs** on HIVE — nothing depends on an interactive session staying open.
 - 71: HPC@UCD's `ucd-hpc` skill (anyone on a UC Davis cluster)
 - 97: hive_remote runbook (Claude Code local → HIVE over SSH)
 - 167: Keeping the skill current (hive_remote)
-- 312: Data already on a network drive (check BEFORE any upload)
-- 346: Windows (Git Bash)
-- 367: HIVE host key (first contact)
-- 381: Core staff — submission workflow prerequisites
-- 422: Rebuild on HIVE (non-Core users) — exact steps, no guessing
-- 456: Notes
-- 489: On HIVE: the login node or a compute node (golden rule 3, step 0a)
-- 548: Step 0a: the questions, the check and the modes
-- 627: Step 0: is this skill current? (every conversation)
-- 771: Step 1: locating the raw files
-- 776: Step 1: a path the user gave on a network drive
+- 313: Data already on a network drive (check BEFORE any upload)
+- 347: Windows (Git Bash)
+- 368: HIVE host key (first contact)
+- 382: Core staff — submission workflow prerequisites
+- 423: Rebuild on HIVE (non-Core users) — exact steps, no guessing
+- 457: Notes
+- 490: On HIVE: the login node or a compute node (golden rule 3, step 0a)
+- 549: Step 0a: the questions, the check and the modes
+- 628: Step 0: is this skill current? (every conversation)
+- 772: Step 1: locating the raw files
+- 777: Step 1: a path the user gave on a network drive
 <!-- /contents -->
 
 ## Step 0a asks two questions (Core staff, three) → pick a mode
@@ -255,7 +255,8 @@ commands (`claude plugin marketplace update ucdavis-proteomics-core`, `claude pl
 ucdavis-proteomics-core-pipeline@ucdavis-proteomics-core`) and `/reload-plugins`. With the `claude`
 CLI on PATH it tells the agent to run both itself, then ask the person to type
 `/reload-plugins` (only they can): unasked for Core staff (confirmed by `staff.core_staff()` in the
-last 30 days, which records each confirmation in `~/.proteomics-pipeline/core_staff_confirmed.json`),
+last 30 days, or by step 0's `check_access.sh`, which runs every analysis; each records the
+confirmation in `~/.proteomics-pipeline/core_staff_confirmed.json`),
 and only after asking for everyone else, whose version must not change between two analyses
 unless they chose it, after any analysis running in that session finishes: updating
 is safe while other sessions work (the old version's folder stays on disk), but a reload

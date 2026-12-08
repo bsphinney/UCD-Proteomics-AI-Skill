@@ -764,6 +764,28 @@ class CheckAccessCoreStaffTests(Harness):
         self.assertIs(j["core_member"], True)
         self.assertEqual(j["coreomics_runs_on"], "hive")
 
+    def staff_record(self):
+        return os.path.join(self.home, ".proteomics-pipeline", "core_staff_confirmed.json")
+
+    def test_a_confirmed_staff_member_is_saved_for_the_update_notice(self):
+        """Step 0 is the check that runs every analysis: it saves the confirmation the
+        session-start update notice reads (skill_version.staff_confirmed), in HOME."""
+        if not os.path.exists(os.path.join(self.bin, "python3")):
+            os.symlink(sys.executable, os.path.join(self.bin, "python3"))
+        j = self.check(FAKE_STAFF=self.staff_answer([self.ME]), FAKE_CK="mode:600")
+        self.assertIs(j["core_staff"], True, j["core_staff_detail"])
+        with open(self.staff_record()) as fh:
+            rec = json.load(fh)
+        self.assertEqual(rec["login"], "tester")
+        self.assertIn("check_access.sh", rec["how"])
+
+    def test_not_staff_saves_nothing(self):
+        if not os.path.exists(os.path.join(self.bin, "python3")):
+            os.symlink(sys.executable, os.path.join(self.bin, "python3"))
+        j = self.check(FAKE_STAFF=self.staff_answer(["someone_else"]), FAKE_CK="mode:600")
+        self.assertIs(j["core_staff"], False)
+        self.assertFalse(os.path.exists(self.staff_record()))
+
     def test_a_group_member_not_on_the_list_is_not_core_staff(self):
         j = self.check(FAKE_STAFF=self.staff_answer(["someone_else"]), FAKE_CK="mode:600")
         self.assertIs(j["core_member"], True)                   # reads the group folder ...
