@@ -338,6 +338,13 @@ else
   UH_NOTE="$UH_NOTE Not needed: this user does not work on a UC Davis cluster."
 fi
 
+# Confirmed Core staff: save it for the session-start update notice (skill_version.py), which
+# updates confirmed staff without asking and cannot ask HIVE itself (too slow for every session).
+# Best effort: no Python here, or any failure, saves nothing and changes nothing else.
+if [ "$CORE_STAFF" = true ] && [ -n "$PY" ]; then
+  "$PY" -c 'import sys; sys.path.insert(0, sys.argv[1]); import skill_version as s; s.record_staff_confirmed(sys.argv[2], sys.argv[3])' \
+    "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" "${HU:-$(id -un)}" "$CORE_STAFF_DETAIL (check_access.sh)" >/dev/null 2>&1 || true
+fi
 ERR_JSON=null
 [ -n "$ERR_KIND" ] && ERR_JSON="{\"kind\": $(js "$ERR_KIND"), \"detail\": $(js "$ERR_DETAIL")}"
 FP_JSON=""
