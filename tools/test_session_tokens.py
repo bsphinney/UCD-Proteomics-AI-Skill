@@ -132,6 +132,24 @@ class SessionTokensTests(unittest.TestCase):
         self.assertIsNone(st.classify("Read", {"file_path": "/s/notes.md"}, scripts))
         self.assertEqual(st.classify("Bash", {"command": "cd /s && cat references/podcast.md"}, scripts),
                          "references/podcast.md")
+        self.assertEqual(st.classify("Bash", {"command": "S=/s; source env.sh; python3 scripts/run_search.py | tail -3"},
+                                     scripts), "output: run_search.py")
+        self.assertEqual(st.classify("Bash", {"command": "python3 scripts/run_search.py --help | head -80"}, scripts),
+                         "help: run_search.py")
+
+    def test_a_chained_command_is_not_credited_to_one_file(self):
+        scripts = KNOWN
+        # the two calls behind the 2026-12-08 correction on #35
+        for cmd in ("tail -c 600 /tmp/setup.log; python3 scripts/session.py init --help | head -80; "
+                    "grep -n '^#' references/podcast.md | head -120",
+                    "python3 scripts/session.py status | tail -5; echo ---; "
+                    "python3 scripts/run_search.py raw/*.raw",
+                    "sed -n 1,40p references/podcast.md\nls -la /data"):
+            self.assertEqual(st.classify("Bash", {"command": cmd}, KNOWN), st.CHAINED, cmd)
+        # a here-document is one part, whatever its body holds
+        self.assertEqual(st.classify("Bash", {"command": "python3 scripts/session.py log-command --file - <<'EOF'\n"
+                                                         "a; b && c\nEOF"}, KNOWN), "output: session.py")
+        self.assertIsNone(st.classify("Bash", {"command": "ls /data; cat notes.md"}, KNOWN))
         self.assertEqual(st.classify("Bash", {"command": "head -50 scripts/run_search.py"}, scripts),
                          "scripts/run_search.py")
         self.assertEqual(st.classify(
