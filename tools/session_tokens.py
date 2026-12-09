@@ -13,7 +13,9 @@ What is counted, per transcript:
   and cache reads, from the `usage` Claude Code records;
 - each piece of skill content that entered the context: the SKILL.md body when the skill loads, a
   Read (or cat/sed/head/grep) of a skill file, the analysis brief (ANALYSIS_PROMPT.md), and the
-  output of a Bash command that runs one of the skill's scripts;
+  output or the help text of a Bash command that runs one of the skill's scripts. A command with
+  several printing parts that names a skill file is one row of its own ("chained commands"): its
+  output cannot be divided between the parts, so the rows for files and scripts are a floor;
 - its carried cost: its tokens times the API calls that followed while it stayed in the context
   (until the next compaction). Every later call re-reads it from the cache, so this, not its size,
   is what it costs.
@@ -48,6 +50,10 @@ REL_FILE = re.compile(r"(?<![\w/.])((?:references|scripts|presets)/[\w.\-/]+)")
 VERSION = re.compile(SKILL_NAME + r"/([0-9]+\.[0-9]+\.[0-9]+)(?=[/\s\"\\]|$)")
 UNKNOWN = "a skill file not in this release"
 BRIEF = "analysis brief (ANALYSIS_PROMPT.md)"
+CHAINED = "chained commands that name a skill file (output not divisible)"
+HELP = re.compile(r"\s(?:--help|-h)(?:\s|$)")
+HEREDOC = re.compile(r"<<-?\s*(['\"]?)(\w+)\1.*?\n\2[ \t]*(?=\n|$)", re.S)
+SILENT = re.compile(r"(?:cd|source|\.|export|mkdir)\s|[A-Za-z_]\w*=(?:\"[^\"]*\"|'[^']*'|\S*)$")
 
 
 def tokens(n_chars):
@@ -82,8 +88,9 @@ def _known(rel, known):
 def classify(tool, inp, known):
     """The skill item a tool call's result belongs to, or None when it is not skill content.
 
-    known: skill_files(). A Bash command that reads a skill file (cat, sed, ...) counts as a read,
-    even when it also runs a script; otherwise one that runs a skill script counts as its output."""
+    known: skill_files(). A Bash command with one printing part counts as a read of the skill file
+    it reads (cat, sed, ...), or else as the output (or the help text) of the skill script it runs.
+    One with several printing parts that names a skill file is CHAINED: see _parts()."""
     if tool == "Read":
         path = inp.get("file_path", "")
         m = SKILL_FILE.search(path)
@@ -93,19 +100,36 @@ def classify(tool, inp, known):
     if tool != "Bash":
         return None
     cmd = inp.get("command", "")
+    found = []
     for seg in READER.findall(cmd):
         m = SKILL_FILE.search(seg)
         if m:
-            return _known(m.group(1), known)
-        for rel in REL_FILE.findall(seg):
-            if rel in known:
-                return rel
-        if "ANALYSIS_PROMPT.md" in seg:
-            return BRIEF
-    for name in re.findall(r"scripts/([\w.\-]+)", cmd):
-        if "scripts/" + name in known:
-            return "output: " + name
-    return None
+            found.append(_known(m.group(1), known))
+            continue
+        rels = [rel for rel in REL_FILE.findall(seg) if rel in known]
+        if rels:
+            found.append(rels[0])
+        elif "ANALYSIS_PROMPT.md" in seg:
+            found.append(BRIEF)
+    ran = [name for name in re.findall(r"scripts/([\w.\-]+)", cmd) if "scripts/" + name in known]
+    if not found and not ran:
+        return None
+    # One command with several parts gives one result, and the result cannot be divided between
+    # the parts. Crediting it all to the first file named made a script's help text, or the
+    # headings of five references, look like one script's output (#35, corrected 2026-12-08).
+    if len(_parts(cmd)) > 1:
+        return CHAINED
+    if found:
+        return found[0]
+    return ("help: " if HELP.search(cmd) else "output: ") + ran[0]
+
+
+def _parts(cmd):
+    """The parts of a shell command that can print: split at ; && || and line ends, with here-document
+    bodies taken out and the silent parts (cd, source, export, mkdir, a bare assignment) dropped.
+    A split inside a quoted string counts as two parts, so a doubtful command reads as chained."""
+    cmd = HEREDOC.sub(" <<HERE", cmd)
+    return [s for s in (x.strip() for x in re.split(r";|&&|\|\||\n", cmd)) if s and not SILENT.match(s)]
 
 
 def analyse(path, known):
