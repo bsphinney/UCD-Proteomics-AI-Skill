@@ -21,6 +21,9 @@ What a snapshot holds (a part whose file is absent is recorded as null, never gu
 - the audit's overall status and each check's status;
 - the sample-quality flags, and the Methods text.
 
+compare treats a contrast and its reverse (B-A, A-B) as one contrast with the signs swapped: the
+naming is one row, and the counts are compared under the first record's name.
+
 Paths, dates, times and checksums are left out or masked, so two runs of one analysis in two
 folders compare equal. The snapshot holds file names and group names from the session: keep the
 snapshots of Core work off GitHub. Standard library only.
@@ -220,10 +223,68 @@ def flatten(value, prefix=""):
     return {prefix: value}
 
 
+def _table_part(contrast):
+    """A contrast as the DE table's file name spells it (R's make.names: other characters -> '.')."""
+    return re.sub(r"[^A-Za-z0-9_.]", ".", contrast)
+
+
+def _reverse_of(contrast, others):
+    """The member of `others` that is `contrast` with its two sides swapped, or None."""
+    for m in re.finditer("-", contrast):
+        swapped = contrast[m.end():] + "-" + contrast[:m.start()]
+        if swapped in others:
+            return swapped
+    return None
+
+
+def align_contrasts(before, after):
+    """(after rewritten, [(before's name, after's name)]) for contrasts `after` names the other way.
+
+    Which group comes first in a contrast is a naming choice, not a result: B-A and A-B are one
+    comparison with every sign swapped. Each such contrast of `after` is renamed to `before`'s
+    spelling, in the contrast list, the per-contrast counts and the DE table's name, and its up and
+    down counts change places. The counts are then compared like any others."""
+    da, db = before.get("differential") or {}, after.get("differential") or {}
+    pa, pb = da.get("provenance") or {}, db.get("provenance") or {}
+    ca, cb = pa.get("contrasts"), pb.get("contrasts")
+    if not (isinstance(ca, list) and isinstance(cb, list)):
+        return after, []
+    pairs = []
+    for c in cb:
+        if isinstance(c, str) and c not in ca:
+            rev = _reverse_of(c, [x for x in ca if isinstance(x, str) and x not in cb])
+            if rev:
+                pairs.append((rev, c))
+    if not pairs:
+        return after, []
+    after = json.loads(json.dumps(after))
+    db = after["differential"]
+    pb = db["provenance"]
+    for mine, theirs in pairs:
+        pb["contrasts"] = [mine if c == theirs else c for c in pb["contrasts"]]
+        per = pb.get("significant_per_contrast")
+        if isinstance(per, dict) and theirs in per:
+            per[mine] = per.pop(theirs)
+        tables = db.get("tables") or {}
+        for name in list(tables):
+            tail = "_" + _table_part(theirs) + ".csv"
+            if name.endswith(tail):
+                t = tables.pop(name)
+                t["up"], t["down"] = t.get("down"), t.get("up")
+                tables[name[:-len(tail)] + "_" + _table_part(mine) + ".csv"] = t
+    return after, pairs
+
+
 def compare(before, after, ignore=()):
-    """[(key, before, after)] for every leaf that differs, in key order."""
+    """[(key, before, after)] for every leaf that differs, in key order.
+
+    A contrast named in the opposite direction is one row (differential.contrast_direction)."""
+    after, reversed_pairs = align_contrasts(before, after)
     a, b = flatten(before), flatten(after)
     rows = []
+    if reversed_pairs:
+        a["differential.contrast_direction"] = [mine for mine, _ in reversed_pairs]
+        b["differential.contrast_direction"] = [theirs for _, theirs in reversed_pairs]
     for key in sorted(set(a) | set(b)):
         if any(key == p or key.startswith(p + ".") for p in ignore):
             continue
