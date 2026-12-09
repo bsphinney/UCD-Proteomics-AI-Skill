@@ -112,6 +112,47 @@ class SnapshotTests(unittest.TestCase):
         self.assertIn("No differences.", out.getvalue())
         self.assertIn("| differential.tables.DE_dpc_B.A.csv.up | 2 | 1 |", out.getvalue())
 
+    def _reversed(self, name, up):
+        """Session `a` again with the contrast named A-B: the same result, every sign swapped."""
+        b = make_session(os.path.join(self.tmp.name, name))
+        os.remove(os.path.join(b, "output/tables/DE_dpc_B.A.csv"))
+        rows = ["Protein.Group,logFC,adj.P.Val,Evidence"]
+        rows += [f"P{i},-1.0,0.001,measured in both" for i in range(up)]
+        rows += ["P8,1.0,0.01,presence call", "P9,-0.1,0.9,measured in both"]
+        _write(b, "output/tables/DE_dpc_A.B.csv", "\n".join(rows) + "\n")
+        _write(b, "output/tables/de_provenance.json", {
+            "skill_version": "2.18.0", "adjp": 0.05, "method": "dpc", "contrasts": ["A-B"],
+            "significant_per_contrast": {"A-B": up + 1}})
+        return b
+
+    def test_a_reversed_contrast_is_one_row_not_one_per_count(self):
+        _write(self.a, "output/tables/de_provenance.json", {
+            "skill_version": "2.18.0", "adjp": 0.05, "method": "dpc", "contrasts": ["B-A"],
+            "significant_per_contrast": {"B-A": 3}})
+        rows = ss.compare(ss.snapshot(self.a), ss.snapshot(self._reversed("b", up=2)))
+        self.assertEqual(rows, [("differential.contrast_direction", ["B-A"], ["A-B"])])
+
+    def test_a_reversed_contrast_still_shows_a_changed_count_under_the_first_name(self):
+        _write(self.a, "output/tables/de_provenance.json", {
+            "skill_version": "2.18.0", "adjp": 0.05, "method": "dpc", "contrasts": ["B-A"],
+            "significant_per_contrast": {"B-A": 3}})
+        rows = ss.compare(ss.snapshot(self.a), ss.snapshot(self._reversed("b", up=1)))
+        self.assertEqual(rows, [
+            ("differential.contrast_direction", ["B-A"], ["A-B"]),
+            ("differential.provenance.significant_per_contrast.B-A", 3, 2),
+            ("differential.tables.DE_dpc_B.A.csv.evidence.measured in both", 3, 2),
+            ("differential.tables.DE_dpc_B.A.csv.rows", 4, 3),
+            ("differential.tables.DE_dpc_B.A.csv.significant", 3, 2),
+            ("differential.tables.DE_dpc_B.A.csv.up", 2, 1)])
+
+    def test_two_different_contrasts_are_not_taken_for_a_reversal(self):
+        b = self._reversed("b", up=2)
+        _write(b, "output/tables/de_provenance.json", {
+            "skill_version": "2.18.0", "adjp": 0.05, "method": "dpc", "contrasts": ["A-C"]})
+        keys = [k for k, _, _ in ss.compare(ss.snapshot(self.a), ss.snapshot(b))]
+        self.assertNotIn("differential.contrast_direction", keys)
+        self.assertIn("differential.tables.DE_dpc_A.B.csv.rows", keys)
+
     def test_the_release_is_not_a_difference_unless_asked(self):
         s = ss.snapshot(self.a)
         t = dict(s, skill_version="2.19.0")
