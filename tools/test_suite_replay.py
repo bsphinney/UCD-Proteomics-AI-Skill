@@ -138,6 +138,52 @@ class ReplayTests(unittest.TestCase):
         with open(os.path.join(self.work, "logs/replay_03_run_de.py.log")) as fh:
             self.assertIn("broken", fh.read())
 
+    def _with_detection_log(self):
+        """The session was set up twice; only the second set-up's detection is replayed."""
+        raw = os.path.join(self.tmp.name, "raw")
+        for name in ("b.raw", "a.raw"):
+            _write(os.path.join(raw, name), "spectra")
+        log = os.path.join(self.session, "logs/commands.log")
+        with open(log, encoding="utf-8") as fh:
+            rest = fh.read()
+        _write(log, "\n".join([
+            "2026-01-01T09:00:00Z python3 scripts/detect_acquisition.py /first/place/*.raw > input/acquisition.json",
+            "2026-01-01T09:30:00Z python3 scripts/session.py init --name demo",
+            f"2026-01-01T09:30:01Z python3 scripts/detect_acquisition.py {raw}/*.raw > input/acquisition.json",
+            "2026-01-01T09:30:02Z python3 scripts/fetch_fasta.py fetch --out input/search.fasta",
+        ]) + "\n" + rest)
+        _write(os.path.join(self.scripts, "detect_acquisition.py"),
+               "import json, os, sys\nprint(json.dumps({'overall': os.environ.get('KIND', 'unknown'), "
+               "'files': [{'file': f} for f in sys.argv[1:]]}))\n")
+        _write(os.path.join(self.session, "input/acquisition.json"),
+               {"overall": "DIA", "files": [{"file": f"{raw}/a.raw"}, {"file": f"{raw}/b.raw"}]})
+        return raw
+
+    def test_detection_is_not_replayed_unless_asked(self):
+        self._with_detection_log()
+        names = [os.path.basename(argv[1]) for _, argv, _ in sr.plan(self.session, self.work, self.scripts)]
+        self.assertNotIn("detect_acquisition.py", names)
+
+    def test_with_detection_replays_the_last_set_up_on_the_files_the_pattern_names(self):
+        raw = self._with_detection_log()
+        steps = sr.plan(self.session, self.work, self.scripts, detection=True)
+        self.assertEqual([os.path.basename(argv[1]) for _, argv, _ in steps][:2],
+                         ["detect_acquisition.py", "normalization_check.py"])
+        _, argv, out = steps[0]
+        self.assertEqual(argv[2:], [f"{raw}/a.raw", f"{raw}/b.raw"])
+        self.assertEqual(out, "input/acquisition.json")
+
+    def test_a_changed_detection_is_listed_and_the_env_file_reaches_the_steps(self):
+        self._with_detection_log()
+        code, out = self._main("--with-detection")
+        self.assertEqual(code, 1, out)
+        self.assertIn("| acquisition.overall | DIA | unknown |", out)
+        env = os.path.join(self.tmp.name, "env.sh")
+        _write(env, "# what the steps need\nexport KIND=D$(printf I)A\n")
+        self.work += "2"
+        code, out = self._main("--with-detection", "--env-file", env)
+        self.assertEqual(code, 0, out)
+
     def test_list_prints_the_commands_and_creates_nothing(self):
         code, out = self._main("--list")
         self.assertEqual(code, 0)

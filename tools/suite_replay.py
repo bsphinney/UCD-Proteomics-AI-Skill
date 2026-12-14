@@ -9,7 +9,12 @@ test, and the new folder is compared with the old one by suite_snapshot. The pas
 
 Usage:
     python3 tools/suite_replay.py SESSION_DIR --work NEW_DIR [--scripts SCRIPTS_DIR] [--list]
-        --scripts   the scripts to test (default: this checkout's skill scripts)
+                                  [--with-detection [--env-file FILE]]
+        --scripts          the scripts to test (default: this checkout's skill scripts)
+        --with-detection   also re-run step 2 and the search parameters; the raw files the
+                           session read must still be where they were
+        --env-file         a shell file to read first for what those steps need (for
+                           example where the Thermo readers are)
         --list      print the commands that would be run, and run nothing
         exit 0 nothing differs, 1 something differs, 2 a step failed
 
@@ -19,8 +24,12 @@ What is re-run: the steps that turn a search result into numbers, and only those
 A step that named a person (--by) gets the login from the old session's staff-only record, because
 commands.log holds a placeholder there. The normalisation check's exit 3 (it stops to ask) is not
 a failure.
-What is not: detection and search parameters (they need the raw files), the search itself, and
-everything an agent writes (the report, the Methods, the reviews). Those belong to the full tier.
+With --with-detection, also the steps before the search that decide how it would be run:
+    detect_acquisition.py, resolve_defaults.py, estimate_params.py.
+Without it the detection and the parameters are COPIED from the old session, so they always
+compare equal: a change to step 2 or to the parameter scripts is not tested.
+What is never re-run: the search itself, and everything an agent writes (the report, the Methods
+document, the reviews). Those belong to the full tier.
 
 The old session is only read. NEW_DIR gets a copy of input/ and of the files of output/search
 (spectral libraries and sub-folders are left out: the steps above do not read them). Each step's
@@ -45,6 +54,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_SCRIPTS = os.path.join(os.path.dirname(HERE), "skill", "ucdavis-proteomics-core-pipeline", "scripts")
 REPLAYED = ("collect_conditions.py", "run_de.R", "normalization_check.py", "make_figures.R",
             "audit_results.py", "sample_quality.py")
+BEFORE_SEARCH = ("detect_acquisition.py", "resolve_defaults.py", "estimate_params.py")
 INTERPRETERS = ("python", "python3", "Rscript", "bash")
 STAMP = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z?\s+")
 ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
@@ -91,16 +101,53 @@ def wanted(argv):
     return "--validate" in argv if name == "collect_conditions.py" else True
 
 
-def recorded(session):
-    """The session's recorded commands after its last search, parsed."""
+def _last(parsed, script, default):
+    return max((i for i, (_, argv, _) in enumerate(parsed) if script_of(argv) == script),
+               default=default)
+
+
+def recorded(session, detection=False):
+    """The session's recorded commands to re-run, parsed: those after its last search, and with
+    `detection` first the step-2 and parameter commands between its last `session.py init` and
+    that search (a session that was set up twice is replayed as it was set up last)."""
     path = os.path.join(session, "logs", "commands.log")
     if not os.path.isfile(path):
         raise SystemExit(f"suite_replay: {path} is missing: this session recorded no commands")
     with open(path, encoding="utf-8", errors="replace") as fh:
         parsed = [p for p in (parse_line(ln) for ln in fh) if p]
-    last = max((i for i, (_, argv, _) in enumerate(parsed) if script_of(argv) == "run_search.py"),
-               default=-1)
-    return parsed[last + 1:]
+    search = _last(parsed, "run_search.py", -1)
+    after = [p for p in parsed[search + 1:] if wanted(p[1])]
+    if not detection:
+        return after
+    if search < 0:
+        raise SystemExit("suite_replay: --with-detection needs a session that recorded its search")
+    start = max((i for i, (_, argv, _) in enumerate(parsed[:search])
+                 if script_of(argv) == "session.py" and "init" in argv), default=-1)
+    before = [p for p in parsed[start + 1:search] if script_of(p[1]) in BEFORE_SEARCH]
+    return before + after
+
+
+def expand(args):
+    """A recorded file pattern (the shell expanded it when the command first ran) as its files."""
+    out = []
+    for a in args:
+        found = sorted(glob.glob(a)) if os.path.isabs(a) and glob.has_magic(a) else []
+        out.extend(found or [a])
+    return out
+
+
+def read_env(path):
+    """The environment after a shell has read `path` (export lines, `source`, $HOME and so on)."""
+    if not os.path.isfile(path):
+        raise SystemExit(f"suite_replay: {path} is missing")
+    done = subprocess.run(["bash", "-c", 'set -a; . "$1" >/dev/null 2>&1; env -0', "bash", path],
+                          stdout=subprocess.PIPE, stdin=subprocess.DEVNULL)
+    env = {}
+    for item in done.stdout.decode("utf-8", "replace").split("\0"):
+        key, sep, value = item.partition("=")
+        if sep and key:
+            env[key] = value
+    return env
 
 
 def decided_by(session):
@@ -127,18 +174,18 @@ def with_login(args, login):
     return out
 
 
-def plan(session, work, scripts):
+def plan(session, work, scripts, detection=False):
     """[(env, argv, stdout file)] to run in `work`: each step's script from `scripts`, each path
     that pointed into the old session pointing into the new folder."""
     name = re.escape(os.path.basename(os.path.normpath(session)))
     inside = re.compile(r"(?:(?<=^)|(?<=[=:,]))[^=:,\s]*/" + name + r"(?=/|$)")
     steps = []
     login = decided_by(session)
-    for env, argv, out in recorded(session):
-        if not wanted(argv):
-            continue
+    for env, argv, out in recorded(session, detection):
         program = sys.executable if os.path.basename(argv[0]).startswith("python") else argv[0]
         rest = with_login([inside.sub(lambda m: work, a) for a in argv[2:]], login)
+        if os.path.basename(argv[1]) in BEFORE_SEARCH:
+            rest = expand(rest)
         steps.append((env, [program, os.path.join(scripts, os.path.basename(argv[1]))] + rest,
                       inside.sub(lambda m: work, out) if out else None))
     return steps
@@ -162,7 +209,7 @@ def prepare(session, work):
             shutil.copy2(path, os.path.join(dest, entry))
 
 
-def run(steps, work):
+def run(steps, work, extra_env=None):
     """Run each step in the new folder. Returns [(number, script, exit code)]."""
     results = []
     for n, (env, argv, out) in enumerate(steps, 1):
@@ -174,7 +221,7 @@ def run(steps, work):
             target = os.path.join(work, out) if out else None
             stdout = open(target, "w", encoding="utf-8") if target else err
             try:
-                code = subprocess.run(argv, cwd=work, env=dict(os.environ, **env), stdout=stdout,
+                code = subprocess.run(argv, cwd=work, env=dict(os.environ, **(extra_env or {}), **env), stdout=stdout,
                                       stderr=err, stdin=subprocess.DEVNULL).returncode
             except OSError as exc:
                 err.write(f"could not start: {exc}\n")
@@ -196,6 +243,9 @@ def main(argv=None):
     ap.add_argument("--work", required=True, help="a new, empty folder for the re-run")
     ap.add_argument("--scripts", default=DEFAULT_SCRIPTS, help="the scripts folder to test")
     ap.add_argument("--list", action="store_true", help="print the commands and run nothing")
+    ap.add_argument("--with-detection", action="store_true",
+                    help="also re-run step 2 and the search parameters (needs the raw files)")
+    ap.add_argument("--env-file", help="a shell file to read before the steps (their environment)")
     ap.add_argument("--ignore", nargs="*", default=[], metavar="KEY",
                     help="snapshot keys to leave out of the comparison")
     a = ap.parse_args(argv)
@@ -204,7 +254,8 @@ def main(argv=None):
     scripts = os.path.abspath(os.path.expanduser(a.scripts))
     if not os.path.isdir(scripts):
         raise SystemExit(f"suite_replay: {scripts} is not a folder")
-    steps = plan(session, work, scripts)
+    extra_env = read_env(os.path.expanduser(a.env_file)) if a.env_file else {}
+    steps = plan(session, work, scripts, a.with_detection)
     if not steps:
         raise SystemExit("suite_replay: the session recorded none of the steps this tool re-runs "
                          f"after its search ({', '.join(REPLAYED)})")
@@ -215,7 +266,7 @@ def main(argv=None):
         return 0
     prepare(session, work)
     print(f"Re-running {len(steps)} step(s) in {work} with {scripts}")
-    results = run(steps, work)
+    results = run(steps, work, extra_env)
     rows = suite_snapshot.compare(suite_snapshot.snapshot(session), suite_snapshot.snapshot(work),
                                   tuple(a.ignore) + suite_snapshot.DEFAULT_IGNORE)
     print()
