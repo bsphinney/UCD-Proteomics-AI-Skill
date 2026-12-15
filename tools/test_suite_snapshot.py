@@ -153,6 +153,17 @@ class SnapshotTests(unittest.TestCase):
         self.assertNotIn("differential.contrast_direction", keys)
         self.assertIn("differential.tables.DE_dpc_A.B.csv.rows", keys)
 
+    def test_a_changed_package_version_is_listed(self):
+        b = make_session(os.path.join(self.tmp.name, "b"))
+        for root, version in ((self.a, "1.2.5"), (b, "1.4.2")):
+            path = os.path.join(root, "output/tables/de_provenance.json")
+            with open(path, encoding="utf-8") as fh:
+                prov = json.load(fh)
+            prov["packages"] = {"limpa": version, "limma": "3.66.0"}
+            _write(root, "output/tables/de_provenance.json", prov)
+        self.assertEqual(ss.compare(ss.snapshot(self.a), ss.snapshot(b)),
+                         [("differential.provenance.packages.limpa", "1.2.5", "1.4.2")])
+
     def test_the_release_is_not_a_difference_unless_asked(self):
         s = ss.snapshot(self.a)
         t = dict(s, skill_version="2.19.0")

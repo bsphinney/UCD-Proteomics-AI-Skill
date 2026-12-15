@@ -17,7 +17,8 @@ What a snapshot holds (a part whose file is absent is recorded as null, never gu
 - the workflow chosen, the engine and its version, and the search parameters file, line by line;
 - protein groups in the expression matrix, and per DE table the rows tested, the significant
   rows up and down (adj.P.Val < the cutoff the run recorded) and the Evidence tiers;
-- the DE method, design, contrasts and filters from de_provenance.json;
+- the DE method, design, contrasts, filters and R package versions from de_provenance.json (a new
+  package version can move the numbers with no change to the skill);
 - the audit's overall status and each check's status;
 - the sample-quality flags, and the Methods text.
 
@@ -167,7 +168,7 @@ def differential(session):
     if prov is not None:
         keep = ("pipeline_id", "method", "rollup_method", "de_engine", "q_cutoff", "adjp", "logfc",
                 "significance_rule", "design", "contrasts", "n_samples", "groups",
-                "filters_applied", "significant_per_contrast", "declared_quantity")
+                "filters_applied", "significant_per_contrast", "declared_quantity", "packages")
         out["provenance"] = {k: prov.get(k) for k in keep}
     removed = _lines(os.path.join(tables, "contaminants_removed.csv"))
     out["contaminant_groups_removed"] = None if removed is None else max(len(removed) - 1, 0)
