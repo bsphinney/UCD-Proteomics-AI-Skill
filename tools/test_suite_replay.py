@@ -190,6 +190,15 @@ class ReplayTests(unittest.TestCase):
         self.assertEqual(len(out.strip().splitlines()), 3)
         self.assertFalse(os.path.exists(self.work))
 
+    def test_the_steps_can_come_from_a_file_when_the_session_logged_none(self):
+        os.remove(os.path.join(self.session, "logs/commands.log"))
+        steps = os.path.join(self.tmp.name, "steps.txt")
+        _write(steps, "# from the job script\npython3 scripts/run_de.py --input output/search/report.parquet "
+                      "--outdir output/tables\n")
+        code, out = self._main("--commands", steps)
+        self.assertEqual(code, 0, out)
+        self.assertIn("1. run_de.py: ok", out)
+
     def test_a_folder_with_files_in_it_is_refused(self):
         _write(os.path.join(self.work, "keep.txt"), "mine")
         with self.assertRaises(SystemExit) as e:
