@@ -213,11 +213,14 @@ python3 scripts/tissue_check.py --report ./search_out/report.parquet --session <
 ```
 
 It reads a whole report, so run it where `sample_quality.py --report` runs (on a cluster, a
-compute node). It reports three things:
+compute node). It reports four things:
 
 - **Second tissue**: another tissue's markers are above the usual level for the stated one.
 - **Wrong tissue**: the sample looks more like another tissue than the stated one.
 - **Cow's milk protein**: the four caseins are above 0.05% of all signal.
+- **Few proteins**: the sample has under 40% of the set's median number of quantified genes, in
+  a set of six or more. A blank or a deliberately small sample shows the same, and a tissue flag
+  on such a sample is less sure.
 
 How to use the result:
 
@@ -239,14 +242,14 @@ When the tissue part runs:
 
 - **Five stated types only**: liver, skeletal muscle, heart, brain, plasma/serum. The stated type
   is the session's (`sample_type.py`), never a guess from file names. For any other type, or
-  none, only the milk rule runs, and the output says so. Staff can state it with `--tissue
+  none, only the milk and few-proteins rules run, and the output says so. Staff can state it with `--tissue
   liver`, or per sample with `--conditions <file> --tissue-column <column>` when a set holds
   more than one tissue.
 - **Whole tissue and biofluid only.** It is skipped for an IP, a pull-down, proximity labelling,
   a secretome or separation fractions (the experiment-type record), for a stated type that names
   an enriched, fractionated or cultured sample, for a sample with under 300 quantified genes
   (plasma/serum excepted), and for an organism that is not a vertebrate.
-- **No poor-sample rule.** `sample_quality.py --report` gives each run's detected depth.
+- **The milk and few-proteins rules run on every sample**, whatever the stated type.
 
 How well it works, and where it is weak:
 

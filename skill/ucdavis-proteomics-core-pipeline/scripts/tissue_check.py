@@ -8,11 +8,13 @@ sample_quality.py asks "is contamination driving the DE?" (a panel confounded wi
 This asks a different question, one sample at a time: "is this sample what the label says?"
 
   1. SECOND TISSUE or WRONG TISSUE, for five stated types: liver, skeletal muscle, heart, brain
-     and plasma/serum. Any other stated type, or none, gets the milk rule only, and the output
+     and plasma/serum. Any other stated type, or none, gets rules 2 and 3 only, and the output
      says the tissue check did not run.
   2. COW'S MILK PROTEIN (the four caseins) as a share of all signal. The caseins are in the
      contaminant list, so no tissue panel sees them. Present is not the same as contamination:
      blocking agents and some storage media carry them.
+  3. FEW PROTEINS: a sample with under 40% of the set's median number of quantified genes, in
+     a set of six or more. Crude: a blank or a deliberately small sample shows the same.
 
 The method (panels and thresholds: tissue_panels.json, the one definition):
   * one quantity per gene (the first gene symbol of a group, upper-cased), contaminant rows
@@ -34,8 +36,8 @@ The method (panels and thresholds: tissue_panels.json, the one definition):
 It does not run the tissue check on: a sample with under 300 quantified genes that have a
 length (plasma/serum excepted); an enriched or fractionated sample (an IP, a pull-down,
 phospho, vesicles, organelles, cells in culture: the experiment-type record, or such a word in
-the stated type); an organism that is not a vertebrate. It has no rule for a poor sample:
-sample_quality.py --report gives each run's detected depth.
+the stated type); an organism that is not a vertebrate. The milk and few-proteins rules run
+on every sample.
 
 Limits, measured by the Core on computer-made mixtures of held-out samples (real sensitivity is
 lower, since a mixture made by adding intensities loses no protein below detection): 5% of a
@@ -84,6 +86,8 @@ TAG = "[tissue_check]"
 TRIM = 0.2                  # the share of a panel's highest ratios dropped before the mean
 RATIO_CAP = 2.0
 MIN_GENES = 300             # quantified genes with a length, below which a tissue is not scored
+FEW_FRACTION = 0.4          # of the set's median quantified genes: under it, "few proteins"
+FEW_MIN_SAMPLES = 6         # a smaller set has no usable median
 BLOOD = "blood fluid"
 NAME = {BLOOD: "plasma/serum"}
 MILK = "milk"
@@ -116,6 +120,8 @@ NOT_WHOLE_TYPES = ("ip", "proximity", "secretome", "fractions_separation")
 
 MILK_WORDING = ("cow's milk protein present: it can come from a reagent (a blocking agent, some "
                 "storage media) as well as from the sample")
+FEW_WORDING = ("Few proteins: under 40% of this set's median. A blank or a deliberately small "
+               "sample shows the same, and a tissue flag on such a sample is less sure.")
 BLOOD_WORDING = "blood in a tissue is often normal"
 SHARED_MARKERS = ("Skeletal muscle and heart share markers: where both are named, one of them "
                   "may explain both.")
@@ -347,6 +353,12 @@ def check(samples, hosts, model, lengths):
         out[s] = check_sample(samples.quant[s], samples.total.get(s, 0.0),
                               samples.casein.get(s, 0.0), host, model, lengths, why)
         out[s]["stated_as"] = why
+    counts = sorted(r["n_genes"] for r in out.values())
+    median = (counts[(len(counts) - 1) // 2] + counts[len(counts) // 2]) / 2 if counts else 0
+    for r in out.values():
+        r["few_proteins"] = (len(out) >= FEW_MIN_SAMPLES
+                             and r["n_genes"] < FEW_FRACTION * median)
+        r["set_median_genes"] = round(median)
     return out
 
 
@@ -354,9 +366,10 @@ def summary_lines(results):
     """What Core staff read: one line per sample with a finding, and what did not run."""
     n = len(results)
     ran = [s for s, r in results.items() if r["tissue_check"] == "ran"]
-    flagged = {s: r for s, r in results.items() if r["flags"] or r["milk_flag"]}
+    flagged = {s: r for s, r in results.items()
+               if r["flags"] or r["milk_flag"] or r.get("few_proteins")}
     lines = [f"Tissue check (advisory, Core staff only): {n} sample(s); the second-tissue check "
-             f"ran on {len(ran)}, the milk-protein check on all of them."]
+             f"ran on {len(ran)}, the milk-protein and few-proteins checks on all of them."]
     for why in sorted({r["tissue_check"] for r in results.values() if r["tissue_check"] != "ran"}):
         k = sum(r["tissue_check"] == why for r in results.values())
         lines.append(f"  Second-tissue check {why} ({k} sample(s)).")
@@ -366,6 +379,9 @@ def summary_lines(results):
         notes = [flag_text(f) for f in r["flags"]]
         if r["milk_flag"]:
             notes.append(milk_text(r["milk_ppm"]))
+        if r.get("few_proteins"):
+            notes.append(f"few proteins: {r['n_genes']} quantified, typical here is "
+                         f"{r['set_median_genes']}")
         lines.append(f"  {s} (stated: {NAME.get(r['stated_panel'], r['stated_panel']) or 'none'}): "
                      + "; ".join(notes))
     if any(r["flags"] for r in flagged.values()):
@@ -374,6 +390,8 @@ def summary_lines(results):
         lines.append(f"  {SHARED_MARKERS}")
     if any(r["milk_flag"] for r in flagged.values()):
         lines.append(f"  Milk: {MILK_WORDING}.")
+    if any(r.get("few_proteins") for r in flagged.values()):
+        lines.append(f"  {FEW_WORDING}")
     lines.append("  A warning only: no sample type, sample or result was changed. Ask before "
                  "changing a sample type.")
     return lines

@@ -7,6 +7,8 @@ Guards:
     about 1; a 10% mix of a second tissue is flagged; one odd protein alone is not (the 20% trim);
   * the fixture (de-identified protein-group quantities with neutral sample names; the one kind
     of non-public data AGENTS.md allows in tests): every score, flag and milk share as expected;
+  * a sample with under 40% of the set's median quantified genes is named, in a set of six or
+    more;
   * skeletal muscle and heart are never compared; milk counts contaminant rows and the tissue
     scores do not;
   * the stated type is read from the user's words, and a type naming no tissue, two tissues or
@@ -154,6 +156,22 @@ class Fixture(unittest.TestCase):
             self.assertAlmostEqual(g["milk_ppm"], e["milk_ppm"], delta=0.1, msg=s)
             self.assertEqual(g["milk_flag"], e["milk_flag"], s)
 
+    def test_the_one_sample_with_few_proteins_is_named(self):
+        few = [s for s, r in self.got.items() if r["few_proteins"]]
+        self.assertEqual(few, ["liver_04"])
+        text = "\n".join(tc.summary_lines(self.got))
+        self.assertIn("liver_04 (stated: liver): second tissue: skeletal muscle; few proteins: "
+                      "1118 quantified, typical here is", text)
+        self.assertIn("A blank or a deliberately small sample shows the same", text)
+
+    def test_a_set_under_six_samples_has_no_few_proteins_rule(self):
+        samples = tc.read_table(TABLE, self.model["milk"]["genes"])
+        keep = ("liver_04", "liver_07", "liver_08", "liver_09", "liver_10")
+        samples.quant = {s: samples.quant[s] for s in keep}
+        got = tc.check(samples, {s: ("liver", "stated as liver") for s in keep}, self.model,
+                       self.lengths)
+        self.assertEqual([s for s, r in got.items() if r["few_proteins"]], [])
+
     def test_the_fixture_covers_each_kind_of_result(self):
         kinds = {f.split(":")[0] + (":borderline" if f.endswith(":borderline") else "")
                  for e in self.expected.values() for f in e["flags"]}
@@ -259,6 +277,7 @@ class CommandLine(unittest.TestCase):
         self.assertIn("the second-tissue check ran on 0", out)
         self.assertIn("not run: no sample type is stated (20 sample(s))", out)
         self.assertIn("muscle_04 (stated: none): cow's milk protein", out)
+        self.assertIn("liver_04 (stated: none): few proteins", out)
         self.assertNotIn("second tissue:", out)
 
     def test_the_sessions_stated_type_and_experiment_type_are_read(self):

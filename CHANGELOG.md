@@ -9,15 +9,15 @@ The entries before 2.15 were written in the DE-LIMP repository
 2.19.0 adds a check, for Core staff, that warns when a sample does not look like its stated tissue or carries cow's milk protein.
 
 ### For staff
-- **The tissue check (step 8c, Core staff only, advisory).** `tissue_check.py` reads the search report and the session's stated sample type, and reports three things per sample: a second tissue, a wrong tissue (the sample looks more like another tissue than the stated one), and cow's milk protein above 0.05% of all signal. It never changes a sample type, removes a sample or edits a result.
-  - It covers five stated types: liver, skeletal muscle, heart, brain and plasma/serum. For any other type, or none, only the milk rule runs, and the output says so.
+- **The tissue check (step 8c, Core staff only, advisory).** `tissue_check.py` reads the search report and the session's stated sample type, and reports four things per sample: a second tissue, a wrong tissue (the sample looks more like another tissue than the stated one), cow's milk protein above 0.05% of all signal, and far fewer proteins than the rest of the set (under 40% of its median, in a set of six or more). It never changes a sample type, removes a sample or edits a result.
+  - It covers five stated types: liver, skeletal muscle, heart, brain and plasma/serum. For any other type, or none, only the milk and few-proteins rules run, and the output says so.
   - It skips the tissue part for enriched or fractionated samples (IPs, pull-downs, proximity labelling, secretomes, separation fractions), for a sample with under 300 quantified genes, and for an organism that is not a vertebrate.
   - The result is a staff-only record, `<session>/logs/tissue_check.staff.json`: never delivered, never in the session zip. For anyone who is not Core staff the script does not run.
   - A score is not a percentage, and milk protein can come from a reagent. `audit.md` "8c." has the wording to use and the measured limits.
 - **The panels** (`scripts/tissue_panels.json`: 5 tissues, 40 genes each) were fitted by the Core on its own corpus and hold gene symbols and numbers only. `scripts/human_gene_lengths.json` holds the protein lengths the score needs.
 
 ### Tested
-- New tests: `test_tissue_check` (21): the arithmetic on made-up samples (a pure sample scores 1, a 10% mix is flagged, one odd protein alone is not), a fixture of 20 real samples with the expected scores and flags, the reading of the stated type, the staff-only record, and a DIA-NN-format report.
+- New tests: `test_tissue_check` (23): the arithmetic on made-up samples (a pure sample scores 1, a 10% mix is flagged, one odd protein alone is not), a fixture of 20 real samples with the expected scores and flags, the reading of the stated type, the staff-only record, and a DIA-NN-format report.
 - The fixture is a de-identified quantity table from Core samples, with neutral sample names. `AGENTS.md` now says when such a table may be used in a test.
 - Not tested: a real session end to end on HIVE; Sage and FragPipe reports; a report scored on precursor quantities.
 
