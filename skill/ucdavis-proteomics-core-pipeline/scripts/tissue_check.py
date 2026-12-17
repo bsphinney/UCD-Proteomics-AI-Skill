@@ -14,7 +14,11 @@ This asks a different question, one sample at a time: "is this sample what the l
      contaminant list, so no tissue panel sees them. Present is not the same as contamination:
      blocking agents and some storage media carry them.
   3. FEW PROTEINS: a sample with under 40% of the set's median number of quantified genes, in
-     a set of six or more. Crude: a blank or a deliberately small sample shows the same.
+     a set of six or more. With a conditions file it is also compared with its own group's
+     median (three or more samples), and both are reported: an IgG or bead-only control is low
+     for the set and usual for its group. Runs the conditions file does not list (blanks, QC
+     and standard runs) are named as such and left out of every median. The 40% was chosen by
+     eye, not fitted: a deliberately small sample shows the same.
 
 The method (panels and thresholds: tissue_panels.json, the one definition):
   * one quantity per gene (the first gene symbol of a group, upper-cased), contaminant rows
@@ -88,6 +92,7 @@ RATIO_CAP = 2.0
 MIN_GENES = 300             # quantified genes with a length, below which a tissue is not scored
 FEW_FRACTION = 0.4          # of the set's median quantified genes: under it, "few proteins"
 FEW_MIN_SAMPLES = 6         # a smaller set has no usable median
+FEW_MIN_GROUP = 3           # nor a smaller group
 BLOOD = "blood fluid"
 NAME = {BLOOD: "plasma/serum"}
 MILK = "milk"
@@ -120,8 +125,9 @@ NOT_WHOLE_TYPES = ("ip", "proximity", "secretome", "fractions_separation")
 
 MILK_WORDING = ("cow's milk protein present: it can come from a reagent (a blocking agent, some "
                 "storage media) as well as from the sample")
-FEW_WORDING = ("Few proteins: under 40% of this set's median. A blank or a deliberately small "
-               "sample shows the same, and a tissue flag on such a sample is less sure.")
+FEW_WORDING = ("Few proteins: under 40% of the typical count (a cutoff chosen by eye). A "
+               "deliberately small sample or a control shows the same, and a tissue flag on such "
+               "a sample is less sure.")
 BLOOD_WORDING = "blood in a tissue is often normal"
 SHARED_MARKERS = ("Skeletal muscle and heart share markers: where both are named, one of them "
                   "may explain both.")
@@ -345,20 +351,56 @@ def read_report(path, caseins, q_cutoff=None):
     return out, (col if how == "max" else f"{col}, added up per protein group")
 
 
-def check(samples, hosts, model, lengths):
-    """-> {sample: result}. `hosts`: {sample: (panel | "milk" | None, why)}."""
+def _median(values):
+    v = sorted(values)
+    return (v[(len(v) - 1) // 2] + v[len(v) // 2]) / 2 if v else 0
+
+
+def few_proteins(results, groups=None):
+    """Rule 3, written into each result. `groups`: {sample: group} from the conditions file, or
+    None when there is none; a sample it does not list is not one of the set's samples."""
+    listed = [s for s in results if groups is None or groups.get(s)]
+    set_median = _median(results[s]["n_genes"] for s in listed)
+    by_group = {}
+    for s in listed:
+        by_group.setdefault((groups or {}).get(s), []).append(results[s]["n_genes"])
+    for s, r in results.items():
+        g = (groups or {}).get(s)
+        r.update(few_proteins=False, set_median_genes=round(set_median), group=g,
+                 group_median_genes=None, few_for_group=None,
+                 in_conditions=None if groups is None else bool(g))
+        if s not in listed:
+            continue
+        r["few_proteins"] = (len(listed) >= FEW_MIN_SAMPLES
+                             and r["n_genes"] < FEW_FRACTION * set_median)
+        if g is not None and len(by_group[g]) >= FEW_MIN_GROUP:
+            r["group_median_genes"] = round(_median(by_group[g]))
+            r["few_for_group"] = r["n_genes"] < FEW_FRACTION * _median(by_group[g])
+
+
+def few_text(r):
+    if not (r.get("few_proteins") or r.get("few_for_group")):
+        return None
+    text = f"few proteins: {r['n_genes']} quantified, typical here is {r['set_median_genes']}"
+    if r.get("group_median_genes") is not None:
+        text += f", and {r['group_median_genes']} in its group ({r['group']})"
+        if not r["few_for_group"]:
+            text += ": usual for that group"
+        elif not r["few_proteins"]:
+            text += ": low for that group"
+    return text
+
+
+def check(samples, hosts, model, lengths, groups=None):
+    """-> {sample: result}. `hosts`: {sample: (panel | "milk" | None, why)}; `groups`: see
+    few_proteins."""
     out = {}
     for s in sorted(samples.quant):
         host, why = hosts.get(s) or (None, "no sample type is stated")
         out[s] = check_sample(samples.quant[s], samples.total.get(s, 0.0),
                               samples.casein.get(s, 0.0), host, model, lengths, why)
         out[s]["stated_as"] = why
-    counts = sorted(r["n_genes"] for r in out.values())
-    median = (counts[(len(counts) - 1) // 2] + counts[len(counts) // 2]) / 2 if counts else 0
-    for r in out.values():
-        r["few_proteins"] = (len(out) >= FEW_MIN_SAMPLES
-                             and r["n_genes"] < FEW_FRACTION * median)
-        r["set_median_genes"] = round(median)
+    few_proteins(out, groups)
     return out
 
 
@@ -367,7 +409,7 @@ def summary_lines(results):
     n = len(results)
     ran = [s for s, r in results.items() if r["tissue_check"] == "ran"]
     flagged = {s: r for s, r in results.items()
-               if r["flags"] or r["milk_flag"] or r.get("few_proteins")}
+               if r["flags"] or r["milk_flag"] or few_text(r)}
     lines = [f"Tissue check (advisory, Core staff only): {n} sample(s); the second-tissue check "
              f"ran on {len(ran)}, the milk-protein and few-proteins checks on all of them."]
     for why in sorted({r["tissue_check"] for r in results.values() if r["tissue_check"] != "ran"}):
@@ -379,9 +421,8 @@ def summary_lines(results):
         notes = [flag_text(f) for f in r["flags"]]
         if r["milk_flag"]:
             notes.append(milk_text(r["milk_ppm"]))
-        if r.get("few_proteins"):
-            notes.append(f"few proteins: {r['n_genes']} quantified, typical here is "
-                         f"{r['set_median_genes']}")
+        if few_text(r):
+            notes.append(few_text(r))
         lines.append(f"  {s} (stated: {NAME.get(r['stated_panel'], r['stated_panel']) or 'none'}): "
                      + "; ".join(notes))
     if any(r["flags"] for r in flagged.values()):
@@ -390,8 +431,12 @@ def summary_lines(results):
         lines.append(f"  {SHARED_MARKERS}")
     if any(r["milk_flag"] for r in flagged.values()):
         lines.append(f"  Milk: {MILK_WORDING}.")
-    if any(r.get("few_proteins") for r in flagged.values()):
+    if any(few_text(r) for r in flagged.values()):
         lines.append(f"  {FEW_WORDING}")
+    unlisted = sorted(s for s, r in results.items() if r.get("in_conditions") is False)
+    if unlisted:
+        lines.append(f"  Not in the conditions file, so left out of the typical counts (blanks, "
+                     f"QC or standard runs?): {', '.join(unlisted)}.")
     lines.append("  A warning only: no sample type, sample or result was changed. Ask before "
                  "changing a sample type.")
     return lines
@@ -452,7 +497,8 @@ def main(argv=None):
     ap.add_argument("--tissue", help="the stated tissue for every sample, when the session "
                                      "records none: liver, skeletal muscle, heart, brain, plasma, "
                                      "serum or milk")
-    ap.add_argument("--conditions", help="conditions.csv, for --tissue-column")
+    ap.add_argument("--conditions", help="conditions.csv (default <session>/input/conditions.csv): "
+                                         "the samples and their groups, and --tissue-column")
     ap.add_argument("--tissue-column", help="the conditions.csv column that states each "
                                             "sample's tissue")
     ap.add_argument("--fasta-meta", help="the search database's record, for the organism")
@@ -484,7 +530,14 @@ def main(argv=None):
     except (OSError, ValueError, KeyError) as e:
         print(f"{TAG} could not read the input: {e}", file=sys.stderr)
         return 2
-    results = check(samples, hosts_for(sorted(samples.quant), a, model), model, lengths)
+    names = sorted(samples.quant)
+    conditions = a.conditions or (os.path.join(a.session, "input", "conditions.csv")
+                                  if a.session else None)
+    groups = None
+    if conditions and os.path.isfile(conditions):
+        from sample_quality import load_conditions
+        groups = load_conditions(conditions, names) or None
+    results = check(samples, hosts_for(names, a, model), model, lengths, groups)
     staff.append(out, {"event": "tissue_check", "at": staff.now(), "advisory": True,
                        "input": os.path.abspath(a.report or a.table), "quantity": quantity,
                        "panels_built": model.get("built"), "samples": results})

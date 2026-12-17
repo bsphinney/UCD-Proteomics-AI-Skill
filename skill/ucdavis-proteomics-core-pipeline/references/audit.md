@@ -219,8 +219,14 @@ compute node). It reports four things:
 - **Wrong tissue**: the sample looks more like another tissue than the stated one.
 - **Cow's milk protein**: the four caseins are above 0.05% of all signal.
 - **Few proteins**: the sample has under 40% of the set's median number of quantified genes, in
-  a set of six or more. A blank or a deliberately small sample shows the same, and a tissue flag
-  on such a sample is less sure.
+  a set of six or more.
+  - With the session's conditions file, each sample is also compared with its own group's median
+    (three or more samples), and both are reported. An IgG or bead-only control is low for the
+    set and usual for its group: that is expected, not a fault.
+  - Runs the conditions file does not list (blanks, QC and standard runs) are named as such and
+    left out of every median.
+  - The 40% was chosen by eye, not fitted. A deliberately small sample (vesicle preparations, for
+    example) shows the same, and a tissue flag on a sample with few proteins is less sure.
 
 How to use the result:
 

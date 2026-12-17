@@ -162,7 +162,7 @@ class Fixture(unittest.TestCase):
         text = "\n".join(tc.summary_lines(self.got))
         self.assertIn("liver_04 (stated: liver): second tissue: skeletal muscle; few proteins: "
                       "1118 quantified, typical here is", text)
-        self.assertIn("A blank or a deliberately small sample shows the same", text)
+        self.assertIn("a cutoff chosen by eye", text)
 
     def test_a_set_under_six_samples_has_no_few_proteins_rule(self):
         samples = tc.read_table(TABLE, self.model["milk"]["genes"])
@@ -171,6 +171,28 @@ class Fixture(unittest.TestCase):
         got = tc.check(samples, {s: ("liver", "stated as liver") for s in keep}, self.model,
                        self.lengths)
         self.assertEqual([s for s, r in got.items() if r["few_proteins"]], [])
+
+    def test_a_sample_is_also_compared_with_its_own_group(self):
+        samples = tc.read_table(TABLE, self.model["milk"]["genes"])
+        hosts = {s: (None, "no sample type is stated") for s in samples.quant}
+        # as a pull-down set: three controls with few proteins, and one run that is not a sample
+        for s in ("liver_08", "liver_09", "liver_10"):
+            samples.quant[s] = dict(list(samples.quant[s].items())[:900])
+        samples.quant["liver_14"] = dict(list(samples.quant["liver_14"].items())[:40])
+        groups = {s: ("control" if s in ("liver_08", "liver_09", "liver_10") else "bait")
+                  for s in samples.quant if s != "liver_14"}
+        got = tc.check(samples, hosts, self.model, self.lengths, groups)
+        text = "\n".join(tc.summary_lines(got))
+        self.assertTrue(got["liver_08"]["few_proteins"])
+        self.assertIs(got["liver_08"]["few_for_group"], False)
+        self.assertIn("liver_08 (stated: none): few proteins: 900 quantified, typical here is",
+                      text)
+        self.assertIn("and 900 in its group (control): usual for that group", text)
+        self.assertTrue(got["liver_04"]["few_for_group"])
+        self.assertFalse(got["liver_14"]["few_proteins"])
+        self.assertIs(got["liver_14"]["in_conditions"], False)
+        self.assertIn("Not in the conditions file, so left out of the typical counts (blanks, "
+                      "QC or standard runs?): liver_14.", text)
 
     def test_the_fixture_covers_each_kind_of_result(self):
         kinds = {f.split(":")[0] + (":borderline" if f.endswith(":borderline") else "")
