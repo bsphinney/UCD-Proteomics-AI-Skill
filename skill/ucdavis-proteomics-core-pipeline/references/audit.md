@@ -9,12 +9,12 @@ over-interpret anything. FAILs should stop interpretation; WARNs go in the repor
 <!-- contents: tests/test_skill_structure.py --toc -->
 **Contents** (section: line)
 - 20: What it checks
-- 39: What the client reads: a plain-language table
-- 58: How the orchestrator uses it
-- 70: Searching again without contaminant entries
-- 111: Why deterministic, not LLM-judged
-- 119: Tuning
-- 127: 8c. The audit and the sample-quality check (step 8c)
+- 40: What the client reads: a plain-language table
+- 59: How the orchestrator uses it
+- 71: Searching again without contaminant entries
+- 112: Why deterministic, not LLM-judged
+- 120: Tuning
+- 128: 8c. The audit and the sample-quality check (step 8c)
 <!-- /contents -->
 
 ## What it checks
