@@ -1,0 +1,301 @@
+{
+ "note": "Expected tissue_check.py results for cow_liver_muscle.tsv.gz: de-identified protein-group quantities, one value per gene, with neutral sample names. Scores were computed with scripts/tissue_panels.json and scripts/human_gene_lengths.json.",
+ "samples": {
+  "liver_11": {
+   "stated": "liver",
+   "scores": {
+    "blood fluid": 0.0082,
+    "brain": 0.0001,
+    "heart": 0.0065,
+    "liver": 0.5325,
+    "skeletal muscle": 0.0119
+   },
+   "milk_ppm": 3230.5,
+   "milk_flag": true,
+   "n_genes": 5855,
+   "flags": [
+    "second_tissue:skeletal muscle:borderline"
+   ]
+  },
+  "liver_12": {
+   "stated": "liver",
+   "scores": {
+    "blood fluid": 0.0064,
+    "brain": 0.0,
+    "heart": 0.0042,
+    "liver": 0.4362,
+    "skeletal muscle": 0.0152
+   },
+   "milk_ppm": 1.1,
+   "milk_flag": false,
+   "n_genes": 4719,
+   "flags": [
+    "second_tissue:skeletal muscle:borderline"
+   ]
+  },
+  "liver_13": {
+   "stated": "liver",
+   "scores": {
+    "blood fluid": 0.0074,
+    "brain": 0.0001,
+    "heart": 0.0007,
+    "liver": 0.519,
+    "skeletal muscle": 0.0006
+   },
+   "milk_ppm": 31974.2,
+   "milk_flag": true,
+   "n_genes": 5865,
+   "flags": []
+  },
+  "liver_14": {
+   "stated": "liver",
+   "scores": {
+    "blood fluid": 0.0057,
+    "brain": 0.0,
+    "heart": 0.0006,
+    "liver": 0.5307,
+    "skeletal muscle": 0.001
+   },
+   "milk_ppm": 8.8,
+   "milk_flag": false,
+   "n_genes": 5616,
+   "flags": []
+  },
+  "liver_01": {
+   "stated": "liver",
+   "scores": {
+    "blood fluid": 0.0001,
+    "brain": 0.0,
+    "heart": 0.4941,
+    "liver": 0.0006,
+    "skeletal muscle": 0.926
+   },
+   "milk_ppm": 27.2,
+   "milk_flag": false,
+   "n_genes": 2500,
+   "flags": [
+    "wrong_tissue:skeletal muscle"
+   ]
+  },
+  "liver_02": {
+   "stated": "liver",
+   "scores": {
+    "blood fluid": 0.0003,
+    "brain": 0.0,
+    "heart": 0.4846,
+    "liver": 0.0015,
+    "skeletal muscle": 1.0082
+   },
+   "milk_ppm": 79.6,
+   "milk_flag": false,
+   "n_genes": 2834,
+   "flags": [
+    "wrong_tissue:skeletal muscle"
+   ]
+  },
+  "liver_03": {
+   "stated": "liver",
+   "scores": {
+    "blood fluid": 0.0001,
+    "brain": 0.0,
+    "heart": 0.6545,
+    "liver": 0.0066,
+    "skeletal muscle": 1.1228
+   },
+   "milk_ppm": 0.0,
+   "milk_flag": false,
+   "n_genes": 3053,
+   "flags": [
+    "wrong_tissue:skeletal muscle"
+   ]
+  },
+  "liver_04": {
+   "stated": "liver",
+   "scores": {
+    "blood fluid": 0.0,
+    "brain": 0.0,
+    "heart": 0.0022,
+    "liver": 0.101,
+    "skeletal muscle": 0.0292
+   },
+   "milk_ppm": 0.6,
+   "milk_flag": false,
+   "n_genes": 1118,
+   "flags": [
+    "second_tissue:skeletal muscle"
+   ]
+  },
+  "liver_05": {
+   "stated": "liver",
+   "scores": {
+    "blood fluid": 0.0001,
+    "brain": 0.0,
+    "heart": 0.7153,
+    "liver": 0.004,
+    "skeletal muscle": 1.2387
+   },
+   "milk_ppm": 0.0,
+   "milk_flag": false,
+   "n_genes": 3150,
+   "flags": [
+    "wrong_tissue:skeletal muscle"
+   ]
+  },
+  "liver_06": {
+   "stated": "liver",
+   "scores": {
+    "blood fluid": 0.0001,
+    "brain": 0.0,
+    "heart": 0.6392,
+    "liver": 0.0072,
+    "skeletal muscle": 1.2468
+   },
+   "milk_ppm": 4.7,
+   "milk_flag": false,
+   "n_genes": 3265,
+   "flags": [
+    "wrong_tissue:skeletal muscle"
+   ]
+  },
+  "liver_07": {
+   "stated": "liver",
+   "scores": {
+    "blood fluid": 0.0055,
+    "brain": 0.0,
+    "heart": 0.0016,
+    "liver": 0.601,
+    "skeletal muscle": 0.0014
+   },
+   "milk_ppm": 45507.1,
+   "milk_flag": true,
+   "n_genes": 5769,
+   "flags": []
+  },
+  "liver_08": {
+   "stated": "liver",
+   "scores": {
+    "blood fluid": 0.0066,
+    "brain": 0.0003,
+    "heart": 0.002,
+    "liver": 0.5052,
+    "skeletal muscle": 0.001
+   },
+   "milk_ppm": 17.0,
+   "milk_flag": false,
+   "n_genes": 6015,
+   "flags": []
+  },
+  "liver_09": {
+   "stated": "liver",
+   "scores": {
+    "blood fluid": 0.0063,
+    "brain": 0.0,
+    "heart": 0.0005,
+    "liver": 0.5836,
+    "skeletal muscle": 0.0006
+   },
+   "milk_ppm": 17.8,
+   "milk_flag": false,
+   "n_genes": 5272,
+   "flags": []
+  },
+  "liver_10": {
+   "stated": "liver",
+   "scores": {
+    "blood fluid": 0.0059,
+    "brain": 0.0,
+    "heart": 0.0005,
+    "liver": 0.5509,
+    "skeletal muscle": 0.0007
+   },
+   "milk_ppm": 5.9,
+   "milk_flag": false,
+   "n_genes": 5886,
+   "flags": []
+  },
+  "muscle_01": {
+   "stated": "skeletal muscle",
+   "scores": {
+    "blood fluid": 0.0003,
+    "brain": 0.0,
+    "heart": 0.5413,
+    "liver": 0.0003,
+    "skeletal muscle": 1.0104
+   },
+   "milk_ppm": 55.1,
+   "milk_flag": false,
+   "n_genes": 2863,
+   "flags": []
+  },
+  "muscle_04": {
+   "stated": "skeletal muscle",
+   "scores": {
+    "blood fluid": 0.0002,
+    "brain": 0.0,
+    "heart": 0.6583,
+    "liver": 0.0,
+    "skeletal muscle": 1.0942
+   },
+   "milk_ppm": 64599.5,
+   "milk_flag": true,
+   "n_genes": 2974,
+   "flags": []
+  },
+  "muscle_02": {
+   "stated": "skeletal muscle",
+   "scores": {
+    "blood fluid": 0.0007,
+    "brain": 0.0001,
+    "heart": 0.4427,
+    "liver": 0.0013,
+    "skeletal muscle": 0.926
+   },
+   "milk_ppm": 49.9,
+   "milk_flag": false,
+   "n_genes": 2960,
+   "flags": []
+  },
+  "muscle_05": {
+   "stated": "skeletal muscle",
+   "scores": {
+    "blood fluid": 0.0002,
+    "brain": 0.0,
+    "heart": 0.5684,
+    "liver": 0.0,
+    "skeletal muscle": 1.1238
+   },
+   "milk_ppm": 17240.5,
+   "milk_flag": true,
+   "n_genes": 2970,
+   "flags": []
+  },
+  "muscle_03": {
+   "stated": "skeletal muscle",
+   "scores": {
+    "blood fluid": 0.0003,
+    "brain": 0.0,
+    "heart": 0.5438,
+    "liver": 0.0027,
+    "skeletal muscle": 1.0465
+   },
+   "milk_ppm": 48.3,
+   "milk_flag": false,
+   "n_genes": 3020,
+   "flags": []
+  },
+  "muscle_06": {
+   "stated": "skeletal muscle",
+   "scores": {
+    "blood fluid": 0.0006,
+    "brain": 0.0,
+    "heart": 0.4983,
+    "liver": 0.0001,
+    "skeletal muscle": 1.0312
+   },
+   "milk_ppm": 5.0,
+   "milk_flag": false,
+   "n_genes": 2720,
+   "flags": []
+  }
+ }
+}

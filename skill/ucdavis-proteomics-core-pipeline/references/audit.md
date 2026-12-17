@@ -202,3 +202,67 @@ there, not a contaminant, and must not be flagged. This is a check, not the fix:
 sample must be decided at step 3, before the database is built.
 Flag every anomaly in the 5-part format (*what · where · why · likely cause · fix*); the
 report **always** gets a **Data Quality Notes** section, even if "nothing anomalous observed."
+
+### The tissue check (Core staff only, advisory)
+
+`sample_quality.py` asks whether contamination is driving the DE. `tissue_check.py` asks a
+different question, one sample at a time: is this sample what its label says?
+
+```
+python3 scripts/tissue_check.py --report ./search_out/report.parquet --session <session>
+```
+
+It reads a whole report, so run it where `sample_quality.py --report` runs (on a cluster, a
+compute node). It reports three things:
+
+- **Second tissue**: another tissue's markers are above the usual level for the stated one.
+- **Wrong tissue**: the sample looks more like another tissue than the stated one.
+- **Cow's milk protein**: the four caseins are above 0.05% of all signal.
+
+How to use the result:
+
+- **It is a warning.** It never changes a sample type, removes a sample or edits a result. Tell
+  the staff member what it flagged, and ask before changing a sample type.
+- **It is staff-only.** The result is `<session>/logs/tissue_check.staff.json`, which is never
+  delivered and never in the session zip. Do not put a flag in a report, the Methods or a message
+  to a client. For anyone who is not Core staff the script does not run: if the samples look
+  wrong to you, ask a neutral question about what they are, and state no verdict.
+- **A score is not a percentage.** 20% muscle in liver reads as about 9%. Report that a second
+  tissue is there, never how much.
+- **Milk protein is not proof of contamination.** Blocking agents and some storage media carry
+  it. Say "cow's milk protein present", never "milk contamination".
+- **Blood in a tissue is often normal**, and the output says so beside a plasma/serum flag.
+- **Skeletal muscle and heart share markers.** They are never compared with each other, and when
+  both are flagged in a third tissue, one of them may explain both.
+
+When the tissue part runs:
+
+- **Five stated types only**: liver, skeletal muscle, heart, brain, plasma/serum. The stated type
+  is the session's (`sample_type.py`), never a guess from file names. For any other type, or
+  none, only the milk rule runs, and the output says so. Staff can state it with `--tissue
+  liver`, or per sample with `--conditions <file> --tissue-column <column>` when a set holds
+  more than one tissue.
+- **Whole tissue and biofluid only.** It is skipped for an IP, a pull-down, proximity labelling,
+  a secretome or separation fractions (the experiment-type record), for a stated type that names
+  an enriched, fractionated or cultured sample, for a sample with under 300 quantified genes
+  (plasma/serum excepted), and for an organism that is not a vertebrate.
+- **No poor-sample rule.** `sample_quality.py --report` gives each run's detected depth.
+
+How well it works, and where it is weak:
+
+- On computer-made mixtures of held-out samples, 5% of a second tissue was flagged in 80 to 100%
+  of mixtures and 2% in 50 to 93%. There were no false alarms in the tissue pairs, and 2% for
+  plasma in brain. Real sensitivity is lower: a mixture made by adding intensities loses no
+  protein below detection.
+- In one real set of biopsies, every known-bad sample was flagged, and 2 of 48 good ones got a
+  borderline flag.
+- The thresholds for skeletal muscle and heart as the stated tissue rest on few projects:
+  treat those two as provisional.
+- The panels were fitted on DIA-NN and Spectronaut protein-group quantities. Sage and FragPipe
+  output is not tested. A report with no `PG.MaxLFQ` (a `--dda` first-pass report) is scored
+  on precursor quantities added up per protein group, which is also not tested; the record's
+  `quantity` says which was used.
+- Protein lengths are human, matched by gene symbol after upper-casing. Tested on human, mouse,
+  rat, cow, pig, dog and cat.
+- The panels (`scripts/tissue_panels.json`) cannot be refitted from this repository: the Core
+  exports a new file.
