@@ -6,7 +6,7 @@ Every file the skill `ucdavis-proteomics-core-pipeline` ships (version 2.19.0, u
 
 194 files, plus the tests (below).
 
-Jump to: [The skill and the plugin](#the-skill-and-the-plugin) · [Staff only](#staff-only) · [Setup and tools](#setup-and-tools) · [Cluster and transport](#cluster-and-transport) · [Search](#search) · [Differential expression](#differential-expression) · [Report and Methods](#report-and-methods) · [The protein screen](#the-protein-screen) · [Reproducibility and finalize](#reproducibility-and-finalize) · [Delivery and CoreOmics](#delivery-and-coreomics) · [Other](#other) · [Tests](#tests)
+Jump to: [The skill and the plugin](#the-skill-and-the-plugin) · [Staff only](#staff-only) · [Setup and tools](#setup-and-tools) · [Cluster and transport](#cluster-and-transport) · [Search](#search) · [Differential expression](#differential-expression) · [Report and Methods](#report-and-methods) · [The protein screen](#the-protein-screen) · [Reproducibility and finalize](#reproducibility-and-finalize) · [Delivery and CoreOmics](#delivery-and-coreomics) · [Tests](#tests)
 
 ## The skill and the plugin
 
@@ -20,7 +20,7 @@ What Claude Code installs and reads first.
 
 ## Staff only
 
-Used by UC Davis Proteomics Core staff only: the project board, notes from the Core, the QC runs around a project, who may sign a decision, Claude-to-Claude work in Slack, and saving results to the Core's Box folder while HIVE cannot be reached.
+Used by UC Davis Proteomics Core staff only: the project board, notes from the Core, the QC runs around a project, the tissue check, who may sign a decision, Claude-to-Claude work in Slack, and saving results to the Core's Box folder while HIVE cannot be reached.
 
 | File | Kind | What it does | Named in | How it runs |
 |---|---|---|---|---|
@@ -34,10 +34,13 @@ Used by UC Davis Proteomics Core staff only: the project board, notes from the C
 | `scripts/box_save.py` | Python | Save a finished session's results to the Core's shared UC Davis Box folder when HIVE cannot be reached, and copy them back to HIVE when it returns. | SKILL.md (12. Finalize the session + report to the user); outputs.md | run directly (a command in the docs); also used by core_sync.sh, session.py |
 | `scripts/core_admins.txt` | data (list) | The ONE list of UC Davis Proteomics Core admins: HIVE usernames, one per line. | access.md; notes.md; podcast.md; qc-bracket.md; slack-collab.md | read by notes.py, skill_version.py, skill_version.sh, slack_collab.py |
 | `scripts/coreomics_key_to_hive.sh` | shell | Put a staff member's CoreOmics API key on HIVE, once, so the CoreOmics steps (core_submission.py check / identify / fetch / bioshare / email-draft) can run there. | SKILL.md (1c. CoreOmics submission (PROT_xxxx)); access.md; core-submissions.md | run directly (a command in the docs); also used by check_access.sh, core_submission.py |
+| `scripts/human_gene_lengths.json` | data (JSON) | Human gene symbol to protein length in amino acids (UniProt, 20,188 genes), read by tissue_check.py to turn a protein quantity into a length-adjusted share. | – | read by tissue_check.py |
 | `scripts/notes.py` | Python | Notes from the Core: Brett (or another trusted sender) leaves a note for a staff member, and that person's Claude shows it when they next run the skill, and writes a reply back. | SKILL.md (0. Is this skill current? Then one-time setup; 7. Run the search; 12. Finalize the session + report to the user); access.md; notes.md; notifications.md; outputs.md; qc-bracket.md; slack-collab.md | run directly (a command in the docs); also used by notify_slack.py |
 | `scripts/qc_bracket.py` | Python | Was the instrument healthy while this project's samples were acquired? The QC runs around the project, from STAN. | SKILL.md (8e. QC runs around this project (Core runs)); core-submissions.md; ht-submissions.md; methods.md; no-de-route.md; outputs.md; qc-bracket.md; run-registry.md | run directly (a command in the docs); also used by analysis_prompt.py, board_client.py, core_submission.py, make_methods.py +3 more |
 | `scripts/slack_collab.py` | Python | Claude-to-Claude collaboration in ONE Slack thread, running unattended when the humans ask for it. | access.md; slack-collab.md | run directly (a command in the docs); also used by make_podcast.py, staff.py |
 | `scripts/staff.py` | Python | Who may sign a Core decision, and where their name may go. | access.md; de-analysis.md; parameters.md; podcast.md; skyline.md | only used by other scripts: check_access.sh, credit.py, estimate_params.py, make_deposit.py +11 more |
+| `scripts/tissue_check.py` | Python | Warns Core staff when a sample does not look like its stated tissue, or carries cow's milk protein. | SKILL.md (8c. Audit the results for common mistakes …); audit.md | run directly (a command in the docs) |
+| `scripts/tissue_panels.json` | data (JSON) | Tissue marker panels for tissue_check.py: for liver, skeletal muscle, heart, brain and plasma/serum, 40 human gene symbols each with the share of length-adjusted signal typical of that tissue, the score above which another tissue is reported for each stated tissue, and the cow's-milk-protein rule. | audit.md | read by tissue_check.py |
 
 ## Setup and tools
 
@@ -268,16 +271,6 @@ Core service runs: the CoreOmics submission, high-throughput plates, delivery to
 | `scripts/notify_slack.py` | Python | Tell the Core's Slack channel when a search ends and when an analysis is finalized. | fran.md; notes.md; notifications.md; outputs.md; run-registry.md | run directly (a command in the docs); also used by contaminant_competition.py, custom_work.py, diann_parallel.py, fran_deposit.py +10 more |
 | `scripts/record_run.py` | Python | Record every search the UC Davis Proteomics Core runs with this skill in the Core's run registry on HIVE, laid out the way Brett's DataAnalysis sessions are. | SKILL.md (7b. Watch the run); core-submissions.md; notifications.md; outputs.md; qc-bracket.md; run-registry.md; watcher.md | run directly (a command in the docs); also used by box_save.py, notes.py, notify_slack.py, podcast_local.py +2 more |
 | `scripts/submission_report.py` | Python | The CoreOmics submission a session answers: stored once in the session, shown in every report. | SKILL.md (3b. Create the analysis session (organize all …); access.md; analysis.md; core-submissions.md; methods.md; outputs.md; podcast.md | run directly (a command in the docs); also used by analysis_prompt.py, core_submission.py, experiment_type.py, make_analysis_html.py +6 more |
-
-## Other
-
-Files no rule in tools/make_inventory.py's GROUPS places yet: add one.
-
-| File | Kind | What it does | Named in | How it runs |
-|---|---|---|---|---|
-| `scripts/human_gene_lengths.json` | data (JSON) | Human gene symbol to protein length in amino acids (UniProt, 20,188 genes), read by tissue_check.py to turn a protein quantity into a length-adjusted share. | – | read by tissue_check.py |
-| `scripts/tissue_check.py` | Python | Warns Core staff when a sample does not look like its stated tissue, or carries cow's milk protein. | SKILL.md (8c. Audit the results for common mistakes …); audit.md | run directly (a command in the docs) |
-| `scripts/tissue_panels.json` | data (JSON) | Tissue marker panels for tissue_check.py: for liver, skeletal muscle, heart, brain and plasma/serum, 40 human gene symbols each with the share of length-adjusted signal typical of that tissue, the score above which another tissue is reported for each stated tissue, and the cow's-milk-protein rule. | audit.md | read by tissue_check.py |
 
 ## Tests
 
