@@ -357,8 +357,8 @@ def _median(values):
 
 
 def low_against_set(values, groups=None):
-    """THE rule for "far below the rest", for any per-sample number (quantified proteins here;
-    the audit also uses it for each run's MS1 signal). `values`: {sample: number}; `groups`:
+    """THE rule for "far below the rest", for any per-sample number (quantified proteins, here and
+    in the audit's sample_depth check). `values`: {sample: number}; `groups`:
     {sample: group} from the conditions file, or None when there is none, and a sample it does
     not list is not one of the set's samples (a blank, QC or standard run).
     -> {sample: {low_for_set, set_median, group, group_median, low_for_group, in_conditions}}:
