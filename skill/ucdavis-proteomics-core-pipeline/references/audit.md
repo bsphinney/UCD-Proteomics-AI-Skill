@@ -9,12 +9,12 @@ over-interpret anything. FAILs should stop interpretation; WARNs go in the repor
 <!-- contents: tests/test_skill_structure.py --toc -->
 **Contents** (section: line)
 - 20: What it checks
-- 40: What the client reads: a plain-language table
-- 59: How the orchestrator uses it
-- 71: Searching again without contaminant entries
-- 112: Why deterministic, not LLM-judged
-- 120: Tuning
-- 128: 8c. The audit and the sample-quality check (step 8c)
+- 41: What the client reads: a plain-language table
+- 60: How the orchestrator uses it
+- 72: Searching again without contaminant entries
+- 113: Why deterministic, not LLM-judged
+- 121: Tuning
+- 129: 8c. The audit and the sample-quality check (step 8c)
 <!-- /contents -->
 
 ## What it checks
@@ -28,6 +28,7 @@ over-interpret anything. FAILs should stop interpretation; WARNs go in the repor
 | `instrument_mix` | — | >1 instrument model (batch effect) |
 | `id_depth` | — | suspiciously few proteins quantified (< `--min-proteins`, default 500) → check params / organism FASTA |
 | `sample_depth` | — | one or more samples have under 40% of the set's median number of quantified proteins (DIA-NN-format report, six or more samples) and are not usual for their own group → look at that sample; a pull-down control or a deliberately small sample is expected to be low |
+| `sample_signal` | — | the same rule on each run's MS1 signal (`MS1.Signal` in DIA-NN's stats file beside the report, the nearest thing to the total ion current) → less material injected, a partial injection or a spray problem; a control group is expected to be low |
 | `missingness` | — | very high missing fraction (> `--max-missing`, default 0.5) |
 | `contamination` | — | keratin/trypsin/casein contaminants present at a meaningful level |
 | `contaminant_evidence` | — | (a DIA-NN report: parquet or tsv) a contaminant protein group every one of whose peptides in the DE's input report — rows kept as run_de.R keeps them (its recorded q-columns and cutoffs) — is also a target protein's: listed with it in `Protein.Ids`, or one of the peptides the build's digest makes from a target entry of the searched FASTA (`fetch_fasta.target_digest_peptides`, the sidecar's `contaminant_digest` — the rule that kept the entry; a string merely inside a target does not count: BSA's LCVLHEK sits in human ALB after Q, not K/R), as written or the same but for I/L (`fetch_fasta.il_equal`; no spectrum tells I from L). The data then cannot attribute the group to the contaminant's species: it is the sample organism's protein — its own, or handling contamination such as skin keratin — and the message says to report it so, never as that species' signal or an added standard. Horse myoglobin `Cont_P68082` in human heart rested on GHHEAELKPLAQSHATK (human MB's GHHEAEIKPLAQSHATK) and ASEDLKK (shared). The build keeps such an entry — it has 9 peptides of its own — so only the report can show it. Names each group, its peptides and the target protein, whether its precursors were removed, and the fix: the same `fetch_fasta.py` command plus `--drop-contaminant <accession>` for each, and a new search. PASS when every contaminant group has a peptide of its own; INFO when the report, pyarrow or the searched FASTA (checked by sha256) is not readable here |
@@ -227,7 +228,8 @@ compute node). It reports four things:
   - Runs the conditions file does not list (blanks, QC and standard runs) are named as such and
     left out of every median.
   - The audit's `sample_depth` check applies the same rule and is what clients see ("Proteins per
-    sample"); the tissue and milk results stay staff-only.
+    sample"); `sample_signal` applies it to each run's MS1 signal ("Signal per sample"). The
+    tissue and milk results stay staff-only.
   - The 40% was chosen by eye, not fitted. A deliberately small sample (vesicle preparations, for
     example) shows the same, and a tissue flag on a sample with few proteins is less sure.
 

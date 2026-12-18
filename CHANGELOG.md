@@ -16,14 +16,15 @@ The entries before 2.15 were written in the DE-LIMP repository
   - A score is not a percentage, and milk protein can come from a reagent. `audit.md` "8c." has the wording to use and the measured limits.
 - **The panels** (`scripts/tissue_panels.json`: 5 tissues, 40 genes each) were fitted by the Core on its own corpus and hold gene symbols and numbers only. `scripts/human_gene_lengths.json` holds the protein lengths the score needs.
 
-### Added: the audit names a sample with far fewer proteins than the rest (clients see it)
+### Added: the audit names a sample with far fewer proteins, or far less signal, than the rest (clients see it)
 - `audit_results.py` has a new check, `sample_depth` ("Proteins per sample" in the report's audit table). It warns when a sample has under 40% of the set's median number of quantified proteins, in a set of six or more, counted from the DE's input report after its q-value filter.
 - A sample that is low for the set and usual for its own group (an IgG or bead-only control) is not a warning; the technical record says how many there are. Runs the conditions file does not list are left out.
 - It uses the tissue check's one rule, so the two cannot disagree. It runs for a DIA-NN-format report only; for any other input the check says nothing.
 - The 40% was chosen by eye, not fitted. A deliberately small sample triggers it.
+- A second check, `sample_signal` ("Signal per sample"), applies the same rule to each run's MS1 signal (`MS1.Signal` in DIA-NN's stats file, the nearest thing in a search's output to the total ion current). Less material injected, a partial injection or a spray problem shows there. In the suite's four DIA-NN datasets the lowest run had 0.79 of its set's median, so 40% leaves a wide margin; no dataset there has a low-signal run.
 
 ### Tested
-- New tests: `test_audit_sample_depth` (5), and `test_tissue_check` (24): the arithmetic on made-up samples (a pure sample scores 1, a 10% mix is flagged, one odd protein alone is not), a fixture of 20 real samples with the expected scores and flags, the reading of the stated type, the staff-only record, and a DIA-NN-format report.
+- New tests: `test_audit_sample_depth` (9), and `test_tissue_check` (24): the arithmetic on made-up samples (a pure sample scores 1, a 10% mix is flagged, one odd protein alone is not), a fixture of 20 real samples with the expected scores and flags, the reading of the stated type, the staff-only record, and a DIA-NN-format report.
 - The fixture is a de-identified quantity table from Core samples, with neutral sample names. `AGENTS.md` now says when such a table may be used in a test.
 - Not tested: a real session end to end on HIVE; Sage and FragPipe reports; a report scored on precursor quantities.
 

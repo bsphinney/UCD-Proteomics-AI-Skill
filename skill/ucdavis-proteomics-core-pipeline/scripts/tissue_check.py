@@ -356,26 +356,44 @@ def _median(values):
     return (v[(len(v) - 1) // 2] + v[len(v) // 2]) / 2 if v else 0
 
 
-def few_proteins(results, groups=None):
-    """Rule 3, written into each result. `groups`: {sample: group} from the conditions file, or
-    None when there is none; a sample it does not list is not one of the set's samples."""
-    listed = [s for s in results if groups is None or groups.get(s)]
-    set_median = _median(results[s]["n_genes"] for s in listed)
+def low_against_set(values, groups=None):
+    """THE rule for "far below the rest", for any per-sample number (quantified proteins here;
+    the audit also uses it for each run's MS1 signal). `values`: {sample: number}; `groups`:
+    {sample: group} from the conditions file, or None when there is none, and a sample it does
+    not list is not one of the set's samples (a blank, QC or standard run).
+    -> {sample: {low_for_set, set_median, group, group_median, low_for_group, in_conditions}}:
+    low_for_set when under FEW_FRACTION of the set's median in a set of FEW_MIN_SAMPLES or more;
+    low_for_group the same against its own group's median (FEW_MIN_GROUP or more), else None."""
+    listed = [s for s in values if groups is None or groups.get(s)]
+    set_median = _median(values[s] for s in listed)
     by_group = {}
     for s in listed:
-        by_group.setdefault((groups or {}).get(s), []).append(results[s]["n_genes"])
-    for s, r in results.items():
+        by_group.setdefault((groups or {}).get(s), []).append(values[s])
+    out = {}
+    for s, v in values.items():
         g = (groups or {}).get(s)
-        r.update(few_proteins=False, set_median_genes=round(set_median), group=g,
-                 group_median_genes=None, few_for_group=None,
-                 in_conditions=None if groups is None else bool(g))
+        r = out[s] = {"low_for_set": False, "set_median": set_median, "group": g,
+                      "group_median": None, "low_for_group": None,
+                      "in_conditions": None if groups is None else bool(g)}
         if s not in listed:
             continue
-        r["few_proteins"] = (len(listed) >= FEW_MIN_SAMPLES
-                             and r["n_genes"] < FEW_FRACTION * set_median)
+        r["low_for_set"] = len(listed) >= FEW_MIN_SAMPLES and v < FEW_FRACTION * set_median
         if g is not None and len(by_group[g]) >= FEW_MIN_GROUP:
-            r["group_median_genes"] = round(_median(by_group[g]))
-            r["few_for_group"] = r["n_genes"] < FEW_FRACTION * _median(by_group[g])
+            r["group_median"] = _median(by_group[g])
+            r["low_for_group"] = v < FEW_FRACTION * r["group_median"]
+    return out
+
+
+def few_proteins(results, groups=None):
+    """Rule 3, written into each result: low_against_set on the quantified-gene counts."""
+    low = low_against_set({s: r["n_genes"] for s, r in results.items()}, groups)
+    for s, r in results.items():
+        x = low[s]
+        r.update(few_proteins=x["low_for_set"], set_median_genes=round(x["set_median"]),
+                 group=x["group"], few_for_group=x["low_for_group"],
+                 in_conditions=x["in_conditions"],
+                 group_median_genes=None if x["group_median"] is None
+                 else round(x["group_median"]))
 
 
 def few_text(r):
