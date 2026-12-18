@@ -67,7 +67,10 @@ Rules the checks enforce:
 
 Rules the checks cannot enforce:
 
-- **No client data, names or identifiers**, ever: not in code, tests, examples or docs. Use public
+- **No client names or identifiers**, ever: not in code, tests, examples or docs. No client data
+  either, with one exception: a test may use a de-identified quantity table (numbers per gene or
+  protein, with neutral sample names, and nothing that names a study, a lab, a person, a file or
+  a submission) when the Core's director has approved that table. Everywhere else, use public
   datasets (for example PRIDE PXD063416) for examples and fixtures.
 - **Never hard-code a description of what the analysis did.** Methods text, reports and logs read
   it from the run's own records, so they stay true for every engine and route.

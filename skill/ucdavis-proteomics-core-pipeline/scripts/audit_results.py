@@ -21,6 +21,9 @@ Checks:
   acquisition_mix   DIA and DDA mixed in one analysis (FAIL)
   instrument_mix    >1 instrument model in one analysis — batch effect (WARN)
   id_depth          suspiciously few proteins quantified (WARN)
+  sample_depth      (a DIA-NN-format report, six or more samples) a sample with under 40% of the
+                    set's median number of quantified proteins, and not usual for its own group
+                    (tissue_check.low_against_set, the one rule) (WARN)
   missingness       very high fraction of missing values (WARN)
   contamination     keratin/trypsin contaminants among the proteins (WARN)
   target_contaminants
@@ -239,6 +242,12 @@ PLAIN = {
         "PASS": "The number of proteins quantified is not unusually low.",
         "WARN": "Fewer proteins were quantified than is typical, which can point to a sample, "
                 "search or database problem."}),
+    "sample_depth": ("Proteins per sample", {
+        "PASS": "No sample had far fewer proteins quantified than the rest of the set.",
+        "WARN": "One or more samples had far fewer proteins quantified than the rest of the "
+                "set, which can mean a poor or a small sample; results for them are less "
+                "certain.",
+        "INFO": NOT_CHECKED}),
     "missingness": ("Missing values", {
         "PASS": "Missing values are within the usual range.",
         "WARN": "A large share of values is missing, which weakens the quantification."}),
@@ -313,7 +322,7 @@ PLAIN = {
 
 # (check, status) emitted for more than one reason: PLAIN's words are not used for them; every
 # site gives its own (tests/test_audit_plain.py holds the sites to this).
-AMBIGUOUS = {("replication", "FAIL"), ("id_depth", "WARN"), ("contamination", "PASS"),
+AMBIGUOUS = {("replication", "FAIL"), ("id_depth", "WARN"), ("sample_depth", "WARN"), ("contamination", "PASS"),
              ("contamination", "WARN"), ("de_signal", "WARN"), ("first_vs_final_pass", "INFO"),
              ("first_vs_final_pass", "WARN"), ("search_measurement", "WARN"),
              ("normalization_check", "PASS"), ("normalization_check", "WARN"),
@@ -607,6 +616,76 @@ def audit_search(findings, search_out):
     hit = sage_lfq_check.audit_finding(sage_lfq_check.load(search_out))
     if hit:
         add(findings, "sage_lfq", *hit)
+
+
+def _low_samples(findings, cid, values, groups, what, fmt, plain_low, plain_why, detail_extra):
+    """One finding for `cid` (sample_depth) from tissue_check.low_against_set (THE rule: under 40% of the set's
+    median, six or more samples; a sample usual for its own group, as controls are, is not a
+    warning; samples the conditions file does not list are left out). Nothing for a smaller
+    set. `fmt` formats one value; `plain_low` / `plain_why` are the client's words."""
+    import tissue_check
+    res = tissue_check.low_against_set(values, groups)
+    listed = [s for s in sorted(values) if res[s]["in_conditions"] is not False]
+    if len(listed) < tissue_check.FEW_MIN_SAMPLES:
+        return
+    low = [s for s in listed if res[s]["low_for_group"]
+           or (res[s]["low_for_set"] and res[s]["low_for_group"] is None)]
+    usual = [s for s in listed if res[s]["low_for_set"] and res[s]["low_for_group"] is False]
+    median = res[listed[0]]["set_median"]
+    detail = {"set_median": median, "cutoff_fraction": tissue_check.FEW_FRACTION,
+              "samples": {s: dict(res[s], value=values[s]) for s in low + usual},
+              "left_out": sorted(s for s in values if res[s]["in_conditions"] is False)}
+    detail.update(detail_extra)
+    note = (f" {len(usual)} more are low for the set and usual for their own group "
+            f"({', '.join(sorted({str(res[s]['group']) for s in usual}))}), as controls are."
+            if usual else "")
+    if low:
+        shown = ", ".join(f"{s} ({fmt(values[s])})" for s in low)
+        add(findings, cid, "WARN",
+            f"{len(low)} of {len(listed)} sample(s) have under "
+            f"{tissue_check.FEW_FRACTION:.0%} of the typical {what} (set median {fmt(median)}): "
+            f"{shown}. The cutoff was chosen by eye, not fitted.{note}", detail,
+            plain=(f"{len(low)} of {len(listed)} samples had {plain_low} than the rest "
+                   f"({', '.join(low)}). {plain_why} Results for "
+                   f"{'it' if len(low) == 1 else 'them'} are less certain."))
+    else:
+        add(findings, cid, "PASS",
+            f"No sample has under {tissue_check.FEW_FRACTION:.0%} of the typical {what} (set "
+            f"median {fmt(median)}, {len(listed)} samples).{note}", detail)
+
+
+def _de_report(prov):
+    report = (prov or {}).get("input")
+    if report and str(report).endswith(".parquet") and os.path.isfile(report):
+        return str(report)
+    return None
+
+
+def audit_sample_depth(findings, prov, conditions=None):
+    """A sample with far fewer quantified proteins than the rest of its set (_low_samples).
+    Counted from the DE's own input report, after run_de.R's q-value filter: the expression
+    matrix is complete on the DPC route, so it holds no per-sample count. Says nothing for an
+    input it cannot count (not a DIA-NN-format parquet, no pyarrow) or a set under six."""
+    report = _de_report(prov)
+    if not report:
+        return
+    try:
+        import tissue_check
+        from sample_quality import load_conditions
+        samples, _ = tissue_check.read_report(report, ())
+    except ImportError:
+        return
+    except Exception as e:           # a report, never a gate
+        add(findings, "sample_depth", "INFO",
+            f"Not run: the DE's input report could not be counted ({type(e).__name__}).",
+            plain=NOT_CHECKED)
+        return
+    names = sorted(samples.quant)
+    groups = (load_conditions(conditions, names) or None) if conditions else None
+    _low_samples(findings, "sample_depth", {s: len(samples.quant[s]) for s in names}, groups,
+                 "number of quantified proteins", lambda v: f"{v:.0f}",
+                 "far fewer proteins quantified",
+                 "This can mean a poor sample or a small one.", {})
 
 
 def audit_matrix(findings, em_path, min_proteins, max_missing, keratin_sample=False):
@@ -1446,6 +1525,8 @@ def main():
     em = os.path.join(a.de_dir, "Expression_Matrix.csv") if a.de_dir else None
     if em and os.path.exists(em):
         audit_matrix(findings, em, a.min_proteins, a.max_missing, keratin)
+    audit_sample_depth(findings, prov, a.conditions if a.conditions
+                       and os.path.exists(a.conditions) else None)
     if a.de_dir and os.path.isdir(a.de_dir):
         audit_target_contaminants(findings, fasta_meta, em, a.de_dir, a.adjp, keratin)
         audit_contaminant_evidence(findings, prov, fasta_meta)
