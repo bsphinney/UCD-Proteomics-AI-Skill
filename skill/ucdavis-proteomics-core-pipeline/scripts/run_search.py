@@ -40,6 +40,11 @@ Per engine:
            would name alike are refused). After it: ALL JOBS DONE + the workflow's tables, then
            the stage emptied. Then adapt combined_protein.tsv (DDA) or dia-quant-output/ (DIA)
            -> DIA-NN-shaped report; identifications only -> identifications.tsv
+  spectronaut  on request only, DIA only, --sbatch only, --params factory: the Core's
+           Spectronaut install (spectronaut_search.py, the one definition) runs `direct`
+           (directDIA, Biognosys' factory settings) in a job step held to 32 CPUs, waiting while
+           another search holds the install; then spectronaut_report.py converts its BGS Factory
+           Report into report.parquet and check_report_runs.py checks every run is in it
 
 On HIVE the diann/sage command from tools.json is already Apptainer-wrapped.
 Pass --sbatch to EMIT an sbatch script instead of running inline (so heavy
@@ -49,7 +54,7 @@ Usage:
   python3 run_search.py --tools tools.json --bundle wf/workflow.manifest.json \
       --params wf/diann.cfg --fasta search.fasta --out search_out \
       --files /data/*.raw --threads 16 [--sbatch job.sh]
-      [--engine diann|alphadia|sage|fragpipe|radiant]
+      [--engine diann|alphadia|sage|fragpipe|radiant|spectronaut]
 
 Every input Bruker .d is checked with bruker_tdf.tdf_integrity() before anything is
 provisioned or submitted, and a .d that is not `ok` is REFUSED (--allow-damaged-tdf
@@ -1351,7 +1356,9 @@ def search_records(res):
                                "quantification", "identifications",
                                # an inline --dda search that fell back to its first pass (a
                                # job's dda_first_pass.py writes these here itself)
-                               "report_used", "dda_first_pass")
+                               "report_used", "dda_first_pass",
+                               # what a Spectronaut job runs (spectronaut_search.record)
+                               "spectronaut")
            if res.get(k)}
     if isinstance(res.get("quantified"), bool):     # a Sage search: false = identifications only
         out["quantified"] = res["quantified"]
@@ -1405,6 +1412,11 @@ CITE = {
     "directlfq": "directLFQ (Ammar et al. 2023, Mol Cell Proteomics 22:100581) "
                  "[10.1016/j.mcpro.2023.100581]",
     "radiant": "Radiant DIA (Just et al. 2026, bioRxiv) [10.64898/2026.04.29.721743]",
+    # Crossref-verified 2026-12-18 (Bruderer et al., "Extending the Limits of Quantitative
+    # Proteome Profiling with Data-Independent Acquisition ...", MCP 14(5):1400-1410); the same
+    # text as spectronaut_report.CITATION, which a test holds equal
+    "spectronaut": "Spectronaut (Bruderer et al. 2015, Mol Cell Proteomics 14:1400-1410) "
+                   "[10.1074/mcp.M114.044305]",
     # FragPipe's other steps, cited in the Methods only when its log says they ran
     # (make_methods.py, fragpipe_params.tools_run); Crossref-verified 2026-11-09
     "philosopher": "Philosopher (da Veiga Leprevost et al. 2020, Nat Methods 17:869-870) "
@@ -2077,6 +2089,73 @@ def adapt_radiant(out):
         **{c: qv for c in FDR_REQUIRED},
     }), radiant_quantity_declaration(out, c_int, c_q)), report)
     print(f"  [adapt] Radiant/Fulcrum -> {report}  ({n} protein×run rows)")
+    return report
+
+
+# ------------------------------------------------------------- Spectronaut -----
+# On request only (engine_choice never picks it), DIA only, and only where the Core's install is:
+# spectronaut_search.py is the one definition of the install, the job and its record. The job
+# converts the report itself (spectronaut_report.py, declared as Spectronaut's) and checks the runs.
+def _spectronaut_mod():
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import spectronaut_search
+    return spectronaut_search
+
+
+def run_spectronaut(tools, files, fasta, out, sbatch, queue=None):
+    """The Spectronaut job script (main() has refused every case it cannot write: not DIA, no
+    install here, no --sbatch, settings other than the factory ones)."""
+    sn = _spectronaut_mod()
+    inst = sn.install_from_tools(tools)
+    os.makedirs(out, exist_ok=True)
+    write_file(os.path.join(out, sn.RUNS_LIST), "".join(f + "\n" for f in files))
+    import on_compute
+    lines = sn.job_lines(inst, out, files, fasta, _job_python(),
+                         os.path.dirname(os.path.abspath(__file__)),
+                         on_compute._slurm_bin(os.environ))
+    queue = dict(queue or {})
+    queue.setdefault("mem", f"{sn.MEM_GB}G")
+    emit_sbatch(sbatch, "\n".join(lines), out, sn.CPUS, job="spectronaut_search",
+                hours=sn.HOURS, **queue)
+    return {"engine": "spectronaut", "out": out, "submitted": sbatch, "ran": False,
+            "spectronaut": sn.record(inst, out, files),
+            "note": ("The job converts Spectronaut's report into report.parquet and fails unless "
+                     "every input run is in it; --adapt-only converts it again from the finished "
+                     "output.")}
+
+
+def adapt_spectronaut(out):
+    """A finished Spectronaut search -> report.parquet (spectronaut_report.py), then every input
+    run checked to be in it (check_report_runs.verify, the job's own check)."""
+    sn = _spectronaut_mod()
+    src = sn.find_report(out)
+    if not src:
+        sys.exit(f"No {sn.REPORT_NAME} in the newest folder of {os.path.join(out, sn.RESULTS)}: "
+                 f"the Spectronaut search did not finish, or wrote no report.")
+    try:
+        with open(os.path.join(out, "search_provenance.json")) as fh:
+            fasta = json.load(fh).get("fasta")
+    except (OSError, ValueError, AttributeError):
+        fasta = None
+    import spectronaut_report
+    report = os.path.join(out, "report.parquet")
+    try:
+        summary = spectronaut_report.convert(src, report, fastas=[fasta] if fasta and
+                                             os.path.isfile(fasta) else [])
+    except spectronaut_report.Refused as e:
+        sys.exit(f"spectronaut_report: {e}")
+    write_file(os.path.join(out, sn.CONVERSION), json.dumps(summary, indent=2, sort_keys=True)
+               + "\n")
+    listing = os.path.join(out, sn.RUNS_LIST)
+    if os.path.isfile(listing):
+        import check_report_runs
+        with open(listing) as fh:
+            runs = [ln.strip() for ln in fh if ln.strip()]
+        ok, msg = check_report_runs.verify(report, runs, listing=listing)
+        print(f"  [adapt] {msg}", file=sys.stdout if ok else sys.stderr)
+        if not ok:
+            sys.exit(1)
+    print(f"  [adapt] Spectronaut -> {report}  ({summary['output_rows']} run×precursor rows)")
     return report
 
 
@@ -6261,6 +6340,8 @@ def single_job_sizing(engine, params, mem_gb=None, hours=None, n_runs=None, thre
     runs_gb = fragpipe_runs_mem_gb(n_runs) if engine == "fragpipe" else 0
     if mem_gb:
         mem = (f"{mem_gb}G", "user (--mem)")
+    elif engine == "spectronaut":
+        mem = (f"{_spectronaut_mod().MEM_GB}G", "default")      # the measured job's
     elif estimate:
         mem = (f"{estimate}G", estimate_source(digest, n_seq, engine, n_runs))
     elif broad:
@@ -6272,7 +6353,8 @@ def single_job_sizing(engine, params, mem_gb=None, hours=None, n_runs=None, thre
     else:
         mem = (None, "default")
     hrs = (int(hours), "user (--time)") if hours else \
-        (BROAD_DIGEST_HOURS, broad) if broad else (None, "default")
+        (BROAD_DIGEST_HOURS, broad) if broad else \
+        (_spectronaut_mod().HOURS, "default") if engine == "spectronaut" else (None, "default")
     runs_rule = None
     if engine == "fragpipe" and n_runs and not hours:
         by_runs = fragpipe_run_hours(n_runs, threads)
@@ -6506,7 +6588,8 @@ def main():
     ap.add_argument("--threads", type=int, default=8,
                     help="CPUs for the search job(s); on the 5-step chain, the MOST an array task "
                          "gets -- each is sized to the queue's per-user cap (--threads-per-file)")
-    ap.add_argument("--engine", choices=["diann", "alphadia", "sage", "fragpipe", "radiant"])
+    ap.add_argument("--engine", choices=["diann", "alphadia", "sage", "fragpipe", "radiant",
+                                         "spectronaut"])
     ap.add_argument("--library", help="Radiant: an existing DIA-NN .tsv spectral library. "
                                       "Omit and one is generated with DIA-NN's predictor.")
     ap.add_argument("--one-step", action="store_true",
@@ -6697,7 +6780,9 @@ def main():
     _diann_parallel_mod().refuse_unsafe_path(a.out, prog="run_search")
     for attr in ("params", "fasta", "library"):
         v = getattr(a, attr, None)
-        if v:
+        # a Spectronaut search's --params is the word `factory` (its settings), not a path
+        if v and not (attr == "params" and engine == "spectronaut"
+                      and v == _spectronaut_mod().PARAMS_FACTORY):
             setattr(a, attr, os.path.abspath(v))
     files = [os.path.abspath(f) for f in files]
 
@@ -6758,7 +6843,8 @@ def main():
             sys.exit(f"[run_search] {refused}")
         report = {"sage": adapt_sage, "fragpipe": adapt_fragpipe,
                   "alphadia": adapt_alphadia,
-                  "radiant": adapt_radiant}.get(engine, lambda o: None)(a.out)
+                  "radiant": adapt_radiant,
+                  "spectronaut": adapt_spectronaut}.get(engine, lambda o: None)(a.out)
         if lfq:
             lfq = sage_lfq_check_mod().load(a.out) or lfq    # with the quantified coverage (M2)
         print(json.dumps({"engine": engine, "report": report, "ran": False, "adapt_only": True,
@@ -6768,6 +6854,17 @@ def main():
     if engine == "sage":
         refuse_sage_fragment_mismatch(bundle, a.params)
         refuse_sage_dotd_route(bundle, a.params, files)
+    if engine == "spectronaut":
+        # DIA only, only where the Core's install is, only as a SLURM job, factory settings only:
+        # refused before anything is written or submitted (spectronaut_search.refusal)
+        sn = _spectronaut_mod()
+        refused = sn.refusal(bundle.get("acquisition"), tools, a.sbatch, a.params)
+        if refused:
+            sys.exit(f"[run_search] REFUSED -- nothing was written or submitted. {refused}")
+        if a.threads != sn.CPUS:
+            sys.stderr.write(f"[run_search] NOTE: a Spectronaut job takes {sn.CPUS} CPUs, the "
+                             f"setting measured on HIVE; --threads {a.threads} is not used.\n")
+            a.threads = sn.CPUS
     fp_tools = None
     if engine == "fragpipe":
         # a workflow that is not there: refused now, before a stage or a manifest is written
@@ -7084,6 +7181,8 @@ def main():
         else:
             res = run_radiant(tools, a.params, files, a.fasta, a.out, a.threads, a.sbatch,
                               library=a.library, mbr=a.mbr, queue=queue)
+    elif engine == "spectronaut":
+        res = run_spectronaut(tools, files, a.fasta, a.out, a.sbatch, queue=route_queue)
     else:
         sys.exit(f"unknown engine {engine}")
 

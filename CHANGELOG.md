@@ -4,6 +4,20 @@ Changes to the UC Davis Proteomics Core pipeline skill (`ucdavis-proteomics-core
 The entries before 2.15 were written in the DE-LIMP repository
 (https://github.com/bsphinney/DE-LIMP), whose CHANGELOG also holds the DE-LIMP app's own entries.
 
+## [Unreleased] — Spectronaut as a search engine
+
+Brett, 2026-12-18: "I want the skill to search with spectronaut as an option".
+
+### What the client sees
+- **A search can be run with Spectronaut when it is asked for.** `run_search.py --engine spectronaut` runs a Spectronaut 21.3.261130 directDIA search with Biognosys' factory settings on the Core's install on HIVE, converts its report into the `report.parquet` the DE reads, and fails the job unless every input run is in it. The Methods say Spectronaut ran, read its settings and cutoffs from Spectronaut's own record of the run, and cite Bruderer et al. 2015 (Crossref-verified 2026-12-18).
+
+### For staff
+- **Only when asked for, and only on DIA.** Spectronaut is in no route: it is never a default or a fallback, and every engine choice made without `--engine spectronaut` is unchanged. DDA is refused at step 4 and again by `run_search.py`, before anything is written.
+- **Only where the install is.** `PIN_ENGINE=spectronaut PIN_VERSION=21.3.261130 bash scripts/acquire_tools.sh hpc` finds the install (nothing is downloaded) and writes `spectronaut`, `spectronaut_install` and `versions.spectronaut` into `tools.json`; elsewhere the search is refused, naming what is missing. Without the request `tools.json` is as before.
+- **The job is the one measured on HIVE in December 2026:** 32 CPUs, 128 GB, 14 h by default, Spectronaut inside a job step held to its 32 cores (`srun --exact ... --cpu-bind=cores`) with `--preventOverthreading` (3.8-8.2 h without them, 2.0 h with, the same identifications). The job waits and tries again (180 s, up to 12 times) while another search holds the install. Always a SLURM job; `--params factory`.
+- **Recorded like every engine:** the version in `search_provenance.json` `engine_version`, and a `spectronaut` record of how it ran. `run_search.py --engine spectronaut --adapt-only` converts and checks a finished search again. The deposit bundle lists Spectronaut's `.sne`, its report and its settings record.
+- **New file:** `scripts/spectronaut_search.py`, the one definition of the install, the release and the job. Not yet: spectral-library searches, changed settings, and a FRAN deposit of a Spectronaut search (`fran_deposit.py` has no Spectronaut adapter).
+
 ## [Skill 2.18.0] — 2026-12-08
 
 2.18.0 tells people when a newer release of the skill exists and updates Core staff without asking, runs DIA-NN on Apple-silicon Macs, and counts a protein in a search comparison only in the runs where it was identified. It stops describing a report whose engine nothing records as DIA-NN's, and the DE guide now checks the independent unit before contrasts are combined. It changes no search parameter and no statistical method.

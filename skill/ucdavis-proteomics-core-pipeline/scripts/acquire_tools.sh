@@ -24,7 +24,7 @@
 #   (Measured 2026-09-16: both HIVE tools.json files in use said "sage": "latest";
 #   the cached tarball was sage-v0.14.7.)
 #   There is a key for every engine tools.json can name a command for -- diann, sage,
-#   radiant, fragpipe, alphadia. A MISSING key is not "no version this time": it makes
+#   radiant, fragpipe, alphadia (and spectronaut, written only with its command). A MISSING key is not "no version this time": it makes
 #   every search that engine ever runs record `version: null`, because run_search.py has
 #   nothing to read. run_search.py accepts only a value SHAPED like a version, so a word
 #   written here ("latest", "env", "nightly") is refused there rather than deposited.
@@ -40,6 +40,10 @@
 #            bin/fragpipe. tools.json `fragpipe_tools` (engine_choice.fragpipe_tools:
 #            the tools folder, its jars, Philosopher + bundled DIA-NN of the install
 #            that runs, the Java, `licensed`, `why`) is what the search reads.
+#   Spectronaut  never downloaded: only the Core's install on HIVE (spectronaut_search.py, the
+#            one definition), and only when asked for (PIN_ENGINE=spectronaut or
+#            ACQUIRE_SPECTRONAUT=1). Then tools.json carries `spectronaut` (its .NET + DLL),
+#            `spectronaut_install` and versions.spectronaut; otherwise none of the three.
 # =============================================================================
 set -uo pipefail
 
@@ -94,6 +98,7 @@ asset_url_tag() { # owner/repo  tag  pattern
 
 DIANN_CMD="null"; SAGE_CMD="null"; FRAGPIPE_CMD="null"; ALPHADIA_CMD="null"; NOTES=()
 RADIANT_CMD="null"; RADIANT_RUNTIME=""; RADIANT_IMAGE=""; RADIANT_VER=""
+SPECTRONAUT_CMD="null"; SPECTRONAUT_VER=""; SPECTRONAUT_INSTALL=""
 # Empty until a command is resolved; see "versions" in the header. There is one per engine
 # tools.json can name a command for: an engine with no `versions` key records
 # `version: null` in search_provenance.json for every search it ever runs, because
@@ -515,6 +520,30 @@ acquire_alphadia() {
   NOTES+=("AlphaDIA: not installed. Install with 'pip install alphadia' in the env (Apache-2.0, commercial-OK; GPU recommended). https://github.com/MannLabs/alphadia")
 }
 
+# ------------------------------------------------------------- Spectronaut ----
+# Never downloaded: the Core's install on HIVE, where this account can use it
+# (spectronaut_search.py tools: the one definition of where it is and which release). Its
+# key=value lines are the command, the version, the install (JSON) and a note.
+acquire_spectronaut() {
+  if ! have python3; then
+    NOTES+=("Spectronaut: not looked for -- no python3 to run spectronaut_search.py."); return
+  fi
+  local out line said="" pin=()
+  pin_for spectronaut && pin=(--pin "$PIN_VERSION")
+  out="$(python3 "$SCRIPT_DIR/spectronaut_search.py" tools ${pin[@]+"${pin[@]}"} 2>&1)"
+  while IFS= read -r line; do
+    case "$line" in note=*) said=1 ;; esac
+    case "$line" in
+      command=*) SPECTRONAUT_CMD="${line#command=}" ;;
+      version=*) SPECTRONAUT_VER="${line#version=}" ;;
+      install=*) SPECTRONAUT_INSTALL="${line#install=}" ;;
+      note=*)    NOTES+=("${line#note=}") ;;
+    esac
+  done <<< "$out"
+  [ -n "$SPECTRONAUT_CMD" ] || SPECTRONAUT_CMD="null"
+  [ -n "$said" ] || NOTES+=("Spectronaut: spectronaut_search.py tools gave no answer: $(printf '%s' "$out" | tail -n 1)")
+}
+
 echo "[acquire] platform=$CLASS  os=$OS arch=$ARCH  root=$ROOT  pin=${PIN_ENGINE:-none}/${PIN_VERSION:-none}"
 acquire_sage
 acquire_diann
@@ -529,6 +558,10 @@ fi
 if [ "${PIN_ENGINE:-}" = "radiant" ] || [ "${ACQUIRE_RADIANT:-}" = "1" ]; then
   acquire_radiant
 fi
+# Spectronaut: only when asked for (it runs only on request, and only on the Core's install).
+if [ "${PIN_ENGINE:-}" = "spectronaut" ] || [ "${ACQUIRE_SPECTRONAUT:-}" = "1" ]; then
+  acquire_spectronaut
+fi
 
 # ---- write manifest ----------------------------------------------------------
 esc() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'; }
@@ -537,7 +570,7 @@ esc() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'; }
   printf '  "platform_class": "%s",\n' "$CLASS"
   printf '  "tools_root": "%s",\n' "$(esc "$ROOT")"
   printf '  "pinned": {"engine": "%s", "version": "%s"},\n' "${PIN_ENGINE:-}" "${PIN_VERSION:-}"
-  printf '  "versions": {"diann": "%s", "sage": "%s", "radiant": "%s", "fragpipe": "%s", "alphadia": "%s"},\n' "$(esc "$DIANN_VER")" "$(esc "$SAGE_VER")" "$(esc "${RADIANT_VER:-}")" "$(esc "${FRAGPIPE_VER:-}")" "$(esc "${ALPHADIA_VER:-}")"
+  printf '  "versions": {"diann": "%s", "sage": "%s", "radiant": "%s", "fragpipe": "%s", "alphadia": "%s"%s},\n' "$(esc "$DIANN_VER")" "$(esc "$SAGE_VER")" "$(esc "${RADIANT_VER:-}")" "$(esc "${FRAGPIPE_VER:-}")" "$(esc "${ALPHADIA_VER:-}")" "$( [ "$SPECTRONAUT_CMD" = null ] || printf ', "spectronaut": "%s"' "$(esc "$SPECTRONAUT_VER")" )"
   printf '  "radiant":  %s,\n'  "$( [ "${RADIANT_CMD:-null}" = null ]  && echo null || printf '"%s"' "$(esc "${RADIANT_CMD}")" )"
   printf '  "radiant_runtime": %s,\n' "$( [ -z "${RADIANT_RUNTIME:-}" ] && echo null || printf '"%s"' "$(esc "${RADIANT_RUNTIME}")" )"
   printf '  "radiant_image":   %s,\n' "$( [ -z "${RADIANT_IMAGE:-}" ]   && echo null || printf '"%s"' "$(esc "${RADIANT_IMAGE}")" )"
@@ -546,6 +579,10 @@ esc() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'; }
   printf '  "fragpipe": %s,\n'  "$( [ "$FRAGPIPE_CMD" = null ] && echo null || printf '"%s"' "$(esc "$FRAGPIPE_CMD")" )"
   printf '  "fragpipe_tools": %s,\n' "$(printf '%s' "${FRAGPIPE_TOOLS_JSON:-null}" | sed '2,$s/^/  /')"
   printf '  "alphadia": %s,\n'  "$( [ "$ALPHADIA_CMD" = null ] && echo null || printf '"%s"' "$(esc "$ALPHADIA_CMD")" )"
+  if [ "$SPECTRONAUT_CMD" != null ]; then
+    printf '  "spectronaut": "%s",\n' "$(esc "$SPECTRONAUT_CMD")"
+    printf '  "spectronaut_install": %s,\n' "$SPECTRONAUT_INSTALL"
+  fi
   printf '  "notes": [\n'
   for i in "${!NOTES[@]}"; do
     printf '    "%s"%s\n' "$(esc "${NOTES[$i]}")" "$( [ "$i" -lt $((${#NOTES[@]}-1)) ] && echo , )"

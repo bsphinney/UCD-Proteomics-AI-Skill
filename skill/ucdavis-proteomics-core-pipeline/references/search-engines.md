@@ -8,20 +8,20 @@ DE-input contract.
 - 27: Acquisition detection (`detect_acquisition.py`)
 - 199: Parameters
 - 204: Routing
-- 214: Licensing — pick a commercial-OK engine for non-academic users
-- 236: Public program sources (anyone, any OS — cite these for non-Core / external users)
-- 259: Per-engine invocation & output adapter (`run_search.py`)
-- 1040: Finishing a FAIMS-split session
-- 1060: The adapters are the test surface
-- 1067: Less-used flags
-- 1086: 2. Detect acquisition + instrument (step 2)
-- 1186: 4a. DIA: the three routes (step 4a)
-- 1224: 4c. DDA: the routes (step 4c)
-- 1306: 7. Running the search: the command, `--` paths, keratin (step 7)
-- 1342: 7. Radiant + Fulcrum in the pipeline (step 7)
-- 1384: 7. Licensing, AlphaDIA, chromatograms and DIA-NN settings (step 7)
-- 1418: 7. On a cluster: submitting, Sage conversion and the LFQ gate (step 7)
-- 1476: 7. After submitting: the DE contract and the conversation (step 7)
+- 215: Licensing — pick a commercial-OK engine for non-academic users
+- 237: Public program sources (anyone, any OS — cite these for non-Core / external users)
+- 260: Per-engine invocation & output adapter (`run_search.py`)
+- 1091: Finishing a FAIMS-split session
+- 1111: The adapters are the test surface
+- 1118: Less-used flags
+- 1137: 2. Detect acquisition + instrument (step 2)
+- 1237: 4a. DIA: the three routes (step 4a)
+- 1276: 4c. DDA: the routes (step 4c)
+- 1358: 7. Running the search: the command, `--` paths, keratin (step 7)
+- 1394: 7. Radiant + Fulcrum in the pipeline (step 7)
+- 1436: 7. Licensing, AlphaDIA, chromatograms and DIA-NN settings (step 7)
+- 1470: 7. On a cluster: submitting, Sage conversion and the LFQ gate (step 7)
+- 1528: 7. After submitting: the DE contract and the conversation (step 7)
 <!-- /contents -->
 
 ## Acquisition detection (`detect_acquisition.py`)
@@ -209,7 +209,8 @@ The one route table is `engine_choice.ROUTES` (`scripts/engine_choice.py`); step
 pepsin), → FragPipe, with Sage as the automatic fallback where FragPipe cannot run; other Orbitrap
 and other DDA → Sage, FragPipe when it is asked for.** `--engine` overrides
 and is never swapped; the bundle's `engine.name` is authoritative when present. The DDA routes
-in full: "4c." below.
+in full: "4c." below. **Spectronaut is in no route**: it runs only when `--engine spectronaut` is
+asked for, on DIA data, where the Core's install is ("Spectronaut" below).
 
 ## Licensing — pick a commercial-OK engine for non-academic users
 
@@ -577,6 +578,56 @@ names (`Run`, `Protein.Group`, `Precursor.Quantity`, `PG.Quantity`, `PG.Normalis
 of part-files at `<results>/fulcrum-results`, not a single file. `adapt_radiant`
 reads it as a dataset, collapses PSM-level rows to one protein×run (max intensity,
 best q-value), and writes the usual `report.parquet`.
+
+### Spectronaut (on request only; DIA; the Core's install on HIVE)
+
+Added 2026-12-18 at Brett's request ("I want the skill to search with spectronaut as an option").
+`scripts/spectronaut_search.py` is the one definition: where the install is, the pinned release
+(21.3.261130), and the job. **Never chosen automatically**: `engine_choice.ROUTES` has no
+Spectronaut row, so it is never a default or a fallback; it runs only when asked for.
+
+```
+# step 4: the bundle (DIA only; DDA is refused here and again by run_search)
+python3 scripts/resolve_defaults.py --instrument <instrument> --acquisition DIA --engine spectronaut --dest ./wf
+# step 5: the install (never downloaded; found or not, with a note naming what is missing)
+PIN_ENGINE=spectronaut PIN_VERSION=21.3.261130 bash scripts/acquire_tools.sh hpc
+# step 7: always a SLURM job; --params is the word `factory`
+python3 scripts/run_search.py --tools tools.json --bundle ./wf/workflow.manifest.json \
+  --params factory --fasta <search.fasta> --out <search folder> --files <runs...> \
+  --sbatch ./spectronaut_job.sh --account <account> --partition <partition>
+```
+
+- **What runs:** `direct` (directDIA, library-free) with Biognosys' factory settings (BGS Factory
+  Settings), unchanged: no tolerance, enzyme or modification is set by the skill, so step 4 writes
+  no parameters file and no mass-accuracy values (`search.ppm_source` says why), and `--ms1-ppm`/
+  `--ms2-ppm` are refused. `--params` must be `factory`: a DIA-NN `.cfg` is refused rather than
+  described as Spectronaut's settings.
+- **The job** (32 CPUs, 128 GB, 14 h by default; `--mem`/`--time` override; `--threads` is set
+  to 32 with a note): Spectronaut runs inside `srun --exact --nodes=1 --ntasks=1
+  --cpus-per-task=32 --cpu-bind=cores` with `--preventOverthreading` and `--terminateAfterError`.
+  Measured on HIVE in December 2026: without the job step and that flag a search took 3.8-8.2 h on
+  32 CPUs, with both 2.0 h, with the same identifications. The job checks the step reaches exactly
+  32 cores before the search, logs the node load every 5 minutes (`spectronaut_node_load.log`) and
+  runs `--noXICDump` after it.
+- **One search at a time:** the install serves one search; a second one fails with a
+  "session ... token" message. The job waits 180 s and tries again, up to 12 times
+  (`spectronaut_search_try<N>.log`).
+- **After the search:** `spectronaut_report.py` converts the `*BGS Factory Report (Normal)*.tsv`
+  into `report.parquet` (declared as Spectronaut's precursor-level quantities, its own summary in
+  `spectronaut_conversion.json`), and `check_report_runs.py` fails the job unless every input run
+  is in it. `run_search.py --engine spectronaut --adapt-only --out <folder>` repeats both on a
+  finished search.
+- **Where it runs:** only where the install is (HIVE, `/quobyte/proteomics-grp/spectronaut`;
+  `SPECTRONAUT_ROOT` points the same logic at another folder). Elsewhere, or with the DLL, .NET or
+  settings folder missing, the search is refused before anything is written, naming what is
+  missing. Pinned like every engine: `versions.spectronaut` in `tools.json` and
+  `search_provenance.json` `engine_version`.
+- **Records:** `search_provenance.json` carries a `spectronaut` record (install, workflow,
+  settings, flags, job step and why, the wait, the report and its conversion). The Methods read
+  that record and Spectronaut's own ExperimentSetupOverview (through
+  `spectronaut_conversion.json`), and cite Bruderer et al. 2015 (Crossref-verified 2026-12-18).
+- **Not here:** spectral-library searches, changed settings, and a FRAN deposit of the search
+  (`fran_deposit.py` has no Spectronaut adapter).
 
 ### AlphaDIA (commercial-OK DIA; adapter required)
 
@@ -1193,6 +1244,7 @@ clause ("FragPipe and Radiant are also available") and move on.
 |---|---|---|---|---|
 | **DIA-NN** — *the default* | `diann` | Thermo + Bruker | Docker only (**emulated** on Apple Silicon) | Reads `.raw` and `.d` natively. |
 | **FragPipe DIA** | `fragpipe` | Thermo *or* Bruker — **different presets** | **No — no macOS build at all** | Thermo → `DIA_SpecLib_Quant`. Bruker → `DIA_SpecLib_Quant_diaPASEF` **with diaTracer**. Not interchangeable. |
+| **Spectronaut** — *on request only* | `spectronaut` | Thermo + Bruker | **No — the Core's install on HIVE only** | directDIA, factory settings, always a SLURM job. Never chosen automatically. See "Spectronaut" above. |
 | **Radiant + Fulcrum** | `radiant` | **Thermo Orbitrap only** | **Yes — natively, incl. Apple Silicon** | Container reads mzML/Parquet, so `.raw` is converted first and Bruker `.d` is refused. Needs a DIA-NN-generated library. Licence-restricted — see below. |
 
 **Platform gating (verified against each project's released artifacts).**

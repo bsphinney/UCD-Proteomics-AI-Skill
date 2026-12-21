@@ -9,7 +9,7 @@ route table and the ONE place that knows where the Core's licensed FragPipe live
     (Rulings 55/56). Orbitrap DDA with a non-specific digest (--enzyme none, or pepsin: no
     in-silico rule) -> FragPipe's Nonspecific-peptidome workflow, else Sage (Ruling 120;
     routes_for). Other Orbitrap and other DDA -> Sage; FragPipe on request (Ruling 67). DIA ->
-    DIA-NN.
+    DIA-NN. Spectronaut only when asked for (ON_REQUEST_ONLY: no ROUTES row), DIA only.
   * fragpipe_tools(): what tools.json `fragpipe_tools` says -- the tools folder FragPipe is given
     (--config-tools-folder), the MSFragger/IonQuant/diaTracer jars in it, Philosopher and the
     DIA-NN FragPipe bundles (both from the RUNNING binary's own install: FragPipe takes
@@ -439,7 +439,12 @@ DATA_TYPE = {
 # ...and a non-specific row's (NONSPECIFIC_ROUTES)
 NONSPECIFIC_DATA_TYPE = {("DDA", "orbitrap"): "non-specific Orbitrap DDA data"}
 
-NAMES = {"diann": "DIA-NN", "sage": "Sage", "fragpipe": "FragPipe", "radiant": "Radiant"}
+NAMES = {"diann": "DIA-NN", "sage": "Sage", "fragpipe": "FragPipe", "radiant": "Radiant",
+         "spectronaut": "Spectronaut"}
+
+# Engines that run ONLY when asked for (--engine): in no ROUTES row, so neither a default nor a
+# fallback. Spectronaut runs only on the Core's install (spectronaut_search.py) and only on DIA.
+ON_REQUEST_ONLY = {"spectronaut": "DIA"}
 
 
 def non_specific(enzyme):
@@ -556,6 +561,9 @@ def choose(acq, fam, requested=None, env=None, fp_tools=None, ids_only=False, en
         return p, None
 
     plat, refusal = gate(engine)
+    if req in ON_REQUEST_ONLY and acq != ON_REQUEST_ONLY[req]:
+        raise Refused(f"{req} searches {ON_REQUEST_ONLY[req]} data only, and this is {dtype}; "
+                      f"the routes for it: {', '.join(routes)}")
     if engine == "fragpipe":
         ft = fp_tools if isinstance(fp_tools, dict) else None
         lic = ft.get("licensed") if ft else None
