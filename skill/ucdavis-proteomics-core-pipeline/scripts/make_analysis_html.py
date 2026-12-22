@@ -462,7 +462,7 @@ def rule_text(adjp, src):
 
 
 ENGINE_LABEL = {"diann": "DIA-NN", "sage": "Sage", "fragpipe": "FragPipe", "radiant": "Radiant",
-                "alphadia": "AlphaDIA"}
+                "alphadia": "AlphaDIA", "spectronaut": "Spectronaut"}
 
 
 # A leading section number ("9.", "10.2", "9)", "IV.") -- a report's "## 9. Data Quality Notes"
