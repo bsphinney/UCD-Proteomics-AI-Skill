@@ -4,19 +4,46 @@ Changes to the UC Davis Proteomics Core pipeline skill (`ucdavis-proteomics-core
 The entries before 2.15 were written in the DE-LIMP repository
 (https://github.com/bsphinney/DE-LIMP), whose CHANGELOG also holds the DE-LIMP app's own entries.
 
-## [Unreleased] — Spectronaut as a search engine
+## [Skill 2.19.0] — 2026-12-17
 
-Brett, 2026-12-18: "I want the skill to search with spectronaut as an option".
-
-### What the client sees
-- **A search can be run with Spectronaut when it is asked for.** `run_search.py --engine spectronaut` runs a Spectronaut 21.3.261130 directDIA search with Biognosys' factory settings on the Core's install on HIVE, converts its report into the `report.parquet` the DE reads, and fails the job unless every input run is in it. The Methods say Spectronaut ran, read its settings and cutoffs from Spectronaut's own record of the run, and cite Bruderer et al. 2015 (Crossref-verified 2026-12-18).
+2.19.0 adds a check, for Core staff, that warns when a sample does not look like its stated tissue or carries cow's milk protein, and Spectronaut as a search engine the skill runs when it is asked for.
 
 ### For staff
+- **The tissue check (step 8c, Core staff only, advisory).** `tissue_check.py` reads the search report and the session's stated sample type, and reports four things per sample: a second tissue, a wrong tissue (the sample looks more like another tissue than the stated one), cow's milk protein above 0.05% of all signal, and far fewer proteins than the rest of the set (under 40% of its median, in a set of six or more; also compared with the sample's own group, so controls are not read as faults). It never changes a sample type, removes a sample or edits a result.
+  - It covers five stated types: liver, skeletal muscle, heart, brain and plasma/serum. For any other type, or none, only the milk and few-proteins rules run, and the output says so.
+  - It skips the tissue part for enriched or fractionated samples (IPs, pull-downs, proximity labelling, secretomes, separation fractions), for a sample with under 300 quantified genes, and for an organism that is not a vertebrate.
+  - The result is a staff-only record, `<session>/logs/tissue_check.staff.json`: never delivered, never in the session zip. For anyone who is not Core staff the script does not run.
+  - A score is not a percentage, and milk protein can come from a reagent. `audit.md` "8c." has the wording to use and the measured limits.
+- **The panels** (`scripts/tissue_panels.json`: 5 tissues, 40 genes each) were fitted by the Core on its own corpus and hold gene symbols and numbers only. `scripts/human_gene_lengths.json` holds the protein lengths the score needs.
+
+### Added: the audit names a sample with far fewer proteins than the rest (clients see it)
+- `audit_results.py` has a new check, `sample_depth` ("Proteins per sample" in the report's audit table). It warns when a sample has under 40% of the set's median number of quantified proteins, in a set of six or more, counted from the DE's input report after its q-value filter.
+- A sample that is low for the set and usual for its own group (an IgG or bead-only control) is not a warning; the technical record says how many there are. Runs the conditions file does not list are left out.
+- It uses the tissue check's one rule, so the two cannot disagree. It runs for a DIA-NN-format report only; for any other input the check says nothing.
+- The 40% was chosen by eye, not fitted. A deliberately small sample triggers it.
+
+### Added: Spectronaut as a search engine (on request; pull request #68)
+Brett, 2026-12-18: "I want the skill to search with spectronaut as an option".
+
+**What the client sees**
+- **A search can be run with Spectronaut when it is asked for.** `run_search.py --engine spectronaut` runs a Spectronaut 21.3.261130 directDIA search with Biognosys' factory settings on the Core's install on HIVE, converts its report into the `report.parquet` the DE reads, and fails the job unless every input run is in it. The Methods say Spectronaut ran, read its settings and cutoffs from Spectronaut's own record of the run, and cite Bruderer et al. 2015 (Crossref-verified 2026-12-18).
+
+**For staff**
 - **Only when asked for, and only on DIA.** Spectronaut is in no route: it is never a default or a fallback, and every engine choice made without `--engine spectronaut` is unchanged. DDA is refused at step 4 and again by `run_search.py`, before anything is written.
 - **Only where the install is.** `PIN_ENGINE=spectronaut PIN_VERSION=21.3.261130 bash scripts/acquire_tools.sh hpc` finds the install (nothing is downloaded) and writes `spectronaut`, `spectronaut_install` and `versions.spectronaut` into `tools.json`; elsewhere the search is refused, naming what is missing. Without the request `tools.json` is as before.
 - **The job is the one measured on HIVE in December 2026:** 32 CPUs, 128 GB, 14 h by default, Spectronaut inside a job step held to its 32 cores (`srun --exact ... --cpu-bind=cores`) with `--preventOverthreading` (3.8-8.2 h without them, 2.0 h with, the same identifications). The job waits and tries again (180 s, up to 12 times) while another search holds the install. Always a SLURM job; `--params factory`.
 - **Recorded like every engine:** the version in `search_provenance.json` `engine_version`, and a `spectronaut` record of how it ran. `run_search.py --engine spectronaut --adapt-only` converts and checks a finished search again. The deposit bundle lists Spectronaut's `.sne`, its report and its settings record.
 - **New file:** `scripts/spectronaut_search.py`, the one definition of the install, the release and the job. Not yet: spectral-library searches, changed settings, and a FRAN deposit of a Spectronaut search (`fran_deposit.py` has no Spectronaut adapter).
+
+### Tested
+- New tests: `test_audit_sample_depth` (5), and `test_tissue_check` (24): the arithmetic on made-up samples (a pure sample scores 1, a 10% mix is flagged, one odd protein alone is not), a fixture of 20 real samples with the expected scores and flags, the reading of the stated type, the staff-only record, and a DIA-NN-format report.
+- The fixture is a de-identified quantity table from Core samples, with neutral sample names. `AGENTS.md` now says when such a table may be used in a test.
+- Not tested: a real session end to end on HIVE; Sage and FragPipe reports; a report scored on precursor quantities.
+
+### Not included
+- A per-sample signal (TIC) warning. One built on DIA-NN's `MS1.Signal` was taken out before release: DIA-NN does not document that number, a wash injection measured on HIVE had more of it than any real run in the dataset suite, and in one suite dataset two runs with half the proteins still had 84-85% of the typical value. A real TIC check reads it from the raw files.
+- Sample types beyond the five. Panels for skin, blood cells, testis, CSF and synovial fluid gave too many false alarms.
+- Tissue and milk-protein results for clients or for users who are not Core staff. That part is advisory and staff-only until it has been used on real data. Only the few-proteins warning reaches clients, through the audit.
 
 ## [Skill 2.18.0] — 2026-12-08
 
@@ -44,6 +71,7 @@ Brett, 2026-12-18: "I want the skill to search with spectronaut as an option".
 - Not tested: a Bruker `.d` search and the DE and report end to end on a Mac; the FragPipe identification column on real FragPipe output; the update notice running an update in a real session (its commands were run by hand).
 
 ### Not included
+- A per-sample signal (TIC) warning. One built on DIA-NN's `MS1.Signal` was taken out before release: DIA-NN does not document that number, a wash injection measured on HIVE had more of it than any real run in the dataset suite, and in one suite dataset two runs with half the proteins still had 84-85% of the typical value. A real TIC check reads it from the raw files.
 - Several submissions in one analysis: deciding from the CoreOmics records whether they are one experiment or separate ones (#50) comes in 2.19.0.
 - Searching two raw files that share a name (draft PR #31) waits for a real search on HIVE (HIVE is in maintenance until 2026-12-14).
 
@@ -74,6 +102,7 @@ Brett, 2026-12-18: "I want the skill to search with spectronaut as an option".
 - Not tested: a real save to Box and copy back to HIVE end to end (HIVE is in maintenance until 2026-12-14); the Box save on Windows (path discovery is tested with simulated paths).
 
 ### Not included
+- A per-sample signal (TIC) warning. One built on DIA-NN's `MS1.Signal` was taken out before release: DIA-NN does not document that number, a wash injection measured on HIVE had more of it than any real run in the dataset suite, and in one suite dataset two runs with half the proteins still had 84-85% of the typical value. A real TIC check reads it from the raw files.
 - Searching two raw files that share a name (draft PR #31) waits for a real search on HIVE.
 - The fix for a report nothing identifies being read as DIA-NN's comes in a later release.
 
@@ -106,6 +135,7 @@ Brett, 2026-12-18: "I want the skill to search with spectronaut as an option".
 - Not tested: a Spectronaut PTM (site-level) analysis, a library-based (non-directDIA) analysis, Spectronaut versions other than 21.3, and a re-convert on a real pre-2.9 session on HIVE.
 
 ### Not included
+- A per-sample signal (TIC) warning. One built on DIA-NN's `MS1.Signal` was taken out before release: DIA-NN does not document that number, a wash injection measured on HIVE had more of it than any real run in the dataset suite, and in one suite dataset two runs with half the proteins still had 84-85% of the typical value. A real TIC check reads it from the raw files.
 - The skill does not run a Spectronaut search; it reads a report Spectronaut wrote.
 - The Q Exactive Plus keeps a placeholder acknowledgment in its Methods (decided: the instrument is old).
 

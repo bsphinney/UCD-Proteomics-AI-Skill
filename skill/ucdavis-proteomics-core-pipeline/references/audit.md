@@ -9,12 +9,12 @@ over-interpret anything. FAILs should stop interpretation; WARNs go in the repor
 <!-- contents: tests/test_skill_structure.py --toc -->
 **Contents** (section: line)
 - 20: What it checks
-- 39: What the client reads: a plain-language table
-- 58: How the orchestrator uses it
-- 70: Searching again without contaminant entries
-- 111: Why deterministic, not LLM-judged
-- 119: Tuning
-- 127: 8c. The audit and the sample-quality check (step 8c)
+- 40: What the client reads: a plain-language table
+- 59: How the orchestrator uses it
+- 71: Searching again without contaminant entries
+- 112: Why deterministic, not LLM-judged
+- 120: Tuning
+- 128: 8c. The audit and the sample-quality check (step 8c)
 <!-- /contents -->
 
 ## What it checks
@@ -27,6 +27,7 @@ over-interpret anything. FAILs should stop interpretation; WARNs go in the repor
 | `numeric_covariate` | — | a covariate fitted as a number (`run_de.R --numeric-covariates`) that Group explains most of: de_provenance.json `covariates` marks it `confounded` (R² of covariate ~ Group at or above `confound_r2_threshold`, 0.8). The message is run_de.R's own caution, quoted (composed from the term when the record has none): the comparisons rest on its fitted slope, how much wider each contrast's standard error is (`se_inflation`), and that adjusting for something the groups themselves change removes part of the effect being tested. PASS for a numeric covariate below the threshold; nothing when every covariate is a factor (that is `confounding`'s) |
 | `instrument_mix` | — | >1 instrument model (batch effect) |
 | `id_depth` | — | suspiciously few proteins quantified (< `--min-proteins`, default 500) → check params / organism FASTA |
+| `sample_depth` | — | one or more samples have under 40% of the set's median number of quantified proteins (DIA-NN-format report, six or more samples) and are not usual for their own group → look at that sample; a pull-down control or a deliberately small sample is expected to be low |
 | `missingness` | — | very high missing fraction (> `--max-missing`, default 0.5) |
 | `contamination` | — | keratin/trypsin/casein contaminants present at a meaningful level |
 | `contaminant_evidence` | — | (a DIA-NN report: parquet or tsv) a contaminant protein group every one of whose peptides in the DE's input report — rows kept as run_de.R keeps them (its recorded q-columns and cutoffs) — is also a target protein's: listed with it in `Protein.Ids`, or one of the peptides the build's digest makes from a target entry of the searched FASTA (`fetch_fasta.target_digest_peptides`, the sidecar's `contaminant_digest` — the rule that kept the entry; a string merely inside a target does not count: BSA's LCVLHEK sits in human ALB after Q, not K/R), as written or the same but for I/L (`fetch_fasta.il_equal`; no spectrum tells I from L). The data then cannot attribute the group to the contaminant's species: it is the sample organism's protein — its own, or handling contamination such as skin keratin — and the message says to report it so, never as that species' signal or an added standard. Horse myoglobin `Cont_P68082` in human heart rested on GHHEAELKPLAQSHATK (human MB's GHHEAEIKPLAQSHATK) and ASEDLKK (shared). The build keeps such an entry — it has 9 peptides of its own — so only the report can show it. Names each group, its peptides and the target protein, whether its precursors were removed, and the fix: the same `fetch_fasta.py` command plus `--drop-contaminant <accession>` for each, and a new search. PASS when every contaminant group has a peptide of its own; INFO when the report, pyarrow or the searched FASTA (checked by sha256) is not readable here |
@@ -202,3 +203,78 @@ there, not a contaminant, and must not be flagged. This is a check, not the fix:
 sample must be decided at step 3, before the database is built.
 Flag every anomaly in the 5-part format (*what · where · why · likely cause · fix*); the
 report **always** gets a **Data Quality Notes** section, even if "nothing anomalous observed."
+
+### The tissue check (Core staff only, advisory)
+
+`sample_quality.py` asks whether contamination is driving the DE. `tissue_check.py` asks a
+different question, one sample at a time: is this sample what its label says?
+
+```
+python3 scripts/tissue_check.py --report ./search_out/report.parquet --session <session>
+```
+
+It reads a whole report, so run it where `sample_quality.py --report` runs (on a cluster, a
+compute node). It reports four things:
+
+- **Second tissue**: another tissue's markers are above the usual level for the stated one.
+- **Wrong tissue**: the sample looks more like another tissue than the stated one.
+- **Cow's milk protein**: the four caseins are above 0.05% of all signal.
+- **Few proteins**: the sample has under 40% of the set's median number of quantified genes, in
+  a set of six or more.
+  - With the session's conditions file, each sample is also compared with its own group's median
+    (three or more samples), and both are reported. An IgG or bead-only control is low for the
+    set and usual for its group: that is expected, not a fault.
+  - Runs the conditions file does not list (blanks, QC and standard runs) are named as such and
+    left out of every median.
+  - The audit's `sample_depth` check applies the same rule and is what clients see ("Proteins per
+    sample"); the tissue and milk results stay staff-only.
+  - The 40% was chosen by eye, not fitted. A deliberately small sample (vesicle preparations, for
+    example) shows the same, and a tissue flag on a sample with few proteins is less sure.
+
+How to use the result:
+
+- **It is a warning.** It never changes a sample type, removes a sample or edits a result. Tell
+  the staff member what it flagged, and ask before changing a sample type.
+- **It is staff-only.** The result is `<session>/logs/tissue_check.staff.json`, which is never
+  delivered and never in the session zip. Do not put a flag in a report, the Methods or a message
+  to a client. For anyone who is not Core staff the script does not run: if the samples look
+  wrong to you, ask a neutral question about what they are, and state no verdict.
+- **A score is not a percentage.** 20% muscle in liver reads as about 9%. Report that a second
+  tissue is there, never how much.
+- **Milk protein is not proof of contamination.** Blocking agents and some storage media carry
+  it. Say "cow's milk protein present", never "milk contamination".
+- **Blood in a tissue is often normal**, and the output says so beside a plasma/serum flag.
+- **Skeletal muscle and heart share markers.** They are never compared with each other, and when
+  both are flagged in a third tissue, one of them may explain both.
+
+When the tissue part runs:
+
+- **Five stated types only**: liver, skeletal muscle, heart, brain, plasma/serum. The stated type
+  is the session's (`sample_type.py`), never a guess from file names. For any other type, or
+  none, only the milk and few-proteins rules run, and the output says so. Staff can state it with `--tissue
+  liver`, or per sample with `--conditions <file> --tissue-column <column>` when a set holds
+  more than one tissue.
+- **Whole tissue and biofluid only.** It is skipped for an IP, a pull-down, proximity labelling,
+  a secretome or separation fractions (the experiment-type record), for a stated type that names
+  an enriched, fractionated or cultured sample, for a sample with under 300 quantified genes
+  (plasma/serum excepted), and for an organism that is not a vertebrate.
+- **The milk and few-proteins rules run on every sample**, whatever the stated type.
+
+How well it works, and where it is weak:
+
+- On computer-made mixtures of held-out samples, 5% of a second tissue was flagged in 80 to 100%
+  of mixtures and 2% in 50 to 93%. There were no false alarms in the tissue pairs, and 2% for
+  plasma in brain. Real sensitivity is lower: a mixture made by adding intensities loses no
+  protein below detection.
+- In one real set of biopsies, every known-bad sample was flagged, and 2 of 48 good ones got a
+  borderline flag.
+- The thresholds for skeletal muscle and heart as the stated tissue rest on few projects:
+  treat those two as provisional.
+- The panels were fitted on DIA-NN and Spectronaut protein-group quantities. Sage and FragPipe
+  output is not tested. A report with no `PG.MaxLFQ` (a `--dda` first-pass report) is scored
+  on precursor quantities added up per protein group, which is also not tested; the record's
+  `quantity` says which was used.
+- Protein lengths are human, matched by gene symbol after upper-casing. Tested on human, mouse,
+  rat, cow, pig, dog and cat.
+- The panels (`scripts/tissue_panels.json`) cannot be refitted from this repository: the Core
+  exports a new file.

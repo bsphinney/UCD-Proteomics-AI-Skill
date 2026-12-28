@@ -391,7 +391,7 @@ tested: count tested proteins as the rows with a `P.Value`. → de-analysis.md "
 `audit_results.py` (`--acquisition-json <session>/input/acquisition.json`), `sample_quality.py`,
 then anomaly-checks.md's decision tree. **Surface every `WARN`, and STOP on any `FAIL`** or a
 contamination panel confounded with a group. Read panels against the **stated** sample type; ask
-before changing it. Data Quality Notes always. → audit.md "8c.".
+before changing it. Data Quality Notes always. Core staff: `tissue_check.py` (advisory). → audit.md "8c.".
 
 ### 8d. Conditional expert review (spawn only on triggers)
 Triggers (anomaly-checks.md "8d."): **three reviewers in parallel**, each also writing to
