@@ -6,7 +6,7 @@ The entries before 2.15 were written in the DE-LIMP repository
 
 ## [Skill 2.19.0] — 2026-12-17
 
-2.19.0 adds a check, for Core staff, that warns when a sample does not look like its stated tissue or carries cow's milk protein.
+2.19.0 adds a check, for Core staff, that warns when a sample does not look like its stated tissue or carries cow's milk protein, and Spectronaut as a search engine the skill runs when it is asked for.
 
 ### For staff
 - **The tissue check (step 8c, Core staff only, advisory).** `tissue_check.py` reads the search report and the session's stated sample type, and reports four things per sample: a second tissue, a wrong tissue (the sample looks more like another tissue than the stated one), cow's milk protein above 0.05% of all signal, and far fewer proteins than the rest of the set (under 40% of its median, in a set of six or more; also compared with the sample's own group, so controls are not read as faults). It never changes a sample type, removes a sample or edits a result.
@@ -21,6 +21,19 @@ The entries before 2.15 were written in the DE-LIMP repository
 - A sample that is low for the set and usual for its own group (an IgG or bead-only control) is not a warning; the technical record says how many there are. Runs the conditions file does not list are left out.
 - It uses the tissue check's one rule, so the two cannot disagree. It runs for a DIA-NN-format report only; for any other input the check says nothing.
 - The 40% was chosen by eye, not fitted. A deliberately small sample triggers it.
+
+### Added: Spectronaut as a search engine (on request; pull request #68)
+Brett, 2026-12-18: "I want the skill to search with spectronaut as an option".
+
+**What the client sees**
+- **A search can be run with Spectronaut when it is asked for.** `run_search.py --engine spectronaut` runs a Spectronaut 21.3.261130 directDIA search with Biognosys' factory settings on the Core's install on HIVE, converts its report into the `report.parquet` the DE reads, and fails the job unless every input run is in it. The Methods say Spectronaut ran, read its settings and cutoffs from Spectronaut's own record of the run, and cite Bruderer et al. 2015 (Crossref-verified 2026-12-18).
+
+**For staff**
+- **Only when asked for, and only on DIA.** Spectronaut is in no route: it is never a default or a fallback, and every engine choice made without `--engine spectronaut` is unchanged. DDA is refused at step 4 and again by `run_search.py`, before anything is written.
+- **Only where the install is.** `PIN_ENGINE=spectronaut PIN_VERSION=21.3.261130 bash scripts/acquire_tools.sh hpc` finds the install (nothing is downloaded) and writes `spectronaut`, `spectronaut_install` and `versions.spectronaut` into `tools.json`; elsewhere the search is refused, naming what is missing. Without the request `tools.json` is as before.
+- **The job is the one measured on HIVE in December 2026:** 32 CPUs, 128 GB, 14 h by default, Spectronaut inside a job step held to its 32 cores (`srun --exact ... --cpu-bind=cores`) with `--preventOverthreading` (3.8-8.2 h without them, 2.0 h with, the same identifications). The job waits and tries again (180 s, up to 12 times) while another search holds the install. Always a SLURM job; `--params factory`.
+- **Recorded like every engine:** the version in `search_provenance.json` `engine_version`, and a `spectronaut` record of how it ran. `run_search.py --engine spectronaut --adapt-only` converts and checks a finished search again. The deposit bundle lists Spectronaut's `.sne`, its report and its settings record.
+- **New file:** `scripts/spectronaut_search.py`, the one definition of the install, the release and the job. Not yet: spectral-library searches, changed settings, and a FRAN deposit of a Spectronaut search (`fran_deposit.py` has no Spectronaut adapter).
 
 ### Tested
 - New tests: `test_audit_sample_depth` (5), and `test_tissue_check` (24): the arithmetic on made-up samples (a pure sample scores 1, a 10% mix is flagged, one odd protein alone is not), a fixture of 20 real samples with the expected scores and flags, the reading of the stated type, the staff-only record, and a DIA-NN-format report.
