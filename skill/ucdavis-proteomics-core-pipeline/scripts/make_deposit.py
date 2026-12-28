@@ -408,6 +408,13 @@ SEARCH_FILES = [
      "the DIA-NN parameters the search ran with"),
     (r"^search_provenance\.json$", "OTHER", "recommended",
      "engine, version and exact command of this search"),
+    # Spectronaut (run_search.py --engine spectronaut: its results folder)
+    (r"\.sne$", "SEARCH", "recommended",
+     "Spectronaut experiment file (.sne): the whole search, opened again in Spectronaut"),
+    (r"BGS Factory Report.*\.tsv$", "SEARCH", "recommended",
+     "Spectronaut's long-format report the DE input was converted from"),
+    (r"ExperimentSetupOverview.*\.txt$", "OTHER", "recommended",
+     "Spectronaut's record of the settings the search ran with"),
     # Sage
     (r"^results\.sage\.(tsv|parquet)$", "SEARCH", "required", "Sage PSM results"),
     (r"^lfq\.(tsv|parquet)$", "SEARCH", "recommended", "Sage label-free quantification"),

@@ -143,7 +143,7 @@ DDA_TAG = "[not extracted by this script — take from the MS method; confirm]"
 UNREADABLE_TAG = "[raw file not readable here — confirm]"
 
 ENGINE_LABEL = {"diann": "DIA-NN", "sage": "Sage", "fragpipe": "FragPipe",
-                "radiant": "Radiant", "alphadia": "AlphaDIA"}
+                "radiant": "Radiant", "alphadia": "AlphaDIA", "spectronaut": "Spectronaut"}
 # In-silico cleavage rule -> PSI-MS cleavage agent (name, accession). Accessions from OLS4,
 # 2026-09-24. DIA-NN: `--cut K*,R*,!*P` is "canonical tryptic specificity" (DIA-NN README), so
 # K*,R* without the !*P exception also cleaves before proline: Trypsin/P.
@@ -1369,6 +1369,11 @@ def search_record(params=None, search_prov=None, manifest=None):
         rec["version"] = f"{wf['engine']['version']} [pinned version — confirm it is what ran]"
         rec["version_source"] = ("workflow.manifest.json pin; the run's own record "
                                  "(search_provenance.json) was not found")
+    if engine == "spectronaut":
+        # Spectronaut ran with its factory settings: read from its own records of the run, never
+        # from a parameters file (a DIA-NN cfg in the session would be described as its settings)
+        _spectronaut_record(rec, prov, search_prov)
+        return rec
 
     # the parameters file: resolved (what ran) > given > manifest's
     cands = []
@@ -1618,6 +1623,53 @@ def search_record(params=None, search_prov=None, manifest=None):
                 is False and not (rec.get("labelled") or {}).get("value")):
         rec["ids_only"] = True
     return rec
+
+
+# What the conversion of a Spectronaut report records beside the search (spectronaut_search.py
+# CONVERSION): spectronaut_report.py's summary, with Spectronaut's own settings record in it.
+SPECTRONAUT_CONVERSION = "spectronaut_conversion.json"
+
+
+def _spectronaut_record(rec, prov, search_prov):
+    """A Spectronaut search's Methods facts, each from a record of the run: how it ran
+    (search_provenance.json `spectronaut`, run_search/spectronaut_search.record) and the settings
+    Spectronaut itself recorded (its ExperimentSetupOverview, as the conversion summary
+    spectronaut_conversion.json carries it). Nothing is filled in from defaults."""
+    sn = prov.get("spectronaut") if isinstance(prov.get("spectronaut"), dict) else {}
+    conv = (_load_json(os.path.join(os.path.dirname(os.path.abspath(search_prov)),
+                                    SPECTRONAUT_CONVERSION)) if search_prov else None)
+    decl = conv.get("declared") if isinstance(conv, dict) else None
+    decl = decl if isinstance(decl, dict) else {}
+    try:
+        setup = json.loads(decl.get("setup") or "{}")
+    except (TypeError, ValueError):
+        setup = {}
+    if sn.get("workflow"):
+        rec["library"] = {"value": f"{sn['workflow']}, with Spectronaut's factory settings"
+                                   + (f" ({sn['settings']})" if sn.get("settings") else ""),
+                          "source": "search_provenance.json spectronaut"}
+    else:
+        rec["warnings"].append("the search record does not say how Spectronaut ran (no "
+                               "`spectronaut` record)")
+    setup_file = decl.get("setup_file")
+    if setup_file and setup_file != "not recorded":
+        rec["route_sentence"] = (
+            f"Spectronaut recorded the settings it ran with in its ExperimentSetupOverview file "
+            f"({setup_file}); digestion, modifications and mass tolerances are those factory "
+            f"settings [not extracted by this script — take them from that file; confirm].")
+    else:
+        rec["route_sentence"] = (
+            "Digestion, modifications and mass tolerances were Spectronaut's factory settings "
+            f"{NOT_RECORDED} (Spectronaut's ExperimentSetupOverview file was not found beside "
+            "the search record).")
+    cut = [f"{k} {v}" for k, v in setup.items() if "Cutoff" in k]
+    if cut:
+        rec["fdr_sentence"] = ("Spectronaut's identification cutoffs, as its record of the run "
+                               "states them: " + ", ".join(cut) + ".")
+    ran = decl.get("version")
+    if ran and ran != "not recorded" and rec.get("version") and ran != rec["version"]:
+        rec["warnings"].append(f"Spectronaut's record of the run names version {ran}, the search "
+                               f"record {rec['version']}")
 
 
 def _g(x):
@@ -1969,6 +2021,18 @@ def search_paragraph(rec, de_prov=None):
         s.append(first_pass_sentence(rec))
     elif mbr == "two_pass_chain":
         s.append(chain_mbr_sentence(rec))
+    if rec.get("engine") == "spectronaut":
+        # its settings are Spectronaut's own record of the run (_spectronaut_record), not a file
+        # this script parses; the citation unless the DE paragraph already gives it
+        fdr = search_fdr_sentence(rec, de_prov)
+        if fdr:
+            s.append(fdr)
+        from run_search import CITE
+        if CITE["spectronaut"] not in str((de_prov or {}).get("citation") or ""):
+            s.append(f"Software citation: {CITE['spectronaut']}.")
+        for w in rec.get("warnings") or []:
+            s.append(f"[{w} — confirm]")
+        return " ".join(s)
     if not rec.get("params_file"):
         s.append(f"The search parameters could not be read from here: {NOT_RECORDED}.")
         return " ".join(s)

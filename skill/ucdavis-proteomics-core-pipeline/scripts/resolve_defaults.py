@@ -53,6 +53,8 @@ from estimate_params import (classify_instrument, MEASURE_CLASSES,  # noqa: E402
                              staff_record_name, record_override_setter,
                              unit_resolution_amounts_refused)
 import staff  # noqa: E402  who may be called Core staff (role_for)
+# Spectronaut's release: the Core's install, defined once (spectronaut_search.py)
+from spectronaut_search import VERSION as SPECTRONAUT_VERSION  # noqa: E402
 # the ONE route table, the DE method by engine + acquisition, and the engine choice with its
 # FragPipe checks (2.15): resolve_defaults only reads them
 from engine_choice import (ROUTES, routes_for, de_method, choose, Refused, fragpipe_tools,  # noqa: E402
@@ -78,6 +80,16 @@ ENGINE_VERSIONS = {
     "sage": "0.14.7",
     "fragpipe": "24.0",
     "radiant": "2.3.3",   # container release, NOT the Radiant DIA version inside
+    "spectronaut": SPECTRONAUT_VERSION,   # on request only: the Core's install on HIVE
+}
+
+# Engines run with their vendor's own settings, which this skill does not change: no parameters
+# file is estimated or generated for them, and the DIA-NN mass-accuracy table is not applied.
+FACTORY_SETTINGS = {
+    "spectronaut": ("Spectronaut: run with its factory settings (BGS Factory Settings), which this "
+                    "skill does not change; the DIA-NN mass-accuracy table is not applied, and the "
+                    "tolerances Spectronaut used are in its own record of the run (its "
+                    "ExperimentSetupOverview file)"),
 }
 
 # Pinned Skyline, for the peak check after DE (skyline_peaks.py; references/skyline.md). Not a
@@ -117,6 +129,7 @@ UNDOCUMENTED_LEVEL = {
     "fragpipe": "FragPipe: its vendor preset tolerances are used (the DIA-NN table is not "
                 "applied to MSFragger)",
     "sage": "Sage: its own derived tolerances are used (estimate_params.py --engine sage)",
+    "spectronaut": FACTORY_SETTINGS["spectronaut"],
 }
 
 # The same, for an MS2 read in the ion trap (class orbitrap_iontrap): there is no Orbitrap MS2
@@ -132,6 +145,7 @@ ION_TRAP_MS2_ROUTE = {
     "fragpipe": f"FragPipe: {ION_TRAP_SOURCE}",
     "sage": f"Sage: fragment tolerance +/-{SAGE_ITMS_FRAGMENT_DA} Da, Sage's documented low-res "
             "MS/MS setting (estimate_params.py --engine sage --ms2-analyzer ITMS)",
+    "spectronaut": FACTORY_SETTINGS["spectronaut"],
 }
 
 # Engines configured by a whole config file rather than by flags. These are
@@ -269,6 +283,9 @@ def main():
     except Refused as e:
         sys.exit(f"resolve_defaults: {e}")
     engine = selection["engine"]
+    if engine in FACTORY_SETTINGS and (args.ms1_ppm is not None or args.ms2_ppm is not None):
+        sys.exit(f"resolve_defaults: --ms1-ppm/--ms2-ppm cannot be applied: "
+                 f"{FACTORY_SETTINGS[engine]}. Nothing was written.")
     availability = platform_note = None
     if env and isinstance(env.get("engines"), dict):
         info = env["engines"].get(engine) or {}
@@ -382,6 +399,12 @@ def main():
     if ask:
         sys.stderr.write(f"[resolve_defaults] NEEDS CONFIRMATION: {ask}\n")
 
+    # An engine run with its vendor's settings (FACTORY_SETTINGS) searches no tolerance from the
+    # table: the manifest says so instead of carrying values that engine never reads
+    if engine in FACTORY_SETTINGS:
+        eff_ms1 = eff_ms2 = None
+        ppm_source = FACTORY_SETTINGS[engine]
+
     # Same manifest shape the old registry emitted, so downstream steps are
     # unchanged. Fields that only made sense for a remote bundle are explicit
     # about being local now rather than being filled with plausible-looking junk.
@@ -406,7 +429,7 @@ def main():
         "de": (None if args.ids_only else
                {"method": de_method(engine, acq), "q_cutoff": 0.01, "logfc": 1.0, "adjp": 0.05}),
         "search": {
-            "estimate_params": engine not in PRESET_ENGINES,
+            "estimate_params": engine not in PRESET_ENGINES and engine not in FACTORY_SETTINGS,
             "params_file": params_file,
             "ms1_ppm": eff_ms1,
             "ms2_ppm": eff_ms2,

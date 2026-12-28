@@ -282,7 +282,7 @@ reason); never say "read from the data" about numbers the user gave. Step 3's en
 later command unchanged (`--enzyme`, `--semi-specific`): steps 6, 6b, 6c. → parameters.md "4.".
 
 #### 4a. / 4b. / 4c. Engine routes and the bake-off
-**DIA: DIA-NN is the default. Use it unless the user asks otherwise**; name FragPipe and Radiant in a clause; state
+**DIA: DIA-NN is the default. Use it unless the user asks otherwise**; name FragPipe and Radiant in a clause (Spectronaut only when asked for: search-engines.md "4a."); state
 Radiant's licence before fee-for-service work, and don't advise on it. **DDA: timsTOF DDA-PASEF and
 non-specific Orbitrap DDA (`--enzyme none`/pepsin at step 4) → FragPipe (Sage where it cannot run, or on
 request); other DDA → Sage unless FragPipe is asked for.** Bake-off at its cost; same FASTA, conditions, DE. → search-engines.md "4a."/"4c."; cross-tool-comparison.md "4b.".

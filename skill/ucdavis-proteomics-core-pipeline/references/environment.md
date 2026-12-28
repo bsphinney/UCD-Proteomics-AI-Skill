@@ -8,10 +8,10 @@ How the skill adapts to where it's running, plus FASTA resolution.
 - 30: DIA-NN by environment
 - 73: The R stack: limpa >= 1.4.0 (`setup.sh`)
 - 149: Version pinning (reproducibility)
-- 261: FASTA resolution (`fetch_fasta.py`)
-- 440: SLURM submission (hpc)
-- 511: 5. Acquiring the pinned engine (step 5)
-- 558: 6. Building the FASTA (step 6)
+- 265: FASTA resolution (`fetch_fasta.py`)
+- 444: SLURM submission (hpc)
+- 515: 5. Acquiring the pinned engine (step 5)
+- 562: 6. Building the FASTA (step 6)
 <!-- /contents -->
 
 ## Platform classes (`detect_env.sh`)
@@ -176,6 +176,10 @@ the printed number is not.
 There is a key per engine — `diann`, `sage`, `radiant`, `fragpipe`, `alphadia`. A *missing*
 key is worse than an empty one: it makes every search that engine ever runs record
 `version: null`, since `run_search.py` has nothing to read.
+Spectronaut is the exception: it has no key at all until it is asked for (`PIN_ENGINE=spectronaut`
+or `ACQUIRE_SPECTRONAUT=1`) and the Core's install is found; then `tools.json` carries
+`spectronaut` (its .NET and DLL), `spectronaut_install` (`root`, `version`) and
+`versions.spectronaut` (search-engines.md "Spectronaut").
 
 For a Radiant image on mac/linux the recorded release is the image **tag**
 (`seerbio/radiant-fulcrum:2.3.3`), which is what will be pulled — but nothing here pulls it,
